@@ -28,7 +28,9 @@ jobs:
     # The box's release, not ubuntu-latest: the live tmux tests encode tmux 3.4's
     # behaviour, and the binaries have to run on the box's glibc. ubuntu-latest
     # moved to 26.04 on 2026-10-28 and failed TestTmuxEscapesControlCharactersButNotTab.
-    runs-on: ${{ inputs.runner || 'ubuntu-24.04' }}
+    # ci-route always sends runner=ubuntu-latest for GitHub's runners, so that
+    # value is read as 24.04 here; "homelab" passes through unchanged.
+    runs-on: ${{ (inputs.runner == '' || inputs.runner == 'ubuntu-latest') && 'ubuntu-24.04' || inputs.runner }}
     steps:
       - uses: actions/checkout@v4
         with:
