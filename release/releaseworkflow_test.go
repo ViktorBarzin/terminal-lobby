@@ -194,38 +194,20 @@ func TestEveryGoModuleIsGofmtClean(t *testing.T) {
 	}
 }
 
-var pathsIgnoreEntry = regexp.MustCompile(`(?m)^\s*- '([^']+)'`)
-
-// pathsIgnore reads the entries under paths-ignore, which is the list of things
-// a push may change without cutting a version.
-func pathsIgnore(t *testing.T, yml string) []string {
+// pathsIgnore reads the paths a push may change without cutting a version:
+// the release.yml step's `path.exclude` in .woodpecker/build.yml, which starts
+// that workflow since 2026-11-26 (infra ci/route).
+func pathsIgnore(t *testing.T) []string {
 	t.Helper()
-	const marker = "paths-ignore:"
-	i := strings.Index(yml, marker)
-	if i < 0 {
-		t.Fatal("no paths-ignore in .github/workflows/release.yml")
-	}
-	rest := yml[i+len(marker):]
-	if j := strings.Index(rest, "\n  workflow_dispatch"); j >= 0 {
-		rest = rest[:j]
-	}
-	var entries []string
-	for _, m := range pathsIgnoreEntry.FindAllStringSubmatch(rest, -1) {
-		entries = append(entries, m[1])
-	}
-	if len(entries) == 0 {
-		t.Fatal("paths-ignore in .github/workflows/release.yml holds no entries")
-	}
-	return entries
+	return woodpeckerPaths(t, "release.yml", "exclude")
 }
 
 // The container image is built by container.yml from its own inputs, and none
 // of them reach the .deb. A push that touches only those files was cutting a
 // version of a package whose contents had not moved.
 func TestReleaseWorkflowIgnoresContainerOnlyPaths(t *testing.T) {
-	yml := repoFile(t, ".github", "workflows", "release.yml")
 	have := map[string]bool{}
-	for _, e := range pathsIgnore(t, yml) {
+	for _, e := range pathsIgnore(t) {
 		have[e] = true
 	}
 	for _, want := range []string{
@@ -235,7 +217,7 @@ func TestReleaseWorkflowIgnoresContainerOnlyPaths(t *testing.T) {
 		"scripts/devserve/**",
 	} {
 		if !have[want] {
-			t.Errorf("%s can not change the .deb and is missing from paths-ignore", want)
+			t.Errorf("%s can not change the .deb and is missing from the release.yml step's path.exclude in .woodpecker/build.yml", want)
 		}
 	}
 }
@@ -243,9 +225,8 @@ func TestReleaseWorkflowIgnoresContainerOnlyPaths(t *testing.T) {
 // The other direction, and the more expensive one to get wrong: ignoring a
 // path the build reads means a change lands on master and the box keeps the
 // package built before it. Every entry is checked against the two scripts the
-// workflow runs, which is what makes adding one to paths-ignore safe.
+// workflow runs, which is what makes adding one to the exclude list safe.
 func TestPathsIgnoreNamesNothingTheBuildReads(t *testing.T) {
-	yml := repoFile(t, ".github", "workflows", "release.yml")
 	scripts := map[string]string{}
 	for _, name := range []string{"build-deb.sh", "verify-deb.sh"} {
 		b, err := os.ReadFile(filepath.Join("..", "packaging", name))
@@ -254,7 +235,7 @@ func TestPathsIgnoreNamesNothingTheBuildReads(t *testing.T) {
 		}
 		scripts[name] = string(b)
 	}
-	for _, entry := range pathsIgnore(t, yml) {
+	for _, entry := range pathsIgnore(t) {
 		// The literal head of the pattern, which is the part a grep can find.
 		// An entry that starts with a wildcard, such as **/*.md, has none.
 		lit := entry
@@ -266,7 +247,7 @@ func TestPathsIgnoreNamesNothingTheBuildReads(t *testing.T) {
 		}
 		for name, body := range scripts {
 			if strings.Contains(body, lit) {
-				t.Errorf("paths-ignore holds %q but packaging/%s reads %q, so a change there would ship no rebuild", entry, name, lit)
+				t.Errorf("the release.yml step's path.exclude holds %q but packaging/%s reads %q, so a change there would ship no rebuild", entry, name, lit)
 			}
 		}
 	}

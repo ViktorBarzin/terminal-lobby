@@ -1,6 +1,7 @@
 package release
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -9,8 +10,8 @@ import (
 	"testing"
 )
 
-// What the Dockerfile bundles, checked against what .github/workflows/container.yml
-// rebuilds on.
+// What the Dockerfile bundles, checked against what the container build
+// rebuilds on (the container.yml step of .woodpecker/build.yml).
 //
 // A paths filter that omits a directory does not fail. It just does not fire,
 // and the published image keeps the library it was built with, so a fix in a
@@ -32,9 +33,6 @@ var dockerServiceLoop = regexp.MustCompile(`for svc in ([^;]+); do`)
 // target is the directory that has to be in the filter, since that is what a
 // change lands in.
 var localReplace = regexp.MustCompile(`(?m)^replace\s+\S+\s+=>\s+\.\./(\S+)\s*$`)
-
-// A quoted entry under the container workflow's paths filter.
-var pathsEntry = regexp.MustCompile(`(?m)^\s*- "([^"]+)"`)
 
 // dockerServices reads the services the image builds, in the Dockerfile's own
 // order, deduplicated and sorted.
@@ -83,28 +81,12 @@ func bundledDirs(t *testing.T) []string {
 	return dirs
 }
 
-// containerPaths reads the entries under the container workflow's `paths:`
-// filter, stopping at workflow_dispatch so a later block cannot pad the list.
+// containerPaths reads the paths that start the container build. Woodpecker
+// starts every build since 2026-11-26 (infra ci/route), so the filter is the
+// container.yml step's `path.include` in .woodpecker/build.yml.
 func containerPaths(t *testing.T) []string {
 	t.Helper()
-	yml := repoFile(t, ".github", "workflows", "container.yml")
-	const marker = "paths:"
-	i := strings.Index(yml, marker)
-	if i < 0 {
-		t.Fatal("no paths filter in .github/workflows/container.yml, so every push rebuilds the image")
-	}
-	rest := yml[i+len(marker):]
-	if j := strings.Index(rest, "\n  workflow_dispatch"); j >= 0 {
-		rest = rest[:j]
-	}
-	var entries []string
-	for _, m := range pathsEntry.FindAllStringSubmatch(rest, -1) {
-		entries = append(entries, m[1])
-	}
-	if len(entries) == 0 {
-		t.Fatal("the paths filter in .github/workflows/container.yml holds no entries")
-	}
-	return entries
+	return woodpeckerPaths(t, "container.yml", "include")
 }
 
 // The forward direction: a module the image bundles that the filter does not
@@ -123,7 +105,7 @@ func TestContainerFilterCoversEveryBundledModule(t *testing.T) {
 	}
 	for _, dir := range bundled {
 		if !named[dir] {
-			t.Errorf("%s is built into the image and .github/workflows/container.yml does not rebuild on it; add - \"%s/**\"", dir, dir)
+			t.Errorf("%s is built into the image and .woodpecker/build.yml does not start container.yml on it; add \"%s/**\" to its path.include", dir, dir)
 		}
 	}
 }
@@ -147,7 +129,37 @@ func TestContainerFilterNamesNoUnbundledModule(t *testing.T) {
 			continue
 		}
 		if !bundled[dir] {
-			t.Errorf("%s is a Go module .github/workflows/container.yml rebuilds on, and the Dockerfile does not build it into the image", dir)
+			t.Errorf("%s is a Go module the container.yml step of .woodpecker/build.yml rebuilds on, and the Dockerfile does not build it into the image", dir)
 		}
 	}
 }
+
+// woodpeckerPaths reads one step's path filter from .woodpecker/build.yml: the
+// JSON list under `path: {"include": [...]}` or `{"exclude": [...]}` that
+// decides which pushes start that GitHub workflow.
+func woodpeckerPaths(t *testing.T, step, key string) []string {
+	t.Helper()
+	yml := repoFile(t, ".woodpecker", "build.yml")
+	i := strings.Index(yml, "- name: "+step+"\n")
+	if i < 0 {
+		t.Fatalf("no %s step in .woodpecker/build.yml, so nothing starts that workflow", step)
+	}
+	rest := yml[i+1:]
+	if j := strings.Index(rest, "\n  - name: "); j >= 0 {
+		rest = rest[:j]
+	}
+	m := woodpeckerPathLine.FindStringSubmatch(rest)
+	if m == nil {
+		t.Fatalf("the %s step in .woodpecker/build.yml has no path filter, so every push starts it", step)
+	}
+	var filter map[string][]string
+	if err := json.Unmarshal([]byte(m[1]), &filter); err != nil {
+		t.Fatalf("the %s step's path filter is not the JSON form this test reads: %v", step, err)
+	}
+	if len(filter[key]) == 0 {
+		t.Fatalf("the %s step's path filter has no %s entries", step, key)
+	}
+	return filter[key]
+}
+
+var woodpeckerPathLine = regexp.MustCompile(`(?m)^\s*path: (\{.*\})\s*$`)
