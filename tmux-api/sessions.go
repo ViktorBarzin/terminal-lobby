@@ -43,9 +43,16 @@ func handleSessions(w http.ResponseWriter, r *http.Request) {
 	// Before the cache lookup: a cached answer is still someone asking.
 	t3PollerInstance.touch(osUser)
 
-	if body, ok := sessionsCacheInstance.get(osUser); ok {
-		w.Write(body)
-		return
+	// ?fresh=1 is a terminal asking whether its session survived a drop. A
+	// session that exits on its own invalidates nothing, so the cached body can
+	// still list it, and a wrong "still there" makes the terminal reconnect
+	// through `tmux new-session -A` and bring the session back. It is asked once
+	// per drop, not per poll, so the fork the cache saves is not the concern.
+	if r.URL.Query().Get("fresh") != "1" {
+		if body, ok := sessionsCacheInstance.get(osUser); ok {
+			w.Write(body)
+			return
+		}
 	}
 	body := buildSessionsBody(osUser)
 	sessionsCacheInstance.put(osUser, body)

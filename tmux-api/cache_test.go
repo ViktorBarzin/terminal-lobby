@@ -1,6 +1,8 @@
 package main
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 )
@@ -77,4 +79,34 @@ func newTestCache(ttl time.Duration, now *time.Time) *sessionsCache {
 	c := newSessionsCache(ttl)
 	c.now = func() time.Time { return *now }
 	return c
+}
+
+// A terminal asking whether its session survived a drop must not read a list
+// from before the session ended: a session that exits on its own clears no
+// cache, and a stale "still there" sends the terminal back through
+// `tmux new-session -A`, which brings the session back as an empty shell.
+func TestSessionsFreshSkipsTheCachedBody(t *testing.T) {
+	me, _ := twoLocalUsers(t)
+	withUserMap(t, "wiz="+me)
+	stale := `[{"name":"ended-a-moment-ago"}]`
+	sessionsCacheInstance.put(me, []byte(stale))
+	t.Cleanup(func() { sessionsCacheInstance.invalidate(me) })
+
+	get := func(target string) string {
+		r := httptest.NewRequest(http.MethodGet, target, nil)
+		r.Header.Set(authHeader, "wiz")
+		rec := httptest.NewRecorder()
+		handleSessions(rec, r)
+		return rec.Body.String()
+	}
+
+	if got := get("/sessions"); got != stale {
+		t.Fatalf("plain poll = %q, want the cached body", got)
+	}
+	if got := get("/sessions?fresh=1"); got == stale {
+		t.Fatal("fresh=1 served the cached body")
+	}
+	if got, _ := sessionsCacheInstance.get(me); string(got) == stale {
+		t.Fatal("fresh=1 left the stale body in the cache for the next poll")
+	}
 }

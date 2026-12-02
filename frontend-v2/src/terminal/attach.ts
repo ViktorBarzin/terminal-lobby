@@ -154,6 +154,17 @@ export interface AttachDeps {
    * component draws the glyphs and says why; this file only decides.
    */
   onHeld?: (held: HeldState, verdict: HeldVerdict) => void;
+  /**
+   * Whether the session this terminal attaches is still listed. Asked once per
+   * drop after the first connect, because reconnecting to a gone session either
+   * recreates it through `tmux new-session -A` or, for an attach that may not
+   * create, fails with "can't find session" on every rung.
+   *
+   * A rejection or no answer within SESSION_CHECK_TIMEOUT_MS counts as "still
+   * there": the check is a guard against retrying forever, and a flaky network
+   * must not end a session that is alive. Omitted means always "still there".
+   */
+  sessionExists?: () => Promise<boolean>;
   /** Injected in tests. */
   fetch?: typeof fetch;
   makeSocket?: (url: string, protocol: string) => WebSocket;
@@ -218,6 +229,9 @@ export interface Attachment {
  * carried out here. Nothing in this file decides to retry, and nothing in
  * reconnect.ts touches a socket.
  */
+/** How long a drop waits on `sessionExists` before it retries anyway (term.html's value). */
+export const SESSION_CHECK_TIMEOUT_MS = 5000;
+
 export function attach(deps: AttachDeps): Attachment {
   const f = deps.fetch ?? fetch.bind(globalThis);
   const mkSocket =
@@ -303,10 +317,8 @@ export function attach(deps: AttachDeps): Attachment {
       // that mapping does read the browser for.
       //
       // term.html's onLine test outranks its 'closed' too (:9828 before the
-      // hasConnectedOnce arm at :9831). `ended` is left out of this because
-      // nothing produces it yet. `check-session` above answers `exists: true`
-      // until the session-ended screen lands, and a branch no test can reach
-      // is a claim nothing exercises.
+      // hasConnectedOnce arm at :9831). `ended` goes out unchanged: the
+      // session is gone whatever the network says.
       return state.phase === "open" ? "connecting" : state.phase;
     }
     return state.phase;
@@ -355,16 +367,35 @@ export function attach(deps: AttachDeps): Attachment {
         // term.html:10155 paints before the existence check, which can itself
         // take a moment on a struggling network.
         attemptShown = action.attempt;
-        // Deferred with the session-ended screen; until then a closed socket
-        // simply retries, which is term.html's behaviour for a session that is
-        // still there and the safe direction for one that is not.
-        dispatch({ type: "session-checked", gen: action.gen, exists: true });
+        checkSession(action.gen);
         return;
       case "stand-down":
         detach();
         discardHeld();
         return;
     }
+  }
+
+  /**
+   * Ask whether the session survived the drop, and hand the answer back as
+   * `session-checked`. The reducer drops an answer whose generation is stale,
+   * so a Reconnect tap while this is in flight wins.
+   */
+  function checkSession(gen: number): void {
+    const ask = deps.sessionExists;
+    if (!ask) {
+      dispatch({ type: "session-checked", gen, exists: true });
+      return;
+    }
+    let settled = false;
+    const answer = (exists: boolean): void => {
+      if (settled) return;
+      settled = true;
+      clearTimer(deadline);
+      dispatch({ type: "session-checked", gen, exists });
+    };
+    const deadline = setTimer(() => answer(true), SESSION_CHECK_TIMEOUT_MS);
+    ask().then(answer, () => answer(true));
   }
 
   /**

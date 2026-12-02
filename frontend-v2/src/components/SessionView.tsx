@@ -63,7 +63,7 @@ import type { DraftAttachment } from "../store/drafts";
 import { StatusDot } from "./StatusDot";
 import { TerminalNative } from "./TerminalNative";
 import { terminalFrameArgs } from "../lib/terminal-url";
-import { setSessionGrid } from "../lib/lobby-api";
+import { listSessions, setSessionGrid } from "../lib/lobby-api";
 import { refocusTerminal } from "../keybindings/refocus";
 import { SESSION_CHANNELS, type Channel, type TerminalReport } from "../diagnostics/status";
 import type {
@@ -2163,6 +2163,19 @@ export const SessionView: Component<{
                 preload: preloading() && !watch(),
               })}
               watch={watch}
+              // Asked after a drop. A session renamed since this view last
+              // heard is still found: by its birth name, which the list
+              // carries. An owner not known yet matches any, the safe way.
+              sessionExists={async () => {
+                const name = session();
+                const owner = foreignOwner ?? props.me?.() ?? "";
+                const list = await listSessions({ fresh: true });
+                return list.some(
+                  (s) =>
+                    (s.name === name || s.bornAs === name) &&
+                    (!owner || s.owner === undefined || s.owner === owner),
+                );
+              }}
               // THE SIZE OF THE SESSION'S OWN WINDOW, which this terminal draws
               // at while it is watching instead of filling its tile. Handed
               // straight through: the lobby polls it, `fitTarget` decides what

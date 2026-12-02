@@ -136,9 +136,13 @@ export async function availableCommands(): Promise<Record<string, boolean>> {
   }
 }
 
-/** GET /api/sessions → own + foreign sessions. */
-export async function listSessions(): Promise<Session[]> {
-  const arr = await json<Session[]>("/sessions", { cache: "no-store" });
+/**
+ * GET /api/sessions → own + foreign sessions. `fresh` skips tmux-api's 5 s body
+ * cache, for a terminal asking whether its session survived a drop.
+ */
+export async function listSessions(opts: { fresh?: boolean } = {}): Promise<Session[]> {
+  const path = opts.fresh ? "/sessions?fresh=1" : "/sessions";
+  const arr = await json<Session[]>(path, { cache: "no-store" });
   return Array.isArray(arr) ? arr : [];
 }
 

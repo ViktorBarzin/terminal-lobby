@@ -598,6 +598,8 @@ export const TerminalNative: Component<{
   args: string;
   /** Phase changes, for the shell's connection badge (ADR-0016). */
   onConn?: (report: TerminalReport) => void;
+  /** Whether the session is still listed, asked after a drop (attach.ts `sessionExists`). */
+  sessionExists?: () => Promise<boolean>;
   /**
    * This client attached read-only and the SERVER agreed. Passed down so the
    * one input choke point in attach.ts can drop a watcher's keystrokes — the
@@ -2697,8 +2699,12 @@ export const TerminalNative: Component<{
         },
         onPhase: (phase, attempt) => {
           phaseNow = phase;
+          // term.html's words for it. Straight to xterm, not through `write`,
+          // which would light the card as if the session had produced output.
+          if (phase === "ended") term.write("\r\n\x1b[33mSession ended.\x1b[0m\r\n");
           props.onConn?.(report(phase, attempt));
         },
+        sessionExists: props.sessionExists,
         watch: () => props.watch?.() === true,
         // WHO IS READING THIS SESSION, the third input to the battery saver and
         // the only per-session one. Passed as the accessor rather than as a

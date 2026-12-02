@@ -11,7 +11,12 @@
  * clock.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { attach, type AttachDeps, type Attachment } from "../src/terminal/attach";
+import {
+  attach,
+  SESSION_CHECK_TIMEOUT_MS,
+  type AttachDeps,
+  type Attachment,
+} from "../src/terminal/attach";
 import { STABLE_AFTER_MS } from "../src/terminal/reconnect";
 import { WS_SUBPROTOCOL } from "../src/terminal/wire";
 import { HIDDEN_SUSPEND_MS, OFFSCREEN_SUSPEND_MS } from "../src/terminal/battery";
@@ -1309,6 +1314,76 @@ describe("parking a session nobody is reading", () => {
       .map((b) => new TextDecoder().decode(b as Uint8Array))
       .join("");
     expect(sent, "and nothing is typed at whatever the pane has become").not.toContain("git reset");
+    a.dispose();
+  });
+});
+
+/**
+ * A DROP AFTER THE FIRST CONNECT ASKS WHETHER THE SESSION SURVIVED.
+ *
+ * Seen live 2026-12-02: an admin watching another user's session through a lens
+ * kept a tab on it after the session ended. Every attach printed tmux's "can't
+ * find session" and closed, and the ladder retried it forever because the check
+ * always answered "still there".
+ */
+describe("a drop after connecting", () => {
+  const openThenDrop = async (h: Harness): Promise<Attachment> => {
+    const a = attach(h.deps);
+    await flush();
+    FakeSocket.made[0]!.open();
+    FakeSocket.made[0]!.drop();
+    await flush();
+    return a;
+  };
+
+  it("stands down when the session is gone, and opens nothing more", async () => {
+    FakeSocket.made = [];
+    const h = harness({ sessionExists: async () => false });
+    const a = await openThenDrop(h);
+    expect(h.phases.at(-1)).toBe("ended");
+    expect(a.state().phase).toBe("ended");
+    while (h.timers.length > 0) h.runTimer();
+    await flush();
+    expect(FakeSocket.made).toHaveLength(1);
+    a.dispose();
+  });
+
+  it("retries when the session is still listed", async () => {
+    FakeSocket.made = [];
+    const h = harness({ sessionExists: async () => true });
+    const a = await openThenDrop(h);
+    expect(a.state().phase).toBe("waiting");
+    a.dispose();
+  });
+
+  it("retries when the check itself fails, the safe direction", async () => {
+    FakeSocket.made = [];
+    const h = harness({ sessionExists: async () => Promise.reject(new Error("502")) });
+    const a = await openThenDrop(h);
+    expect(a.state().phase).toBe("waiting");
+    a.dispose();
+  });
+
+  it("retries when the check never answers, once its deadline passes", async () => {
+    FakeSocket.made = [];
+    const h = harness({ sessionExists: () => new Promise<boolean>(() => {}) });
+    const a = await openThenDrop(h);
+    expect(a.state().phase).toBe("checking");
+    h.runTimer(h.timers.find((t) => t.ms === SESSION_CHECK_TIMEOUT_MS)!.id);
+    expect(a.state().phase).toBe("waiting");
+    a.dispose();
+  });
+
+  it("ignores an answer that lands after a newer attempt took over", async () => {
+    FakeSocket.made = [];
+    let answer: (exists: boolean) => void = () => {};
+    const h = harness({ sessionExists: () => new Promise<boolean>((r) => (answer = r)) });
+    const a = await openThenDrop(h);
+    a.reconnect();
+    await flush();
+    answer(false);
+    await flush();
+    expect(a.state().phase).not.toBe("ended");
     a.dispose();
   });
 });
