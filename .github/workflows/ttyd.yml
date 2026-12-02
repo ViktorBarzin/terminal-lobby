@@ -18,7 +18,10 @@ permissions:
 
 jobs:
   build:
-    runs-on: ${{ inputs.runner || 'ubuntu-24.04' }}
+    # The box's release, not ubuntu-latest: ttyd has to run on the box's glibc.
+    # ci-route always sends runner=ubuntu-latest for GitHub's runners, so that
+    # value is read as 24.04 here; "homelab" passes through unchanged.
+    runs-on: ${{ (inputs.runner == '' || inputs.runner == 'ubuntu-latest') && 'ubuntu-24.04' || inputs.runner }}
     steps:
       - uses: actions/checkout@v4
 
