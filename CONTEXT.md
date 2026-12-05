@@ -1279,9 +1279,10 @@ _Avoid_: continuation message, auto prompt (it is not a prompt anyone sent)
 The rule the text view draws where a conversation was compacted, in place of
 the summary record Claude writes there. The record is user-role and flagged
 `isCompactSummary`; drawn as a message it read as an enormous prompt nobody
-typed and opened a turn around it. On the mod path the engine does not send
-that record, so session-events reads it from the transcript once the mod
-reports the compaction over (ADR-0036).
+typed and opened a turn around it. On the mod path, Claude Code 2.1.296 does
+not send that record, so session-events reads it from the transcript once the
+mod reports the compaction over; 2.1.333 sends it by the door `compaction`,
+without the flag, and session-events marks it from the door (ADR-0036).
 _Avoid_: compaction message, summary bubble
 
 **Command receipt**:

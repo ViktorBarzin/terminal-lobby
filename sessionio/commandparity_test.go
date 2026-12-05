@@ -143,6 +143,29 @@ func parityCases() []parityCase {
 			),
 		},
 		{
+			// Claude Code 2.1.333 (2026-12-04) raises session.append for the
+			// compaction's own rows, by the door `compaction`. The summary
+			// comes as a plain user row, without the file's isCompactSummary.
+			name: "auto-compact inside a turn, its rows sent by the mod",
+			lines: func(t *testing.T) []string {
+				return append(prior(t),
+					tUser(t, "u2", "2026-10-11T07:02:00Z", false, "keep going"),
+					tSystem(t, "b2", "2026-10-11T07:02:01Z", "compact_boundary", "Conversation compacted"),
+					tSummary(t, "s2", "2026-10-11T07:02:02Z"),
+					tReply("a2", "m2", "done", "end_turn"),
+				)
+			},
+			mod: append(append([]ModEvent{}, priorMod...),
+				modText("u2", "prompt", "user", "", "user", "keep going", false),
+				modLevel(true, true),
+				modText("b2", "compaction", "system", "compact_boundary", "", "Conversation compacted", false),
+				modText("s2", "compaction", "user", "", "user", "This session is being continued from a previous conversation.", false),
+				modLevel(false, true),
+				modText("a2", "response", "assistant", "", "assistant", "done", false),
+				ModEvent{Type: ModTurnEndEvent, T: 1791700000000},
+			),
+		},
+		{
 			name: "/model answered as system rows",
 			lines: func(t *testing.T) []string {
 				return append(prior(t),

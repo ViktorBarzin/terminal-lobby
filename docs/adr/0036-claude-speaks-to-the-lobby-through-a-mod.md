@@ -92,8 +92,13 @@ the summary), and feeds them to the Normalizer like a tail would
 (`FileSource.CatchUpCompaction`). Rows already in the log are skipped by uuid,
 and a later mod copy of a caught-up row is dropped. If the rows do not arrive
 in time, the `/compact` turn is settled anyway with no **Compaction marker**,
-and session-events logs `compaction catch-up` with the reason. This is the one
-live read of the transcript; everything else still arrives through the mod. A
+and session-events logs `compaction catch-up` with the reason. Claude Code
+2.1.333 (2026-12-04) does raise `session.append` for the boundary and the
+summary, by the door `compaction`. The summary comes as a plain user row with
+no `isCompactSummary`, and drew as a prompt nobody typed that opened a turn, so
+`feedRow` marks a main-thread user row from that door as the summary, and the
+catch-up reads nothing for a compaction whose summary the mod already sent.
+This is the one live read of the transcript; everything else still arrives through the mod. A
 mod row also maps its `name` to the record's subtype and its text blocks to the
 record's content, so a system row such as `/model`'s receipt or `/clear`'s
 reads as it does in the file, and a receipt written as a system row settles an
@@ -498,12 +503,6 @@ How plans work from mod 0.5.1:
 
 - How a mod built against 2.1.287's types behaves on the next Claude release;
   the API is marked as moving between releases.
-- What happens when a later Claude starts raising `session.append` for a
-  compaction's rows, as the mod reference describes. The catch-up would find
-  them already in the log and skip them, but a mod row carries no
-  `isCompactSummary` flag today, so the summary would draw as a prompt. The
-  parity test fails the day the engine's input changes only if its fixture is
-  updated to match, so a live `/compact` after a Claude upgrade is the check.
 - Whether subagent events render well in the Text view: the wire carries them
   and the unit tests cover them, but the live test did not run a subagent.
   the API is marked as moving between releases.

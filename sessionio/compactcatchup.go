@@ -8,11 +8,13 @@ import (
 
 // Catching a mod source up on a compaction.
 //
-// The engine raises session.append for the bare "/compact" row and for
-// nothing a compaction writes after it: the boundary, the summary, the caveat,
-// the command record and the receipt all reach the transcript and none reaches
-// the mod (Claude Code 2.1.296, measured 2026-10-11, although the mod
-// reference says session.append covers them). The receipt is what settles the
+// Claude Code 2.1.296 raised session.append for the bare "/compact" row and
+// for nothing a compaction writes after it: the boundary, the summary, the
+// caveat, the command record and the receipt all reached the transcript and
+// none reached the mod (measured 2026-10-11, although the mod reference says
+// session.append covers them). 2.1.333 sends the boundary and the summary by
+// the door `compaction` (2026-12-04); when the summary came that way there is
+// nothing left to catch up on. The receipt is what settles the
 // turn the command opened, so on the mod path that turn stayed open, and the
 // Text view drew a Working row, until a session-events restart replayed the
 // file.
@@ -66,8 +68,13 @@ func (f *FileSource) CatchUpCompaction(running bool, wait time.Duration) (CatchU
 	f.mu.Lock()
 	barrier := f.mod.lastMain
 	command := compactCommand(f.mod.opened)
+	sent := f.mod.sentSummary
+	f.mod.sentSummary = false
 	f.mu.Unlock()
 	manual := command && !running && f.TurnOpen()
+	if sent && !manual {
+		return CatchUp{}, nil
+	}
 	// The turn the command opened. A prompt sent during the wait opens
 	// another, which the fallback must leave alone.
 	turn := f.TurnID()
