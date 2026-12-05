@@ -267,12 +267,13 @@ type modState struct {
 	answered bool
 	// compacting is the last level's compacting flag (CompactionEnded).
 	compacting bool
-	// lastMain is the uuid of the newest main-thread row in the log, where a
-	// compaction catch-up starts reading the transcript.
+	// lastMain is the uuid of the newest main-thread row in the log.
 	lastMain string
-	// sentSummary says the mod sent the current compaction's summary itself,
-	// so the catch-up has nothing left to read for it.
-	sentSummary bool
+	// compactFrom is lastMain when the last compaction ended, where its
+	// catch-up starts reading the transcript. Taken on the edge, because the
+	// mod's copies of the compaction's rows can reach the log before the
+	// catch-up runs.
+	compactFrom string
 }
 
 // NewModSource builds a source fed by the mod. transcript is the file Claude
@@ -414,14 +415,14 @@ func (f *FileSource) feedRow(ev ModEvent) {
 		Message:     Message{Role: ev.Message.Role, Content: ev.Message.Content},
 	}
 	// Since Claude Code 2.1.333 the engine sends a compaction's rows by the
-	// door `compaction`, where 2.1.296 sent none. Its summary is a user row
-	// that carries no isCompactSummary, so mark it here: unmarked, it drew as
-	// a prompt nobody typed and opened a turn (2026-12-04).
+	// door `compaction`, where 2.1.296 sent none: the boundary, the summary
+	// and, for a /compact, the receipt (measured on 2.1.337, 2026-12-05). The
+	// summary carries no isCompactSummary, so mark it here: unmarked, it drew
+	// as a prompt nobody typed and opened a turn (2026-12-04).
 	if ev.Door == "compaction" && ev.AgentID == "" && rec.Type == RecordUser {
-		rec.IsCompactSummary = true
-		f.mu.Lock()
-		f.mod.sentSummary = true
-		f.mu.Unlock()
+		if _, _, harness := harnessRow(blockText(rec.Blocks())); !harness {
+			rec.IsCompactSummary = true
+		}
 	}
 	// A system row names its kind where the file has a subtype, and carries
 	// its text as blocks where the file has a string.

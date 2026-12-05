@@ -2,6 +2,7 @@ package sessionio
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -53,6 +54,15 @@ func modText(uuid, door, typ, name, role, text string, isMeta bool) ModEvent {
 
 func modLevel(compacting, running bool) ModEvent {
 	return ModEvent{Type: ModLevelEvent, T: 1791700000000, Compacting: compacting, Running: running}
+}
+
+// compacted feeds a compaction's start and end the way session-events does,
+// telling CompactionEnded first.
+func compacted(fs *FileSource) {
+	for _, ev := range []ModEvent{modLevel(true, false), modLevel(false, false)} {
+		fs.CompactionEnded(ev)
+		fs.Feed(ev)
+	}
 }
 
 // shape is what a reader is shown: kinds, meta, bodies and turn boundaries,
@@ -143,9 +153,35 @@ func parityCases() []parityCase {
 			),
 		},
 		{
-			// Claude Code 2.1.333 (2026-12-04) raises session.append for the
-			// compaction's own rows, by the door `compaction`. The summary
-			// comes as a plain user row, without the file's isCompactSummary.
+			// Measured on Claude Code 2.1.337 (2026-12-05) through a logging
+			// proxy: the level that ends the compaction comes first, then the
+			// boundary, the summary, the caveat, the command record and the
+			// receipt. The boundary, summary and receipt come by the door
+			// `compaction`, and the summary without isCompactSummary.
+			name: "manual /compact, its rows sent by the mod",
+			lines: func(t *testing.T) []string {
+				return append(prior(t),
+					tUser(t, "c0", "2026-10-11T07:01:35.842Z", false, "/compact"),
+					tSystem(t, "b1", "2026-10-11T07:01:43.900Z", "compact_boundary", "Conversation compacted"),
+					tSummary(t, "s1", "2026-10-11T07:01:43.901Z"),
+					tUser(t, "k1", "2026-10-11T07:01:35.935Z", true, caveatLine),
+					tUser(t, "c0", "2026-10-11T07:01:35.935Z", false, compactMarkup),
+					tUser(t, "o1", "2026-10-11T07:01:43.943Z", false, stdoutCompacted),
+				)
+			},
+			mod: append(append([]ModEvent{}, priorMod...),
+				modText("c0", "note", "user", "", "user", "/compact", false),
+				modLevel(true, false),
+				modLevel(false, false),
+				modText("b1", "compaction", "system", "compact_boundary", "", "Conversation compacted", false),
+				modText("s1", "compaction", "user", "", "user", "This session is being continued from a previous conversation.", false),
+				modText("k1", "command", "user", "", "user", caveatLine, true),
+				modText("c0", "command", "user", "", "user", compactMarkup, false),
+				modText("o1", "compaction", "user", "", "user", stdoutCompacted, false),
+			),
+		},
+		{
+			// Inferred from the manual case: the same rows, less the command's.
 			name: "auto-compact inside a turn, its rows sent by the mod",
 			lines: func(t *testing.T) []string {
 				return append(prior(t),
@@ -158,9 +194,9 @@ func parityCases() []parityCase {
 			mod: append(append([]ModEvent{}, priorMod...),
 				modText("u2", "prompt", "user", "", "user", "keep going", false),
 				modLevel(true, true),
+				modLevel(false, true),
 				modText("b2", "compaction", "system", "compact_boundary", "", "Conversation compacted", false),
 				modText("s2", "compaction", "user", "", "user", "This session is being continued from a previous conversation.", false),
-				modLevel(false, true),
 				modText("a2", "response", "assistant", "", "assistant", "done", false),
 				ModEvent{Type: ModTurnEndEvent, T: 1791700000000},
 			),
@@ -320,7 +356,7 @@ func TestCompactCatchUpLeavesALaterTurnOpen(t *testing.T) {
 	p := writeModTranscript(t, tUser(t, "c0", "2026-10-11T07:01:35Z", false, "/compact"))
 	fs := NewModSource("s", p, nil)
 	fs.Feed(modText("c0", "prompt", "user", "", "user", "/compact", false))
-	fs.Feed(modLevel(true, false))
+	compacted(fs)
 	go func() {
 		time.Sleep(100 * time.Millisecond)
 		fs.Feed(modText("u9", "prompt", "user", "", "user", "next question", false))
@@ -348,11 +384,10 @@ func TestCompactCatchUpWaitsForTheReceipt(t *testing.T) {
 		modText("a1", "response", "assistant", "", "assistant", "hi", false),
 		{Type: ModTurnEndEvent, T: 1791700000000},
 		modText("c0", "prompt", "user", "", "user", "/compact", false),
-		modLevel(true, false),
-		modLevel(false, false),
 	} {
 		fs.Feed(ev)
 	}
+	compacted(fs)
 	go func() {
 		time.Sleep(200 * time.Millisecond)
 		appendTranscript(t, p,
@@ -388,7 +423,7 @@ func TestCompactCatchUpDrawsEachRowOnce(t *testing.T) {
 	}
 	fs := NewModSource("s", writeModTranscript(t, lines...), nil)
 	fs.Feed(modText("c0", "prompt", "user", "", "user", "/compact", false))
-	fs.Feed(modLevel(true, false))
+	compacted(fs)
 	if _, err := fs.CatchUpCompaction(false, 200*time.Millisecond); err != nil {
 		t.Fatal(err)
 	}
@@ -396,5 +431,41 @@ func TestCompactCatchUpDrawsEachRowOnce(t *testing.T) {
 	fs.Feed(modText("o1", "command", "user", "", "user", stdoutCompacted, false))
 	if after := len(fs.Replay(0)); after != before {
 		t.Errorf("a late mod copy of a caught-up row drew again: %d events, then %d", before, after)
+	}
+}
+
+// Live, the mod's copies of a compaction's rows arrive before Claude's next
+// 100 ms batch writes them to the file, so the catch-up started on the level
+// edge finds them in the log by uuid and draws nothing itself. The mod's
+// copies then have to read as the file's do.
+func TestCompactionRowsTheModSendsBeforeTheFile(t *testing.T) {
+	for _, c := range parityCases() {
+		if !strings.HasSuffix(c.name, "sent by the mod") {
+			continue
+		}
+		t.Run(c.name, func(t *testing.T) {
+			lines := c.lines(t)
+			split := slices.IndexFunc(lines, func(ln string) bool { return strings.Contains(ln, "compact_boundary") })
+			p := writeModTranscript(t, lines[:split]...)
+			fs := NewModSource("s", p, nil)
+			done := make(chan error, 1)
+			for _, ev := range c.mod {
+				if fs.CompactionEnded(ev) {
+					go func(running bool) {
+						_, err := fs.CatchUpCompaction(running, 2*time.Second)
+						done <- err
+					}(ev.Running)
+				}
+				fs.Feed(ev)
+			}
+			appendTranscript(t, p, lines[split:]...)
+			if err := <-done; err != nil {
+				t.Errorf("catch-up: %v", err)
+			}
+			got, want := shape(fs.Replay(0)), fileShape(t, lines)
+			if strings.Join(got, "\n") != strings.Join(want, "\n") {
+				t.Errorf("mod path:\n  %s\nfile path:\n  %s", strings.Join(got, "\n  "), strings.Join(want, "\n  "))
+			}
+		})
 	}
 }

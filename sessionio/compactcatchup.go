@@ -12,9 +12,10 @@ import (
 // for nothing a compaction writes after it: the boundary, the summary, the
 // caveat, the command record and the receipt all reached the transcript and
 // none reached the mod (measured 2026-10-11, although the mod reference says
-// session.append covers them). 2.1.333 sends the boundary and the summary by
-// the door `compaction` (2026-12-04); when the summary came that way there is
-// nothing left to catch up on. The receipt is what settles the
+// session.append covers them). 2.1.333 sends the boundary, the summary and the
+// receipt by the door `compaction`, just after the level that ends the
+// compaction (measured on 2.1.337, 2026-12-05), so the catch-up finds them in
+// the log by uuid or draws them first and drops the mod's copies. The receipt is what settles the
 // turn the command opened, so on the mod path that turn stayed open, and the
 // Text view drew a Working row, until a session-events restart replayed the
 // file.
@@ -49,7 +50,11 @@ func (f *FileSource) CompactionEnded(ev ModEvent) bool {
 	defer f.mu.Unlock()
 	was := f.mod.compacting
 	f.mod.compacting = ev.Compacting
-	return was && !ev.Compacting
+	ended := was && !ev.Compacting
+	if ended {
+		f.mod.compactFrom = f.mod.lastMain
+	}
+	return ended
 }
 
 // CatchUpCompaction draws the rows a compaction wrote to the transcript and
@@ -66,15 +71,10 @@ func (f *FileSource) CatchUpCompaction(running bool, wait time.Duration) (CatchU
 		return CatchUp{}, errors.New("catch-up: not a mod source")
 	}
 	f.mu.Lock()
-	barrier := f.mod.lastMain
+	barrier := f.mod.compactFrom
 	command := compactCommand(f.mod.opened)
-	sent := f.mod.sentSummary
-	f.mod.sentSummary = false
 	f.mu.Unlock()
 	manual := command && !running && f.TurnOpen()
-	if sent && !manual {
-		return CatchUp{}, nil
-	}
 	// The turn the command opened. A prompt sent during the wait opens
 	// another, which the fallback must leave alone.
 	turn := f.TurnID()

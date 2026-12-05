@@ -1282,7 +1282,8 @@ the summary record Claude writes there. The record is user-role and flagged
 typed and opened a turn around it. On the mod path, Claude Code 2.1.296 does
 not send that record, so session-events reads it from the transcript once the
 mod reports the compaction over; 2.1.333 sends it by the door `compaction`,
-without the flag, and session-events marks it from the door (ADR-0036).
+without the flag, and session-events marks the door's user row that is not a
+harness row (ADR-0036).
 _Avoid_: compaction message, summary bubble
 
 **Command receipt**:

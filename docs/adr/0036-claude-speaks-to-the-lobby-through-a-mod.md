@@ -93,11 +93,15 @@ the summary), and feeds them to the Normalizer like a tail would
 and a later mod copy of a caught-up row is dropped. If the rows do not arrive
 in time, the `/compact` turn is settled anyway with no **Compaction marker**,
 and session-events logs `compaction catch-up` with the reason. Claude Code
-2.1.333 (2026-12-04) does raise `session.append` for the boundary and the
-summary, by the door `compaction`. The summary comes as a plain user row with
-no `isCompactSummary`, and drew as a prompt nobody typed that opened a turn, so
-`feedRow` marks a main-thread user row from that door as the summary, and the
-catch-up reads nothing for a compaction whose summary the mod already sent.
+2.1.333 does raise `session.append` for a compaction's rows: measured on
+2.1.337 (2026-12-05), the boundary, the summary and the receipt come by the
+door `compaction`, just after the level that ends the compaction and before
+the file has them. The summary comes as a plain user row with no
+`isCompactSummary`, and drew as a prompt nobody typed that opened a turn
+(2026-12-04), so `feedRow` marks a main-thread user row from that door as the
+summary unless it is a harness row such as the receipt. The catch-up starts
+from the newest row the log held at the edge, since the mod's copies can reach
+the log first, and skips them by uuid.
 This is the one live read of the transcript; everything else still arrives through the mod. A
 mod row also maps its `name` to the record's subtype and its text blocks to the
 record's content, so a system row such as `/model`'s receipt or `/clear`'s
