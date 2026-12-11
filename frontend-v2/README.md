@@ -26,7 +26,9 @@ tmux/Claude session:
   one row and open into per-call rows with expand-to-raw, Claude's replies as
   plain **markdown with mermaid + inline images**, the user's messages as grey
   bubbles, and a composer that injects prompts and cancels the running turn.
-  The live work group at the end says what Claude is doing, and a card Claude
+  The live work group at the end says what Claude is doing and lists every
+  call of the running turn as it runs; a settled turn folds to its answer, and
+  opening the fold shows its groups already open (2026-12-11). A card Claude
   is waiting on takes the composer's place.
 - **Terminal mode** — a live pty attach to the *same* tmux session, drawn by
   this app: `TerminalNative.tsx` mounts xterm (a lazy import) and speaks ttyd's
