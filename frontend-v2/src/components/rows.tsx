@@ -121,15 +121,15 @@ export function clockTime(atMs: number): string {
 
 // ---------------------------------------------------------------------------
 
+/**
+ * A thought on its own, outside any work group, drawn as a work group draws
+ * one (T3 Code's step): the brain, the thought's words on one line, and the
+ * full text one press away. "Thinking" with a spinner while it has no words.
+ */
 export const ThinkingRowView: Component<{ row: ThinkingRow }> = (props) => {
   const [open, setOpen] = createSignal(false);
   const body = useRowBody(() => props.row);
-  // A one-line preview is enough to decide whether to read the rest. While
-  // the thinking streams it is the newest line, which is where it has got to.
-  const preview = () => {
-    const lines = body().trim().split("\n");
-    return (props.row.streaming ? lines.at(-1) : lines[0]) ?? "";
-  };
+  const line = () => thoughtLine(body());
   return (
     <div
       class="tl-row tl-row-thinking"
@@ -143,14 +143,27 @@ export const ThinkingRowView: Component<{ row: ThinkingRow }> = (props) => {
         aria-expanded={open()}
         onClick={() => setOpen((v) => !v)}
       >
-        <span class="tl-thinking-glyph">✳</span>
-        <span class="tl-thinking-label">{props.row.streaming ? "Thinking…" : "Thought"}</span>
-        <Show when={!open()}>
-          <span class="tl-thinking-preview">{preview()}</span>
+        <GroupIconSvg icon="thought" class="tl-group-call-ico" />
+        <span class="tl-sr-only">{props.row.streaming ? "Thinking" : "Thought"}</span>
+        <Show
+          when={line()}
+          fallback={
+            <span class="tl-group-call-label tl-step-placeholder">
+              {props.row.streaming ? "Thinking" : "Thought"}
+            </span>
+          }
+        >
+          <span class="tl-group-call-label tl-thinking-preview" title={line()}>
+            {line()}
+          </span>
         </Show>
+        <span class="tl-group-call-st">
+          <Show when={props.row.streaming}>
+            <GroupSpinner />
+          </Show>
+        </span>
+        <StepChevron />
       </button>
-      {/* Upstream folds thinking away and keeps only a label; the full text is
-          here on expand, which is the one place we deliberately beat it. */}
       <Show when={open()}>
         <div class="tl-thinking-body">
           <Markdown text={body()} streaming={props.row.streaming} />
@@ -830,17 +843,27 @@ export const WorkingRowView: Component<{ row: WorkingRow; now: number }> = (prop
 // ---------------------------------------------------------------------------
 // Work groups (the T3 pass, 2026-09-27; docs/plans/2026-09-27-text-view-t3-pass.md).
 
-/** The icons a work group draws, from the prototype's own set (16px box, stroked). */
+/**
+ * The icons a work group draws: T3 Code's, which are Lucide's (ISC licence,
+ * lucide-react 1.81.0), each flattened to one path on Lucide's 24px grid.
+ */
 const GROUP_ICON = {
-  command: "m3 4.5 3.2 3.5L3 11.5M8 12h5",
-  edit: "M10.8 2.6 13.4 5.2 6 12.6l-3.2.6.6-3.2z",
-  read: "M9 1.8H4.6a1.4 1.4 0 0 0-1.4 1.4v9.6a1.4 1.4 0 0 0 1.4 1.4h6.8a1.4 1.4 0 0 0 1.4-1.4V5.6L9 1.8ZM9 1.8v3.8h3.8M5.8 8.4h4.4M5.8 11h3",
-  search: "M11.4 7a4.4 4.4 0 1 1-8.8 0 4.4 4.4 0 0 1 8.8 0ZM10.4 10.4l3.4 3.4",
+  command: "M12 19h8M4 17l6-6-6-6",
+  edit: "M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z",
+  read: "M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0",
+  search: "M21 21l-4.34-4.34M3 11a8 8 0 1 0 16 0a8 8 0 1 0 -16 0",
+  web: "M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20M2 12h20",
   picture:
-    "M3.8 2.8h8.4a2 2 0 0 1 2 2v6.4a2 2 0 0 1-2 2H3.8a2 2 0 0 1-2-2V4.8a2 2 0 0 1 2-2ZM6.9 6.3a1.2 1.2 0 1 1-2.4 0 1.2 1.2 0 0 1 2.4 0ZM2.4 12l3.8-3.6 2.6 2.4 2.1-1.8 3 2.6",
-  thought: "M8 1.8v12.4M2.6 4.9l10.8 6.2M2.6 11.1l10.8-6.2",
+    "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2zM7 9a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M21 15l-3.086-3.086a2 2 0 0 0-2.828 0L6 21",
+  thought:
+    "M12 18V5M15 13a4.17 4.17 0 01-3-4 4.17 4.17 0 01-3 4M17.707 6.294A3 3 0 1012 5a3 3 0 10-5.707 1.294M17.996 5.125a4 4 0 012.526 5.77M18 18a4 4 0 002-7.465M19.967 17.482a4 4 0 11-7.967.517 4 4 0 11-7.967-.517M6 18a4 4 0 01-2-7.465M6.004 5.125a4 4 0 00-2.526 5.77",
+  agent:
+    "M12 8V4H8M6 8h12a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2v-8a2 2 0 0 1 2 -2zM2 14h2M20 14h2M15 13v2M9 13v2",
+  todo: "M13 5h8M13 12h8M13 19h8M3 17l2 2 4-4M4 4h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1v-4a1 1 0 0 1 1 -1z",
+  skill:
+    "M12 5v16M20.001 19A2 2 0 0022 17V5a2 2 0 00-1.999-2L16 3.002A5 5 0 0012 5a5 5 0 00-4-2H4a2 2 0 00-2 2v12a2 2 0 001.999 2H8a5 5 0 014 2 5 5 0 014-2z",
   tools:
-    "M10.2 2.2a3.2 3.2 0 0 0-3 4.3L2.6 11.1a1.3 1.3 0 0 0 1.8 1.8l4.6-4.6a3.2 3.2 0 0 0 4.3-3l-1.9 1.3-1.7-.5-.5-1.7z",
+    "M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z",
 } as const;
 type GroupIcon = keyof typeof GROUP_ICON;
 
@@ -848,10 +871,10 @@ const GroupIconSvg: Component<{ icon: GroupIcon; class: string }> = (props) => (
   <svg
     class={props.class}
     data-icon={props.icon}
-    viewBox="0 0 16 16"
+    viewBox="0 0 24 24"
     fill="none"
     stroke="currentColor"
-    stroke-width="1.5"
+    stroke-width="2"
     stroke-linecap="round"
     stroke-linejoin="round"
     aria-hidden="true"
@@ -915,16 +938,17 @@ function callKind(leaf: WorkLeaf): { icon: GroupIcon; word: string } {
         ? { icon: "search", word: "Searched" }
         : { icon: "read", word: "Read" };
     case "web_search":
-      return { icon: "search", word: "Searched" };
+      return { icon: "web", word: "Searched" };
     case "image_view":
       return { icon: "picture", word: "Viewed" };
     case "skill":
-      return { icon: "tools", word: "Loaded" };
+      return { icon: "skill", word: "Loaded" };
     case "collab_agent_tool_call":
-      return { icon: "tools", word: "Agent" };
+      return { icon: "agent", word: "Agent" };
+    case "todo":
+      return { icon: "todo", word: "Used" };
     case "mcp_tool_call":
     case "dynamic_tool_call":
-    case "todo":
     case "question":
     case "plan":
       return { icon: "tools", word: "Used" };
@@ -980,9 +1004,39 @@ const WorkPictures: Component<{
 const GroupSpinner: Component = () => <span class="tl-group-spin" aria-hidden="true" />;
 
 /**
- * One call in an open group: icon, verb, the call's own label in the mono face,
- * and on the right the edit's line counts, a tick, a cross, or a spinner while
- * it runs. Pressing it opens the same detail a tool row opens into.
+ * A thought as one line, as T3 Code draws it: its words run together and cut
+ * by the row, or the bare "Thinking" / "Thought" while it has none.
+ */
+export function thoughtLine(text: string): string {
+  return text
+    .replace(/\*\*|__|`/g, "")
+    .replace(/^#+\s*/gm, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** The chevron a step ends on, shown on hover; it turns a quarter while open. */
+const StepChevron: Component = () => (
+  <svg
+    class="tl-step-chev"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="2"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    aria-hidden="true"
+  >
+    <path d="m9 18 6-6-6-6" />
+  </svg>
+);
+
+/**
+ * One call in an open group, as T3 Code draws a step: its icon, then what it
+ * is (the command, the file, the thought's own words), and on the right the
+ * edit's line counts, a cross, or a spinner while it runs, then a chevron.
+ * The verb ("Ran", "Read") is for screen readers only; the icon says it.
+ * Pressing it opens the same detail a tool row opens into.
  */
 const WorkCallRow: Component<{
   leaf: WorkLeaf;
@@ -1012,10 +1066,7 @@ const WorkCallRow: Component<{
   };
   const label = () => {
     const leaf = props.leaf;
-    if (leaf.kind === "thinking") {
-      const lines = thought().trim().split("\n");
-      return (leaf.streaming ? lines.at(-1) : lines[0]) ?? "";
-    }
+    if (leaf.kind === "thinking") return thoughtLine(thought());
     return leaf.label || leaf.tool || "tool";
   };
   const stat = createMemo(() => {
@@ -1036,10 +1087,15 @@ const WorkCallRow: Component<{
         onClick={() => setOpen((v) => !v)}
       >
         <GroupIconSvg icon={kind().icon} class="tl-group-call-ico" />
-        <span class="tl-group-call-kind">{word()}</span>
-        <span class="tl-group-call-label" title={label()}>
-          {label()}
-        </span>
+        <span class="tl-group-call-kind tl-sr-only">{word()}</span>
+        <Show
+          when={label()}
+          fallback={<span class="tl-group-call-label tl-step-placeholder">{word()}</span>}
+        >
+          <span class="tl-group-call-label" title={label()}>
+            {label()}
+          </span>
+        </Show>
         <span class="tl-group-call-st">
           <Show when={status() === "running"}>
             <GroupSpinner />
@@ -1053,20 +1109,20 @@ const WorkCallRow: Component<{
           <Show when={status() === "stopped"}>
             <span class="tl-group-call-declined">stopped</span>
           </Show>
-          {/* Thinking is not a call: it neither passes nor fails. */}
-          <Show when={status() === "ok" && call()}>
-            <Show when={stat()} fallback={<span class="tl-group-call-ok">✓</span>}>
-              {(s) => (
-                <>
-                  <span class="tl-diff-add">+{s().added}</span>
-                  <Show when={s().removed}>
-                    <span class="tl-diff-del">−{s().removed}</span>
-                  </Show>
-                </>
-              )}
-            </Show>
+          {/* A call that went through says nothing more, as in T3 Code: an
+              edit says how many lines it changed. */}
+          <Show when={status() === "ok" && stat()}>
+            {(s) => (
+              <>
+                <span class="tl-diff-add">+{s().added}</span>
+                <Show when={s().removed}>
+                  <span class="tl-diff-del">−{s().removed}</span>
+                </Show>
+              </>
+            )}
           </Show>
         </span>
+        <StepChevron />
       </button>
       <Show when={open()}>
         <div class="tl-group-call-detail">
@@ -1074,7 +1130,7 @@ const WorkCallRow: Component<{
             when={call()}
             fallback={
               <div class="tl-thinking-body">
-                <Markdown text={props.leaf.kind === "thinking" ? props.leaf.body : ""} />
+                <Markdown text={thought()} streaming={status() === "running"} />
               </div>
             }
           >
@@ -1134,7 +1190,8 @@ const callOf = (s: LiveGroupState | undefined): LiveCall | null =>
   s?.kind === "working" ? liveCall(s) : null;
 
 /** The icon a live head wears: the call in flight's kind, or the group's tools. */
-const liveIcon = (s: LiveGroupState | undefined): GroupIcon => callOf(s)?.icon ?? "tools";
+const liveIcon = (s: LiveGroupState | undefined): GroupIcon =>
+  callOf(s)?.icon ?? (s?.kind === "working" && s.streaming === "thinking" ? "thought" : "tools");
 
 /**
  * What a live head says: "Editing <code>session.ts</code>", "Running

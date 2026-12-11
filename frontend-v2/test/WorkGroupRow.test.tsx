@@ -358,7 +358,10 @@ describe("<WorkGroupRowView> folded", () => {
 });
 
 describe("<WorkGroupRowView> open", () => {
-  it("lists one compact row per call, with the edit's line counts and a tick for the rest", () => {
+  // As T3 Code draws a step (2026-12-11): an icon, then what the call is in
+  // the body face; the verb is for screen readers, and a call that went
+  // through needs no tick.
+  it("lists one compact row per call: icon, label, the edit's line counts, nothing else", () => {
     const { head, calls } = mount(groupOf(WORK));
     fireEvent.click(head());
     expect(head().getAttribute("aria-expanded")).toBe("true");
@@ -367,9 +370,14 @@ describe("<WorkGroupRowView> open", () => {
     expect(rows).toHaveLength(3);
     const text = (el: HTMLElement, sel: string) => el.querySelector(sel)?.textContent ?? "";
     expect(rows.map((r) => text(r, ".tl-group-call-kind"))).toEqual(["Edited", "Ran", "Read"]);
+    expect(rows.every((r) => r.querySelector(".tl-group-call-kind.tl-sr-only"))).toBe(true);
+    expect(
+      rows.map((r) => r.querySelector(".tl-group-call-ico")?.getAttribute("data-icon")),
+    ).toEqual(["edit", "command", "read"]);
     expect(text(rows[1]!, ".tl-group-call-label")).toBe("npx vitest run QuestionCard");
     expect(text(rows[0]!, ".tl-group-call-st")).toBe("+2−1");
-    expect(text(rows[1]!, ".tl-group-call-st")).toBe("✓");
+    expect(text(rows[1]!, ".tl-group-call-st")).toBe("");
+    expect(rows.every((r) => r.querySelector(".tl-step-chev"))).toBe(true);
     // The pictures stay under the group while it is open, too.
     expect(head().closest(".tl-row-group")!.querySelector(".tl-group-pics img")).not.toBeNull();
   });

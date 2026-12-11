@@ -1102,7 +1102,9 @@ _Avoid_: activity feed, events (Event is the wire type)
 
 **Work group**:
 A run of **Work log** entries between two replies, drawn as one row ("Ran 3
-commands, edited 2 files · 28s") that opens into one compact row per call. The
+commands, edited 2 files · 28s") that opens into one compact row per call, drawn
+as T3 Code draws a step: T3's (Lucide) icon, then what the call is (the command,
+the file, a thought's own words), and a chevron on hover. The
 pictures its calls returned show under it, folded or open. The live one, at the
 end of the conversation, shows what Claude is doing now: it opens on its own
 and lists every call as it runs, the call in flight last with a spinner, under
@@ -1110,8 +1112,8 @@ a head that names the call in flight, the count done and the time so far.
 Every other work group of the turn still running stays open too. When the turn settles it folds with
 the rest of the turn, and opening a settled turn's "Worked for Ns" row shows its
 work groups already open, so every call is one press away. A call's output is
-always one more press. Claude's thoughts sit between the calls as "Thought"
-rows, one line each, that open to the full text. Claude Code writes that text
+always one more press. Claude's thoughts sit between the calls as brain rows,
+one line of their words each, that open to the full text. Claude Code writes that text
 only with `showThinkingSummaries` on, which infra's
 `scripts/workstation/managed-settings.json` sets for every user. A thought's
 row appears as "Thinking" the moment Claude starts it, seconds before its words

@@ -2568,19 +2568,13 @@ label.tl-set-row-label {
     opacity: 0.9;
   }
 }
-/* Thinking that is still being written: its glyph breathes. */
-.tl-row-thinking[data-streaming] .tl-thinking-glyph {
-  display: inline-block;
-  animation: tl-pulse 1.4s ease-in-out infinite;
-}
 @media (prefers-reduced-motion: reduce) {
   .tl-row-message[data-streaming] .tl-markdown > div > p:last-child::after,
   .tl-row-message[data-streaming]
     .tl-markdown
     > div
     > :is(ul, ol):last-child
-    > li:last-child::after,
-  .tl-row-thinking[data-streaming] .tl-thinking-glyph {
+    > li:last-child::after {
     animation: none;
     opacity: 0.6;
   }
@@ -2840,19 +2834,23 @@ label.tl-set-row-label {
   border-top: 1px solid var(--border);
   padding: 4px 0;
 }
-.tl-group-call-head {
+/* One step, as T3 Code draws it: icon, then what it is in the body face, and
+   a chevron that shows on hover (always on touch, which has no hover). */
+.tl-group-call-head,
+.tl-thinking-head {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   width: 100%;
+  min-width: 0;
   min-height: 30px;
   padding: 3px 12px 3px 29px;
   border: 0;
   background: none;
   color: var(--text-primary);
   font: inherit;
-  font-size: calc(12.5px * var(--tl-text-scale, 1));
-  line-height: 18px;
+  font-size: calc(13.5px * var(--tl-text-scale, 1));
+  line-height: 20px;
   text-align: left;
   cursor: pointer;
 }
@@ -2861,24 +2859,42 @@ label.tl-set-row-label {
 }
 .tl-group-call-ico {
   flex: none;
-  width: 14px;
-  height: 14px;
-  color: var(--text-muted);
-}
-.tl-group-call-kind {
-  flex: none;
-  width: 48px;
-  font-size: calc(11.5px * var(--tl-text-scale, 1));
+  width: 16px;
+  height: 16px;
   color: var(--text-muted);
 }
 .tl-group-call-label {
-  flex: 0 1 auto;
+  flex: 1 1 auto;
   min-width: 0;
-  font-family: var(--font-mono);
-  font-size: calc(12px * var(--tl-text-scale, 1));
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+/* "Thinking" / "Thought" while a thought has no words yet. */
+.tl-step-placeholder {
+  color: var(--text-muted);
+}
+.tl-step-chev {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  color: var(--text-muted);
+  opacity: 0;
+  transition:
+    opacity 0.15s,
+    transform 0.2s;
+}
+:is(.tl-group-call-head, .tl-thinking-head):is(:hover, :focus-visible) .tl-step-chev,
+:is(.tl-group-call-head, .tl-thinking-head)[aria-expanded="true"] .tl-step-chev {
+  opacity: 0.7;
+}
+:is(.tl-group-call-head, .tl-thinking-head)[aria-expanded="true"] .tl-step-chev {
+  transform: rotate(90deg);
+}
+@media (pointer: coarse) {
+  .tl-step-chev {
+    opacity: 0.7;
+  }
 }
 .tl-group-call-st {
   flex: none;
@@ -2890,8 +2906,7 @@ label.tl-set-row-label {
   font-size: calc(11.5px * var(--tl-text-scale, 1));
   color: var(--text-muted);
 }
-.tl-group-call-st .tl-diff-add,
-.tl-group-call-ok {
+.tl-group-call-st .tl-diff-add {
   color: var(--success);
 }
 .tl-group-call-st .tl-diff-del,
@@ -6118,42 +6133,17 @@ body.tl-kb-up {
 .tl-row-thinking {
   margin-block: 2px;
 }
+/* A thought outside any group sits at the conversation's edge, not indented
+   under a group head. */
 .tl-thinking-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  padding: 3px 6px;
-  border: 0;
+  padding-inline: 6px;
   border-radius: var(--radius);
-  background: transparent;
-  color: var(--text-muted);
-  font: inherit;
-  font-size: calc(12.5px * var(--tl-text-scale, 1));
-  text-align: left;
-  cursor: pointer;
-  min-width: 0;
 }
 .tl-thinking-head:hover {
-  background: var(--bg-hover, rgba(127, 127, 127, 0.08));
-}
-.tl-thinking-glyph {
-  color: var(--accent);
-  flex: none;
-}
-.tl-thinking-label {
-  font-style: italic;
-  flex: none;
-}
-.tl-thinking-preview {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  opacity: 0.75;
-  min-width: 0;
+  background: var(--hover-tint);
 }
 .tl-thinking-body {
-  margin: 2px 0 6px 22px;
+  margin: 2px 0 6px 30px;
   padding-left: 10px;
   border-left: 2px solid var(--border);
   color: var(--text-muted);

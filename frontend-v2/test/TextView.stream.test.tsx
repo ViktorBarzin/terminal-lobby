@@ -116,11 +116,20 @@ describe("<TextView> while a reply streams", () => {
     expect(messages[0]!.textContent).toContain("The answer is 4.");
   });
 
-  it("shows thinking as it streams, in the folded thinking row", () => {
-    const s = applyDelta(NO_STREAM, delta("Reading the plan first", { stream: "thinking" }));
+  // T3 Code's step: the brain, then the thought's own words, with a spinner
+  // while it streams; "Thinking" stands in until the first words come.
+  it("shows thinking as it streams, as one line with its words", () => {
+    const begun = applyDelta(NO_STREAM, delta("", { stream: "thinking" }));
+    const first = mount({ stream: () => begun });
+    const empty = first.container.querySelector(".tl-timeline .tl-row-thinking[data-streaming]");
+    expect(empty?.querySelector(".tl-step-placeholder")?.textContent).toBe("Thinking");
+    expect(empty?.querySelector(".tl-group-spin")).not.toBeNull();
+    first.unmount();
+
+    const s = applyDelta(NO_STREAM, delta("Reading **the plan**\nfirst", { stream: "thinking" }));
     const { container } = mount({ stream: () => s });
     const row = container.querySelector(".tl-timeline .tl-row-thinking[data-streaming]");
-    expect(row?.querySelector(".tl-thinking-label")?.textContent).toBe("Thinking…");
+    expect(row?.querySelector('[data-icon="thought"]')).not.toBeNull();
     expect(row?.querySelector(".tl-thinking-preview")?.textContent).toBe("Reading the plan first");
     expect(container.querySelector(".tl-timeline .tl-row-live")).toBeNull();
   });
