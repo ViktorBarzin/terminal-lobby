@@ -463,6 +463,10 @@ describe("<WorkGroupRowView> while it runs", () => {
     fireEvent.click(head());
     expect(calls()[1]!.getAttribute("data-status")).toBe("running");
     expect(calls()[1]!.querySelector(".tl-group-spin")).not.toBeNull();
+    // Seen live on 2026-12-11, once the running group opened by itself: the
+    // call in flight read "Ran sleep 4 && date" under its spinner.
+    expect(kindWord(calls()[1]!)).toBe("Running");
+    expect(kindWord(calls()[0]!)).toBe("Ran");
     expect(container.querySelectorAll(".tl-group-call .tl-group-spin")).toHaveLength(1);
   });
 });

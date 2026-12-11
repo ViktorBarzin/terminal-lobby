@@ -891,6 +891,17 @@ const ASKED_WORD: Record<string, string> = {
   Used: "Use",
 };
 
+/** The word for a call still in flight: "Running ls", not "Ran ls". */
+const RUNNING_WORD: Record<string, string> = {
+  Ran: "Running",
+  Edited: "Editing",
+  Read: "Reading",
+  Searched: "Searching",
+  Viewed: "Viewing",
+  Loaded: "Loading",
+  Used: "Using",
+};
+
 function callKind(leaf: WorkLeaf): { icon: GroupIcon; word: string } {
   if (leaf.kind === "thinking") return { icon: "thought", word: "Thought" };
   switch (leaf.itemType) {
@@ -996,6 +1007,7 @@ const WorkCallRow: Component<{
   };
   const word = () => {
     const w = kind().word;
+    if (status() === "running" && call()) return RUNNING_WORD[w] ?? w;
     return status() === "stopped" || status() === "declined" ? (ASKED_WORD[w] ?? w) : w;
   };
   const label = () => {
@@ -1203,6 +1215,12 @@ export const LiveRowView: Component<{ state: LiveGroupState; now: number }> = (p
  * call. The running group at the end of an open turn names the call in flight
  * with a spinner instead, and counts the calls done and the time so far.
  *
+ * A group of the turn still running, and a group inside a settled turn's
+ * opened fold, opens by itself (`openByDefault`), so the reader watches the
+ * calls go by and reviews them in one press (grilled 2026-12-11). A press
+ * overrides that for as long as the view lives; otherwise it follows the
+ * default, so a lone group folds the moment its turn settles.
+ *
  * The open state is this view's own signal. MessagesTimeline keys rows by
  * `key`, a group's is its first row's, and a row's content arrives through a
  * per-key signal, so the view outlives every append and an open group stays
@@ -1223,8 +1241,12 @@ export const WorkGroupRowView: Component<{
   live?: LiveGroupState;
   /** The timeline's clock, which ticks only while a turn is open. */
   now?: number;
+  /** Open until the reader says otherwise: the group's turn is still running,
+   *  or the group sits inside a settled turn's opened fold. */
+  openByDefault?: boolean;
 }> = (props) => {
-  const [open, setOpen] = createSignal(false);
+  const [chosen, setChosen] = createSignal<boolean>();
+  const open = () => chosen() ?? props.openByDefault === true;
   const live = () => openLive(props.live);
   /** A call with no result in a group that is not the live one, and not
    *  stopped, is waiting on the reader: the card docked below asks about it,
@@ -1253,7 +1275,7 @@ export const WorkGroupRowView: Component<{
           type="button"
           class="tl-group-head"
           aria-expanded={open()}
-          onClick={() => setOpen((v) => !v)}
+          onClick={() => setChosen(!open())}
         >
           <Show when={live()} fallback={<span class="tl-group-dot" data-status={status()} />}>
             {(l) => <LiveMark kind={l().kind} />}

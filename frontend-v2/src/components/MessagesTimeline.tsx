@@ -1033,6 +1033,10 @@ export const MessagesTimeline: Component<{
    * of its own after the last row. The drill-in draws its working row instead,
    * so it has none: one live indicator per open turn.
    */
+  /** The open turn's row, as the owner hands it or the rows derive it. */
+  const openTurn = createMemo<WorkingRow | undefined>(() =>
+    props.live === undefined ? liveRow(rows()) : (props.live ?? undefined),
+  );
   const liveState = createMemo<LiveGroupState>(() => {
     if (props.workingRow) return { kind: "idle" };
     const all = rows();
@@ -1043,8 +1047,7 @@ export const MessagesTimeline: Component<{
         break;
       }
     }
-    const live = props.live === undefined ? liveRow(all) : (props.live ?? undefined);
-    return liveGroupState({ live, last, clearing: props.clearing });
+    return liveGroupState({ live: openTurn(), last, clearing: props.clearing });
   });
   /** What the conversation draws of the live state: nothing while a docked
    *  card is what Claude waits on, since the card says it. */
@@ -1207,6 +1210,10 @@ export const MessagesTimeline: Component<{
             renderChild={renderLeaf}
             live={liveGroupKey() === row().key ? shownLive() : undefined}
             now={now()}
+            openByDefault={
+              (row() as WorkGroupRow).turnKey === openTurn()?.turnKey ||
+              expandedTurns().has((row() as WorkGroupRow).turnKey)
+            }
           />
         );
       case "turn-fold":

@@ -311,18 +311,98 @@ describe("what a screen reader hears", () => {
   });
 });
 
-describe("the running group still opens", () => {
-  it("lists its calls when pressed, the one in flight spinning", () => {
+/**
+ * The steps show as they happen (grilled 2026-12-11): Emo left the Text view
+ * for the Terminal because a turn's commands sat behind a press. Every group
+ * of the open turn lists its calls as they run; the turn still folds to its
+ * answer when it settles, and opening that fold shows every call at once.
+ */
+describe("the steps show as they happen", () => {
+  const out = (id: number, toolId: string, at: number): Event =>
+    ev({ id, kind: "tool_result", toolId, body: "ok", at });
+  const calls = (c: HTMLElement) => Array.from(c.querySelectorAll<HTMLElement>(".tl-group-call"));
+
+  it("lists the running group's calls without a press, the one in flight spinning", () => {
     const events = [
       ev({ id: 1, kind: "user", body: "go", at: 1_000 }),
       bash(2, "b1", "ls", 2_000),
-      ev({ id: 3, kind: "tool_result", toolId: "b1", body: "a", at: 2_500 }),
+      out(3, "b1", 2_500),
       bash(4, "b2", "sleep 6", 3_000),
     ];
     const { container } = render(() => <MessagesTimeline events={events} />);
+    expect(liveBox(container).querySelector(".tl-group-head")!.getAttribute("aria-expanded")).toBe(
+      "true",
+    );
+    expect(
+      calls(container).map((c) => c.querySelector(".tl-group-call-label")!.textContent),
+    ).toEqual(["ls", "sleep 6"]);
+    expect(calls(container)[1]!.getAttribute("data-status")).toBe("running");
+  });
+
+  it("keeps an earlier group of the open turn open after Claude writes between them", () => {
+    const events = [
+      ev({ id: 1, kind: "user", body: "go", at: 1_000 }),
+      bash(2, "b1", "ls", 2_000),
+      out(3, "b1", 2_500),
+      ev({ id: 4, kind: "text", body: "Found it, fixing.", at: 2_600 }),
+      bash(5, "b2", "sleep 6", 3_000),
+    ];
+    const { container } = render(() => <MessagesTimeline events={events} />);
+    const heads = container.querySelectorAll(".tl-row-group .tl-group-head");
+    expect(heads).toHaveLength(2);
+    for (const h of heads) expect(h.getAttribute("aria-expanded")).toBe("true");
+    expect(calls(container)).toHaveLength(2);
+  });
+
+  it("stays folded once the reader folds it, as more calls arrive", () => {
+    const start = [ev({ id: 1, kind: "user", body: "go", at: 1_000 }), bash(2, "b1", "ls", 2_000)];
+    const [events, setEvents] = createSignal<Event[]>(start);
+    const { container } = render(() => <MessagesTimeline events={events()} />);
     fireEvent.click(liveBox(container).querySelector(".tl-group-head")!);
-    const calls = container.querySelectorAll(".tl-group-call");
-    expect(calls).toHaveLength(2);
-    expect(calls[1]!.getAttribute("data-status")).toBe("running");
+    expect(calls(container)).toHaveLength(0);
+    setEvents([...start, out(3, "b1", 2_500), bash(4, "b2", "sleep 6", 3_000)]);
+    expect(calls(container)).toHaveLength(0);
+    fireEvent.click(liveBox(container).querySelector(".tl-group-head")!);
+    expect(calls(container)).toHaveLength(2);
+  });
+
+  it("folds a lone group when its turn settles", () => {
+    const start = [
+      ev({ id: 1, kind: "user", body: "go", at: 1_000 }),
+      bash(2, "b1", "ls", 2_000),
+      out(3, "b1", 2_500),
+    ];
+    const [events, setEvents] = createSignal<Event[]>(start);
+    const { container } = render(() => <MessagesTimeline events={events()} />);
+    expect(calls(container)).toHaveLength(1);
+    setEvents([
+      ...start,
+      ev({ id: 4, kind: "text", body: "done", at: 3_000 }),
+      ev({ id: 5, kind: "turn_end", at: 3_000 }),
+    ]);
+    expect(
+      container.querySelector(".tl-row-group .tl-group-head")!.getAttribute("aria-expanded"),
+    ).toBe("false");
+    expect(calls(container)).toHaveLength(0);
+  });
+
+  it("folds a settled turn to its answer, and one press shows every call", () => {
+    const events = [
+      ev({ id: 1, kind: "user", body: "go", at: 1_000 }),
+      bash(2, "b1", "ls", 2_000),
+      out(3, "b1", 2_500),
+      ev({ id: 4, kind: "text", body: "Found it, fixing.", at: 2_600 }),
+      bash(5, "b2", "make", 3_000),
+      out(6, "b2", 4_000),
+      ev({ id: 7, kind: "text", body: "Fixed.", at: 5_000 }),
+      ev({ id: 8, kind: "turn_end", at: 5_000 }),
+    ];
+    const { container } = render(() => <MessagesTimeline events={events} />);
+    expect(container.querySelectorAll(".tl-row-group")).toHaveLength(0);
+    expect(calls(container)).toHaveLength(0);
+    fireEvent.click(container.querySelector(".tl-fold-btn")!);
+    expect(
+      calls(container).map((c) => c.querySelector(".tl-group-call-label")!.textContent),
+    ).toEqual(["ls", "make"]);
   });
 });

@@ -35,13 +35,14 @@ describe("<MessagesTimeline> (smoke)", () => {
     expect(getByText("Ran 1 command, wrote 1 reply")).toBeInTheDocument();
     expect(queryByText("ls")).toBeNull();
 
-    // Expanding the fold reveals the hidden work group, and opening the group
-    // lists its calls. Since 2026-08-16 a call is labelled with what it is
-    // DOING (the command, not "Bash"), so the reader can tell two Bash calls
-    // apart without opening either.
+    // Expanding the fold reveals the hidden work group already open, so one
+    // press reaches every call (grilled 2026-12-11). Since 2026-08-16 a call is
+    // labelled with what it is DOING (the command, not "Bash"), so the reader
+    // can tell two Bash calls apart without opening either.
     fireEvent.click(getByRole("button", { name: /Ran 1 command, wrote 1 reply/ }));
-    expect(queryByText("ls")).toBeNull();
-    fireEvent.click(getByRole("button", { name: /^Ran 1 command ✓/ }));
+    expect(getByRole("button", { name: /^Ran 1 command ✓/ }).getAttribute("aria-expanded")).toBe(
+      "true",
+    );
     expect(getByText("ls")).toBeInTheDocument();
     expect(getByText("Ran")).toBeInTheDocument();
   });
@@ -120,8 +121,9 @@ describe("<MessagesTimeline> row identity", () => {
     const [events, setEvents] = createSignal<Event[]>(LIVE);
     const { container } = render(() => <MessagesTimeline events={events()} />);
 
+    // The running group is open by itself.
     const head = container.querySelector(".tl-group-head")!;
-    fireEvent.click(head);
+    expect(head.getAttribute("aria-expanded")).toBe("true");
     const call = container.querySelector(".tl-group-call")!;
     const toggle = call.querySelector(".tl-group-call-head")!;
     fireEvent.click(toggle);
@@ -306,7 +308,7 @@ describe("<MessagesTimeline> collapsed failure signal", () => {
     expect(group.querySelector(".tl-group-dot")!.getAttribute("data-status")).toBe("error");
     expect(group.querySelector(".tl-group-meta")!.textContent).toContain("failed");
 
-    fireEvent.click(group.querySelector(".tl-group-head")!);
+    // A group inside an opened fold is open by itself.
     const call = group.querySelector(".tl-group-call")!;
     expect(call.getAttribute("data-status")).toBe("error");
     expect(call.querySelector(".tl-group-call-st")!.textContent).toBe("✗");

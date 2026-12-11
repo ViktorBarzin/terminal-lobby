@@ -192,8 +192,8 @@ describe("<MessagesTimeline> rendering is unchanged", () => {
     const [events, setEvents] = createSignal<Event[]>(live);
     const { container } = render(() => <MessagesTimeline events={events()} />);
 
+    // The running group is open by itself.
     const toggle = container.querySelector(".tl-group-head")!;
-    fireEvent.click(toggle);
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
 
     setEvents([...live, ev({ id: 3, kind: "text", body: "something else entirely" })]);
@@ -212,7 +212,6 @@ describe("<MessagesTimeline> rendering is unchanged", () => {
     const { container } = render(() => <MessagesTimeline events={events()} />);
 
     const head = container.querySelector(".tl-group-head")!;
-    fireEvent.click(head);
     const first = container.querySelector(".tl-group-call")!;
     fireEvent.click(first.querySelector(".tl-group-call-head")!);
 

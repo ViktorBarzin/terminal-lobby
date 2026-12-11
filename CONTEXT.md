@@ -1104,8 +1104,13 @@ _Avoid_: activity feed, events (Event is the wire type)
 A run of **Work log** entries between two replies, drawn as one row ("Ran 3
 commands, edited 2 files · 28s") that opens into one compact row per call. The
 pictures its calls returned show under it, folded or open. The live one, at the
-end of the conversation, shows what Claude is doing now: the call in flight,
-how many are done and the time so far, with a spinner.
+end of the conversation, shows what Claude is doing now: it opens on its own
+and lists every call as it runs, the call in flight last with a spinner, under
+a head that names the call in flight, the count done and the time so far.
+Every other work group of the turn still running stays open too. When the turn settles it folds with
+the rest of the turn, and opening a settled turn's "Worked for Ns" row shows its
+work groups already open, so every call is one press away. A call's output is
+always one more press.
 _Avoid_: tool group, fold (the "Worked for Ns" row folds a whole turn)
 
 **Working row**:

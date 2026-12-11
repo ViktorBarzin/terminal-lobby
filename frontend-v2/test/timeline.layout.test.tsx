@@ -95,8 +95,8 @@ describe("timeline rows hold their height when the transcript overflows", () => 
  */
 describe("expanded tool output is height-clamped", () => {
   it("clamps and scrolls the raw output pane", () => {
+    // The live turn's group is open by itself; open its call.
     const { container } = render(() => <MessagesTimeline events={LIVE_TURN} />);
-    fireEvent.click(container.querySelector(".tl-group-head")!);
     fireEvent.click(container.querySelector(".tl-group-call-head")!);
 
     const pre = container.querySelector(".tl-tool-raw .tl-code");
