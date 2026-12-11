@@ -29,11 +29,18 @@ export interface StreamState {
 
 export const NO_STREAM: StreamState = { turnId: "", blocks: [] };
 
-/** Append one delta to its block. A delta from a new turn starts over. */
+/**
+ * Append one delta to its block. A delta from a new turn starts over.
+ *
+ * An empty thinking delta is the mod saying a thought has begun, seconds
+ * before its words: it opens the block empty, so the view says "Thinking…"
+ * from then on. Any other empty delta changes nothing.
+ */
 export function applyDelta(s: StreamState, d: StreamDelta): StreamState {
-  if (d.agentId || !d.body) return s;
+  if (d.agentId) return s;
   const base = d.turnId === s.turnId ? s.blocks : [];
   const at = base.findIndex((b) => b.block === d.block && b.stream === d.stream);
+  if (!d.body && (d.stream !== "thinking" || at >= 0)) return s;
   let blocks: StreamBlock[];
   if (at >= 0) {
     blocks = base.slice();
@@ -59,6 +66,7 @@ export function afterEvent(s: StreamState, e: Event): StreamState {
   if (e.agentId || e.sidechain) return s;
   switch (e.kind) {
     case "text":
+      return withoutBegunThoughts(without(s, "text"));
     case "thinking":
       return without(s, e.kind);
     case "tool_use":
@@ -68,6 +76,15 @@ export function afterEvent(s: StreamState, e: Event): StreamState {
     default:
       return s;
   }
+}
+
+/**
+ * A thought begun that never got words (no summary came) is over once Claude
+ * writes: its stored block is empty, so no stored thinking will drop it.
+ */
+function withoutBegunThoughts(s: StreamState): StreamState {
+  if (!s.blocks.some((b) => b.stream === "thinking" && !b.body)) return s;
+  return { turnId: s.turnId, blocks: s.blocks.filter((b) => b.stream !== "thinking" || b.body) };
 }
 
 function without(s: StreamState, stream: StreamBlock["stream"]): StreamState {

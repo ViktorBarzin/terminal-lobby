@@ -12,6 +12,7 @@ import { SummaryOnce, summaryFrom, summaryRequest } from './lib/summary.ts';
 import { steer } from './lib/steer.ts';
 import { steerInto } from './lib/steermain.ts';
 import { Level } from './lib/level.ts';
+import { ThinkingStart } from './lib/thinking.ts';
 import {
   type CheckResult, type Command, type DialogDeps, Holds, OwnDialogs, holdDecision, ownDialog, planOf, racePlan, raceQuestion,
 } from './lib/dialogs.ts';
@@ -88,6 +89,8 @@ let dialogDeps: DialogDeps | null = null;
 let commandDeps: CommandDeps | null = null;
 
 const now = () => Date.now();
+// When Claude starts to think, read off the spinner (lib/thinking.ts).
+const thinkingStart = new ThinkingStart();
 
 // Stamps an event with the time now, unless it carries its own: a level's
 // reply and notice repeat the t of the turn_end and row that carried them, and
@@ -399,15 +402,32 @@ export const register: Register = (on) => {
         }
       }
     }
+    thinkingStart.stepStarted(e);
     const stream = next(e);
-    for (;;) {
-      const { value, done } = await stream.next();
-      if (done) return value;
-      if (live && (value.kind === 'text' || value.kind === 'thinking') && value.text) {
-        send(shapeDelta(e, { index: value.index, kind: value.kind, text: value.text }, now()));
+    try {
+      for (;;) {
+        const { value, done } = await stream.next();
+        if (done) return value;
+        if (e.agentId === undefined) thinkingStart.chunk('index' in value ? value.index : undefined, value.kind);
+        if (live && (value.kind === 'text' || value.kind === 'thinking') && value.text) {
+          send(shapeDelta(e, { index: value.index, kind: value.kind, text: value.text }, now()));
+        }
+        yield value;
       }
-      yield value;
+    } finally {
+      thinkingStart.stepDone(e.agentId);
     }
+  });
+
+  // The spinner turns `thinking` as a thought begins, seconds before its words
+  // stream. An empty thinking delta tells the lobby so: it draws "Thinking…"
+  // for the block until the words fill it.
+  on('ui.render', { component: 'Spinner' }, ($, e, next) => {
+    const mark = thinkingStart.spinner(e.props.mode);
+    if (mark && link) {
+      send(shapeDelta({ turnId: mark.turnId, index: mark.index }, { index: mark.block, kind: 'thinking', text: '' }, now()));
+    }
+    return next(e);
   });
 
   on('tool.call', async ($, e, next) => {

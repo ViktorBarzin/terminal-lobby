@@ -1007,7 +1007,7 @@ const WorkCallRow: Component<{
   };
   const word = () => {
     const w = kind().word;
-    if (status() === "running" && call()) return RUNNING_WORD[w] ?? w;
+    if (status() === "running") return call() ? (RUNNING_WORD[w] ?? w) : "Thinking";
     return status() === "stopped" || status() === "declined" ? (ASKED_WORD[w] ?? w) : w;
   };
   const label = () => {

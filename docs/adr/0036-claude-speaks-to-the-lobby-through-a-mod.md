@@ -234,7 +234,7 @@ arrive in order. Every event has `type` and `t` (epoch ms).
 | `row` | `uuid`, `door`, `origin`, `agentId?`, `message` {`type`, `name?`, `role?`, `isMeta?`, `content`} | `session.append` |
 | `result` | `toolId`, `tool`, `agentId?`, `result`, `text`, `isError?` | `tool.call` after `next` |
 | `turn_start` | `turnId`, `agentId?`, `text?` | `turn.start` |
-| `delta` | `turnId`, `agentId?`, `step` (the request in the turn), `index` (the block in the response), `kind` (`text`/`thinking`), `text` | `turn.step` |
+| `delta` | `turnId`, `agentId?`, `step` (the request in the turn), `index` (the block in the response), `kind` (`text`/`thinking`), `text`; an empty thinking `text` marks a thought begun, before its words (added 2026-12-11) | `turn.step`; the mark from `ui.render` `Spinner` turning `thinking` |
 | `turn_end` | `turnId`, `agentId?`, `aborted`, `answer?`, `usage?`, `durationMs?` | `turn.complete` |
 | `prompt` | `text`, `origin` | `prompt.submit` |
 | `ask` | `toolId`, `questions` | `tool.call` on AskUserQuestion |

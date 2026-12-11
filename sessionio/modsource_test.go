@@ -168,15 +168,37 @@ func TestModFeedAFinishedReplyIsNotDoubled(t *testing.T) {
 	}
 }
 
-func TestModFeedDeltaWithNoTextIsDropped(t *testing.T) {
+func TestModFeedTextDeltaWithNoTextIsDropped(t *testing.T) {
 	fs := NewModSource("s", "", nil)
 	ch, cancel := fs.Subscribe()
 	defer cancel()
-	fs.Feed(ModEvent{Type: ModDeltaEvent, Index: 0, Kind: "thinking", Text: ""})
+	fs.Feed(ModEvent{Type: ModDeltaEvent, Index: 0, Kind: "text", Text: ""})
 	select {
 	case e := <-ch:
-		t.Fatalf("delivered %+v for an empty delta", e)
+		t.Fatalf("delivered %+v for an empty text delta", e)
 	default:
+	}
+}
+
+// The mod sends an empty thinking delta the moment a thought begins, seconds
+// before its words: the lobby draws "Thinking…" for the block from then on.
+func TestModFeedEmptyThinkingDeltaMarksAThoughtBegun(t *testing.T) {
+	fs := NewModSource("s", "", nil)
+	fs.Feed(modRow(t, "user", "user", "prompt", []map[string]any{{"type": "text", "text": "hi"}}))
+	ch, cancel := fs.Subscribe()
+	defer cancel()
+	fs.Feed(ModEvent{Type: ModDeltaEvent, Index: 2, Kind: "thinking", Text: ""})
+	select {
+	case e := <-ch:
+		if e.Kind != KindDelta || e.Body != "" || e.Stream != "thinking" || e.Block != 2 || e.ID != 0 {
+			t.Fatalf("delta = %+v", e)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("no thinking mark delivered to the subscriber")
+	}
+	fs.Feed(ModEvent{Type: ModTurnEndEvent, Aborted: true})
+	if k := strings.Join(modKinds(fs.Replay(0)), ","); k != "user,turn_end" {
+		t.Fatalf("kinds = %s: a thinking mark must leave nothing in the log", k)
 	}
 }
 

@@ -469,6 +469,35 @@ describe("<WorkGroupRowView> while it runs", () => {
     expect(kindWord(calls()[0]!)).toBe("Ran");
     expect(container.querySelectorAll(".tl-group-call .tl-group-spin")).toHaveLength(1);
   });
+
+  // The mod marks a thought the moment it begins, seconds before its words
+  // (an empty thinking delta), so the thought's row shows at once.
+  it("reads Thinking on a thought still forming, Thought once it is stored", () => {
+    const begun = ev({ id: -7, kind: "thinking", body: "", streaming: true });
+    const forming = mount(
+      groupOf([
+        ev({ id: 1, kind: "user", body: "go" }),
+        bash(2, "t1", "ls"),
+        result(3, "t1", "a"),
+        begun,
+      ]),
+    );
+    fireEvent.click(forming.head());
+    const thought = forming.calls()[1]!;
+    expect(kindWord(thought)).toBe("Thinking");
+    expect(thought.getAttribute("data-status")).toBe("running");
+    expect(thought.querySelector(".tl-group-spin")).not.toBeNull();
+    const stored = mount(
+      groupOf([
+        ev({ id: 1, kind: "user", body: "go" }),
+        bash(2, "t1", "ls"),
+        result(3, "t1", "a"),
+        ev({ id: 4, kind: "thinking", body: "The listing is short." }),
+      ]),
+    );
+    fireEvent.click(stored.head());
+    expect(kindWord(stored.calls()[1]!)).toBe("Thought");
+  });
 });
 
 // Found live on 2026-09-28: a stopped or declined turn folded as a green

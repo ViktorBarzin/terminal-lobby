@@ -1113,7 +1113,9 @@ work groups already open, so every call is one press away. A call's output is
 always one more press. Claude's thoughts sit between the calls as "Thought"
 rows, one line each, that open to the full text. Claude Code writes that text
 only with `showThinkingSummaries` on, which infra's
-`scripts/workstation/managed-settings.json` sets for every user.
+`scripts/workstation/managed-settings.json` sets for every user. A thought's
+row appears as "Thinking" the moment Claude starts it, seconds before its words
+arrive: the mod reads the terminal spinner turning to thinking.
 _Avoid_: tool group, fold (the "Worked for Ns" row folds a whole turn)
 
 **Working row**:

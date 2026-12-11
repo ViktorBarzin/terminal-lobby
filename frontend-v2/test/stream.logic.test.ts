@@ -15,7 +15,7 @@ import {
   withStreaming,
   type StreamState,
 } from "../src/store/stream";
-import type { Event, StreamDelta } from "../src/types/events";
+import { parseLive, type Event, type StreamDelta } from "../src/types/events";
 
 const delta = (body: string, over: Partial<StreamDelta> = {}): StreamDelta => ({
   kind: "delta",
@@ -76,6 +76,25 @@ describe("applyDelta", () => {
     const s = fold(delta("a"));
     expect(applyDelta(s, delta(""))).toBe(s);
   });
+
+  // The mod sends an empty thinking delta the moment a thought begins, seconds
+  // before its words, so the view can say "Thinking…" from the start.
+  it("opens an empty thinking block for a thought just begun, once", () => {
+    const begun = fold(delta("", { stream: "thinking", block: 0 }));
+    expect(begun.blocks).toEqual([{ stream: "thinking", block: 0, body: "" }]);
+    expect(applyDelta(begun, delta("", { stream: "thinking", block: 0 }))).toBe(begun);
+    expect(applyDelta(begun, delta("weighing", { stream: "thinking", block: 0 })).blocks).toEqual([
+      { stream: "thinking", block: 0, body: "weighing" },
+    ]);
+  });
+
+  it("parses a thinking mark that arrives with no body", () => {
+    const d = parseLive(
+      JSON.stringify({ kind: "delta", session: "s", turnId: "t1", stream: "thinking", block: 2 }),
+    );
+    expect(d).toMatchObject({ kind: "delta", stream: "thinking", block: 2, body: "" });
+    expect(parseLive(JSON.stringify({ kind: "delta", session: "s", stream: "text" }))).toBeNull();
+  });
 });
 
 describe("afterEvent", () => {
@@ -91,6 +110,11 @@ describe("afterEvent", () => {
     expect(afterEvent(both, event("thinking")).blocks).toEqual([
       { stream: "text", block: 1, body: "Answer" },
     ]);
+  });
+
+  it("drops a thought that never got words once the stored text lands", () => {
+    const begun = fold(delta("", { stream: "thinking", block: 0 }), delta("Answer", { block: 1 }));
+    expect(afterEvent(begun, event("text")).blocks).toEqual([]);
   });
 
   it("drops everything on a tool call: the response's blocks are over", () => {

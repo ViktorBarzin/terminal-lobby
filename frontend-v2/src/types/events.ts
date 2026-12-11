@@ -278,8 +278,12 @@ function parseObject(data: string): Record<string, unknown> | null {
 }
 
 function deltaFrom(o: Record<string, unknown>): StreamDelta | null {
-  if (typeof o.session !== "string" || typeof o.body !== "string") return null;
+  if (typeof o.session !== "string") return null;
   if (o.stream !== "text" && o.stream !== "thinking") return null;
+  // sessionio drops an empty body (omitempty). Only a thinking delta comes
+  // without one: the mark of a thought begun, before its words.
+  const body = o.body === undefined && o.stream === "thinking" ? "" : o.body;
+  if (typeof body !== "string") return null;
   // sessionio marks `block` and `turnId` omitempty, so the first block of a
   // response arrives with no `block` at all.
   if (o.block !== undefined && typeof o.block !== "number") return null;
@@ -289,7 +293,7 @@ function deltaFrom(o: Record<string, unknown>): StreamDelta | null {
     turnId: typeof o.turnId === "string" ? o.turnId : "",
     stream: o.stream,
     block: typeof o.block === "number" ? o.block : 0,
-    body: o.body,
+    body,
   };
   if (typeof o.agentId === "string" && o.agentId) d.agentId = o.agentId;
   if (typeof o.at === "number") d.at = o.at;

@@ -512,8 +512,15 @@ func (f *FileSource) feedResult(ev ModEvent) {
 // feedDelta streams new words of the reply. Deltas are live only: they take no
 // id and never enter the log, because the row Claude stores for the same block
 // arrives moments later and is what history keeps.
+//
+// An empty thinking delta is the mod saying a thought has begun (its spinner
+// turned to thinking), seconds before the thought's words: passed on, so the
+// lobby says "Thinking…" from the start. An empty text delta says nothing.
 func (f *FileSource) feedDelta(ev ModEvent) {
-	if ev.Text == "" || (ev.Kind != "text" && ev.Kind != "thinking") {
+	if ev.Kind != "text" && ev.Kind != "thinking" {
+		return
+	}
+	if ev.Text == "" && ev.Kind != "thinking" {
 		return
 	}
 	if ev.Kind == "text" && ev.AgentID == "" {
