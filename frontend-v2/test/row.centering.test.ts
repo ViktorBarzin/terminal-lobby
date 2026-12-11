@@ -68,8 +68,9 @@ describe("timeline rows keep their column", () => {
   });
 
   it("gives the row types that want vertical rhythm a margin-block", () => {
+    // A thought is a step line now: it takes the steps' 6px from its
+    // neighbours (app.css, "Steps sit close") rather than a rhythm of its own.
     for (const selector of [
-      ".tl-row-thinking",
       ".tl-row-todo",
       ".tl-row-question",
       ".tl-row-plan",
