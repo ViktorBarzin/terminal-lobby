@@ -1335,13 +1335,9 @@ function foldSettledTurn(turn: Turn, all: FoldedRow[], settled: boolean): Timeli
     // rounds 3 to 5, 2026-09-28).
     const kept = (r: FoldedRow, i: number): boolean => i === visibleAt || staysOutOfFold(r);
     const hidden = work.filter((r, i) => !kept(r, i));
-    // One work group and the reply: the group's own row already stands for
-    // the calls, folded, and a fold over it drew them twice (deployed review
-    // round 1, 2026-09-28).
-    if (hidden.length === 1 && hidden[0]!.kind === "work-group") {
-      for (const r of all) rows.push(r);
-      return rows;
-    }
+    // One work group and the reply folds too: a group has no head of its own
+    // to fold into since its box went (Viktor, 2026-12-11), so the turn's
+    // fold is the one line that stands for its calls, as in T3 Code.
     const changed = [...new Set(work.flatMap(changedFilesOf))];
     const duration = turnDuration(turn);
     // Deployed review round 1 of the T3 pass (2026-09-29): opened, a plan
@@ -1602,28 +1598,6 @@ const DECLINED_NOUN: Record<Tally, [string, string]> = {
   skill: ["skill", "skills"],
 };
 
-/** What a call waiting on the reader is waiting to do. */
-function waitingPhrase(t: Tally, n: number): string {
-  switch (t) {
-    case "command":
-      return `run ${plural(n, "command", "commands")}`;
-    case "edit":
-      return `edit ${plural(n, "file", "files")}`;
-    case "read":
-      return `read ${plural(n, "file", "files")}`;
-    case "search":
-      return n === 1 ? "search" : `search ${n} times`;
-    case "picture":
-      return `view ${plural(n, "picture", "pictures")}`;
-    case "tool":
-      return `use ${plural(n, "tool", "tools")}`;
-    case "agent":
-      return `run ${plural(n, "agent", "agents")}`;
-    case "skill":
-      return `load ${plural(n, "skill", "skills")}`;
-  }
-}
-
 /**
  * A work group's one-line summary: "Ran 3 commands, edited 2 files".
  *
@@ -1634,19 +1608,15 @@ function waitingPhrase(t: Tally, n: number): string {
  * A call the reader declined is not counted as done: it goes in a "declined 1
  * edit" phrase after the rest, or "stopped 1 command" when a Stop or a plain
  * No ended the turn on it (`stoppedCall`). An edit that failed changed nothing and goes in
- * a "1 edit failed" phrase. With `waiting` (the turn is waiting on the
- * reader), a call with no result yet is the one the permission prompt asks
- * about, and goes in a "waiting to edit 1 file" phrase last, so a group never
- * says an edit landed before the reader allowed it (found live 2026-09-27).
+ * a "1 edit failed" phrase.
  */
-export function groupSummary(calls: readonly WorkLeaf[], opts: { waiting?: boolean } = {}): string {
+export function groupSummary(calls: readonly WorkLeaf[]): string {
   const order: Tally[] = [];
   const counts = new Map<Tally, number>();
   const files = new Map<Tally, Set<string>>();
   const skills: string[] = [];
   const declined = new Map<Tally, number>();
   const stopped = new Map<Tally, number>();
-  const pending = new Map<Tally, number>();
   const failedEdits = new Map<Tally, number>();
   const bump = (m: Map<Tally, number>, t: Tally): void => {
     m.set(t, (m.get(t) ?? 0) + 1);
@@ -1662,10 +1632,6 @@ export function groupSummary(calls: readonly WorkLeaf[], opts: { waiting?: boole
     // file edited. A command that failed still ran, and says so.
     if (t === "edit" && c.done && c.isError) {
       bump(failedEdits, t);
-      continue;
-    }
-    if (opts.waiting && !c.done) {
-      bump(pending, t);
       continue;
     }
     if (!counts.has(t)) order.push(t);
@@ -1712,7 +1678,6 @@ export function groupSummary(calls: readonly WorkLeaf[], opts: { waiting?: boole
     said.push(`declined ${plural(n, one, many)}`);
   }
   for (const n of failedEdits.values()) said.push(`${plural(n, "edit", "edits")} failed`);
-  for (const [t, n] of pending) said.push(`waiting to ${waitingPhrase(t, n)}`);
   const text = said.join(", ");
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
@@ -2254,93 +2219,6 @@ function streamingOf(row: TimelineRow | undefined): "text" | "thinking" | undefi
   if (row?.kind === "message" && row.streaming) return "text";
   if (row?.kind === "thinking" && row.streaming) return "thinking";
   return undefined;
-}
-
-/** The icons a live call can wear: the work group's own set (rows.tsx). */
-export type LiveIcon = "command" | "edit" | "read" | "search" | "picture" | "tools";
-
-/** What the live row says about the call in flight. */
-export interface LiveCall {
-  icon: LiveIcon;
-  verb: string;
-  /** The call's headline, as `describe` gave it: a command, a file name, a pattern. */
-  target: string;
-  /** Its second line where Claude gave one, first line only: a command's
-   *  description, where a search looks, a subagent's task. */
-  detail: string;
-}
-
-/**
- * The call in flight in words: "Editing session.ts", "Searching for
- * liveGroupState in src/", "Running npm test · Run the card tests".
- *
- * It used to be "Running <label>" for every tool, so an edit read "Running
- * session.ts". The verb follows the kind of call, as T3 Code's live row does.
- * A Read or an Edit gets no detail: its detail is the target's full path,
- * which the target's title already carries.
- */
-export function liveCall(c: {
-  tool?: string;
-  itemType?: ItemType;
-  label?: string;
-  detail?: string;
-}): LiveCall | null {
-  if (!c.tool) return null;
-  const target = c.label || c.tool;
-  const second = (c.detail ?? "").trim().split("\n")[0]?.trim() ?? "";
-  const call = (icon: LiveIcon, verb: string, detail = second): LiveCall => ({
-    icon,
-    verb,
-    target,
-    detail,
-  });
-  switch (c.tool) {
-    case "Edit":
-    case "NotebookEdit":
-      return call("edit", "Editing", "");
-    case "Write":
-      return call("edit", "Writing", "");
-    case "Read":
-    case "NotebookRead":
-      return call("read", "Reading", "");
-    case "Grep":
-      return call("search", "Searching for", second && `in ${second}`);
-    case "Glob":
-      return call("search", "Finding", second && `in ${second}`);
-    case "WebSearch":
-      return call("search", "Searching the web for");
-    case "WebFetch":
-      return call("search", "Fetching");
-    case "Skill":
-      return call("tools", "Loading skill");
-  }
-  switch (c.itemType) {
-    case "command_execution":
-      return call("command", "Running");
-    case "image_view":
-      return call("picture", "Viewing");
-    case "collab_agent_tool_call":
-      return call("tools", "Agent:");
-    case "mcp_tool_call":
-      return call("tools", "Using");
-  }
-  return call("tools", "Running");
-}
-
-/**
- * What the live group shows of a call's target.
- *
- * A path by its file name: the row has a few words of room, and the name is
- * the part that says which file. The title carries the whole path. A command
- * whole, since its first word is rarely its point (`npx vitest run
- * QuestionCard`), and an address whole, since its last segment says nothing on
- * its own. A token with no space in it and a slash somewhere is a path.
- */
-export function shortTarget(label: string): string {
-  const t = label.trim();
-  if (!t || /\s/.test(t) || !t.includes("/") || /^[a-z][a-z0-9+.-]*:\/\//i.test(t)) return t;
-  const parts = t.split("/").filter((p) => p !== "");
-  return parts[parts.length - 1] ?? t;
 }
 
 /**

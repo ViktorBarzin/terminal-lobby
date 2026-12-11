@@ -656,10 +656,9 @@ export const MessagesTimeline: Component<{
   /**
    * The rows indexed by a render key, unique even if an event id repeats.
    *
-   * The open turn's working row is left out: the live group at the end says
-   * what the turn is doing (`liveState` below), on the running work group when
-   * the turn ends on one. The drill-in asks for the row (`workingRow`), since
-   * an agent's transcript has no groups.
+   * The open turn's working row is left out: the live line at the end says
+   * what the turn is doing (`liveState` below). The drill-in asks for the row
+   * (`workingRow`), since an agent's transcript has no groups.
    */
   const keyed = createMemo(() => {
     const keys: string[] = [];
@@ -1055,19 +1054,17 @@ export const MessagesTimeline: Component<{
     const s = liveState();
     return props.cardDocked && s.kind === "waiting" ? { kind: "idle" } : s;
   });
-  /** The running group's key, which the group's view compares its own to. */
-  const liveGroupKey = createMemo(() => {
-    const s = shownLive();
-    return s.kind === "working" || s.kind === "waiting" ? s.groupKey : undefined;
-  });
-  /** The live state for a row of its own, when no running group carries it. */
+  /**
+   * The live line at the end of the conversation ("Working for 12s"), as T3
+   * Code draws it, while the turn is open. Its calls go by above it, each
+   * with its own spinner.
+   */
   const liveRowState = createMemo((): LiveGroupState | undefined => {
     const s = shownLive();
     if (s.kind === "idle") return undefined;
-    // The reply streaming in at the end says the turn is moving; a "Working…"
-    // under it would say the same thing twice.
+    // A reply or a thought streaming in at the end says the turn is moving;
+    // a "Working…" under it would say the same thing twice.
     if (s.kind === "working" && s.streaming) return undefined;
-    if (s.kind !== "clearing" && s.groupKey !== undefined) return undefined;
     return s;
   });
 
@@ -1208,12 +1205,6 @@ export const MessagesTimeline: Component<{
             onOpenPreview={props.onOpenPreview}
             onLoadFull={props.onLoadFull}
             renderChild={renderLeaf}
-            live={liveGroupKey() === row().key ? shownLive() : undefined}
-            now={now()}
-            openByDefault={
-              (row() as WorkGroupRow).turnKey === openTurn()?.turnKey ||
-              expandedTurns().has((row() as WorkGroupRow).turnKey)
-            }
           />
         );
       case "turn-fold":
@@ -1781,7 +1772,9 @@ export const MessagesTimeline: Component<{
         <StreamBody.Provider value={readStream}>
           <For each={shownKeys()}>{(key) => renderRow(key)}</For>
         </StreamBody.Provider>
-        <Show when={liveRowState()}>{(s) => <LiveRowView state={s()} now={now()} />}</Show>
+        <Show when={liveRowState()}>
+          {(s) => <LiveRowView state={s()} now={now()} since={openTurn()?.startedAt} />}
+        </Show>
         <GhostRowsView
           queued={props.queued ?? []}
           sending={props.queuedSending}

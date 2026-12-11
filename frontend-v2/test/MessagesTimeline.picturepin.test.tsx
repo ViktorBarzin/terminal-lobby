@@ -143,13 +143,13 @@ describe("<MessagesTimeline> while its pictures load", () => {
       ".tl-row-fold .tl-group-pics .tl-tool-thumb img",
     ],
     [
-      "a settled turn's one work group",
+      "the fold over a settled turn's one work group",
       [
         ...READ_SHOT,
         ev({ id: 4, kind: "text", body: "the header overlaps" }),
         ev({ id: 5, kind: "turn_end" }),
       ],
-      ".tl-row-group .tl-group-pics .tl-tool-thumb img",
+      ".tl-row-fold .tl-group-pics .tl-tool-thumb img",
     ],
   ])("keeps the live end when a thumbnail arrives under %s", async (_what, events, selector) => {
     const { container } = render(() => (

@@ -247,7 +247,7 @@ describe("<TextView>: Stop hands queued messages back to the field", () => {
 
 // Found live on 2026-09-27: a message sent while a command ran stood in as a
 // turn of its own at the end, so the running turn read as settled. Its work
-// group said "stopped" with the command still running, the live group moved to
+// group said "stopped" with the command still running, the live row moved to
 // the stand-in ("Working… 0s"), and the turn never folded. A message sent into
 // an open turn waits behind it, which the prototype draws as a ghost.
 describe("<TextView>: a message sent mid-turn waits as a ghost", () => {
@@ -259,7 +259,7 @@ describe("<TextView>: a message sent mid-turn waits as a ghost", () => {
     afterId: 2,
   });
 
-  it("draws it as a ghost and keeps the running group live", () => {
+  it("draws it as a ghost and keeps the running call running", () => {
     const { container } = mount(() => "running", undefined, {
       pendingPrompts: [held(-1, "and then this")],
     });
@@ -267,8 +267,9 @@ describe("<TextView>: a message sent mid-turn waits as a ghost", () => {
       (g) => g.textContent,
     );
     expect(ghosts).toEqual(["and then this"]);
-    expect(container.querySelector(".tl-group-box")?.getAttribute("data-live")).toBeTruthy();
-    expect(container.querySelector(".tl-group-meta")?.textContent ?? "").not.toContain("stopped");
+    expect(container.querySelector(".tl-row-live")?.getAttribute("data-live")).toBe("working");
+    const call = container.querySelector(".tl-row-group .tl-group-call:last-child");
+    expect(call?.getAttribute("data-status")).toBe("running");
     const bubbles = [...container.querySelectorAll(".tl-row-user:not(.tl-row-ghost)")];
     expect(bubbles).toHaveLength(1);
   });

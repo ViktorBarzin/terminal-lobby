@@ -92,9 +92,9 @@ describe("the permission card", () => {
       "2Yes, and always allow access to /tmp/x from this project",
       "3No",
     ]);
-    // The card says Claude is waiting; the group it interrupted reads settled,
-    // as prototype 6-permission draws it, and no "Waiting for you" row echoes it.
-    expect(r.container.querySelector(".tl-timeline .tl-group-box[data-live]")).toBeNull();
+    // The card says Claude is waiting, as prototype 6-permission draws it, and
+    // no live line echoes it with "Waiting for you".
+    expect(r.container.querySelector(".tl-timeline .tl-row-live")).toBeNull();
     expect(r.container.querySelector(".tl-timeline")!.textContent).not.toContain("Waiting for you");
     expect(r.container.querySelector('.tl-composer .tl-send[data-kind="stop"]')).toBeNull();
   });

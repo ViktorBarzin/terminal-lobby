@@ -35,14 +35,12 @@ describe("<MessagesTimeline> (smoke)", () => {
     expect(getByText("Ran 1 command, wrote 1 reply")).toBeInTheDocument();
     expect(queryByText("ls")).toBeNull();
 
-    // Expanding the fold reveals the hidden work group already open, so one
-    // press reaches every call (grilled 2026-12-11). Since 2026-08-16 a call is
+    // Expanding the fold shows the hidden calls, one row each, so one press
+    // reaches every call (grilled 2026-12-11). Since 2026-08-16 a call is
     // labelled with what it is DOING (the command, not "Bash"), so the reader
     // can tell two Bash calls apart without opening either.
     fireEvent.click(getByRole("button", { name: /Ran 1 command, wrote 1 reply/ }));
-    expect(getByRole("button", { name: /^Ran 1 command ✓/ }).getAttribute("aria-expanded")).toBe(
-      "true",
-    );
+    expect(container.querySelector(".tl-group-head:not(.tl-fold-btn)")).toBeNull();
     expect(getByText("ls")).toBeInTheDocument();
     expect(getByText("Ran")).toBeInTheDocument();
   });
@@ -50,16 +48,16 @@ describe("<MessagesTimeline> (smoke)", () => {
   // The working row closed the timeline until the Quiet line composer
   // (2026-09-24) moved its words onto the composer's thin line. The T3 pass
   // (2026-09-27) brought them back into the conversation as the live group at
-  // its end (MessagesTimeline.live.test.tsx), in the work group's box, and the
-  // old row stays the drill-in's.
-  it("draws the running turn's rows, then the live group, and no old working row", () => {
+  // its end (MessagesTimeline.live.test.tsx), a plain line since 2026-12-11,
+  // and the old row stays the drill-in's.
+  it("draws the running turn's rows, then the live line, and no old working row", () => {
     const events: Event[] = [
       ev({ id: 1, kind: "user", body: "start" }),
       ev({ id: 2, kind: "text", body: "on it" }),
     ];
     const { getByText, container } = render(() => <MessagesTimeline events={events} />);
     expect(getByText("on it")).toBeInTheDocument();
-    expect(container.querySelector(".tl-row-live .tl-group-sum")!.textContent).toBe("Working…");
+    expect(container.querySelector(".tl-row-live .tl-live-words")!.textContent).toBe("Working…");
     expect(container.querySelector(".tl-row-working")).toBeNull();
   });
 
@@ -117,13 +115,10 @@ describe("<MessagesTimeline> row identity", () => {
     }
   });
 
-  it("leaves an opened call expanded, in an open group, when its own result lands", () => {
+  it("leaves an opened call expanded when its own result lands", () => {
     const [events, setEvents] = createSignal<Event[]>(LIVE);
     const { container } = render(() => <MessagesTimeline events={events()} />);
 
-    // The running group is open by itself.
-    const head = container.querySelector(".tl-group-head")!;
-    expect(head.getAttribute("aria-expanded")).toBe("true");
     const call = container.querySelector(".tl-group-call")!;
     const toggle = call.querySelector(".tl-group-call-head")!;
     fireEvent.click(toggle);
@@ -132,8 +127,6 @@ describe("<MessagesTimeline> row identity", () => {
 
     setEvents([...LIVE, ev({ id: 4, kind: "tool_result", toolId: "t1", body: "line one" })]);
 
-    expect(container.querySelector(".tl-group-head")).toBe(head);
-    expect(head.getAttribute("aria-expanded")).toBe("true");
     expect(container.querySelector(".tl-group-call")).toBe(call);
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
     // …and the call updated in place rather than being replaced.
@@ -156,12 +149,12 @@ describe("<MessagesTimeline> turn fold", () => {
     ev({ id: 5, kind: "turn_end" }),
   ];
 
-  // Drawn in the work group's bordered look since the T3 pass (2026-09-27):
-  // the chevron turns with the box's data-open where a ▸/▾ caret swapped.
+  // A plain line since 2026-12-11, as T3 Code's "Worked for" is: the chevron
+  // turns with the line's data-open where a ▸/▾ caret swapped.
   it("expands and re-folds, with the chevron and aria-expanded following state", () => {
     const { container } = render(() => <MessagesTimeline events={SETTLED} />);
     const fold = container.querySelector(".tl-fold-btn")!;
-    const open = () => fold.closest(".tl-group-box")!.hasAttribute("data-open");
+    const open = () => fold.closest(".tl-fold-line")!.hasAttribute("data-open");
 
     expect(fold.getAttribute("aria-expanded")).toBe("false");
     expect(open()).toBe(false);
@@ -305,10 +298,8 @@ describe("<MessagesTimeline> collapsed failure signal", () => {
     const { container } = render(() => <MessagesTimeline events={FAILED} />);
     fireEvent.click(container.querySelector(".tl-fold-btn")!);
     const group = container.querySelector(".tl-row-group")!;
-    expect(group.querySelector(".tl-group-dot")!.getAttribute("data-status")).toBe("error");
-    expect(group.querySelector(".tl-group-meta")!.textContent).toContain("failed");
-
-    // A group inside an opened fold is open by itself.
+    // The opened fold still says failed, and the failed call says it on its row.
+    expect(container.querySelector(".tl-fold-btn")!.textContent).toContain("failed");
     const call = group.querySelector(".tl-group-call")!;
     expect(call.getAttribute("data-status")).toBe("error");
     expect(call.querySelector(".tl-group-call-st")!.textContent).toBe("✗");

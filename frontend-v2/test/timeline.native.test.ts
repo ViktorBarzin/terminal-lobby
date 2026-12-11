@@ -715,8 +715,8 @@ describe("the fold", () => {
       ev({ kind: "text", body: "It is drawn in TextView.tsx." }),
       ev({ kind: "turn_end" }),
     ];
-    // Folded, one group and its reply draw no fold over the group.
-    expect(deriveRows(events).map((r) => r.kind)).toEqual(["user", "work-group", "message"]);
+    // Folded, the turn's one group goes behind the fold.
+    expect(deriveRows(events).map((r) => r.kind)).toEqual(["user", "turn-fold", "message"]);
     expect(deriveRows(events, { fold: false, group: false }).map((r) => r.kind)).toEqual([
       "user",
       "thinking",

@@ -61,20 +61,6 @@ describe("timeline rows hold their height when the transcript overflows", () => 
     }
   });
 
-  // A tool call sits inside a work group since the T3 pass (2026-09-27); the
-  // group's bordered box is what clips now.
-  it("keeps a folded work group unshrinkable even though its box clips its overflow", () => {
-    const { container } = render(() => <MessagesTimeline events={LIVE_TURN} />);
-    const group = container.querySelector(".tl-row-group");
-    expect(group, "a work group should render").not.toBeNull();
-
-    // `overflow: hidden` is what removes a box's min-content floor. It is
-    // wanted (it clips the box's rounded corners), so the row's floor has to
-    // come from flex-shrink instead.
-    expect(getComputedStyle(group!.querySelector(".tl-group-box")!).overflow).toBe("hidden");
-    expect(getComputedStyle(group!).flexShrink).toBe("0");
-  });
-
   it("keeps the empty-state child unshrinkable too", () => {
     const { container } = render(() => <MessagesTimeline events={[]} />);
     const empty = container.querySelector(".tl-empty-state");

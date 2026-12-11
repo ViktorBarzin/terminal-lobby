@@ -165,9 +165,10 @@ describe("deriveRows", () => {
       ev({ id: 5, kind: "turn_end", at: 4000 }),
     ]);
 
-    // One group after the announcement: the group's own row stands for the
-    // call, with no fold over it (deployed review round 1, 2026-09-28).
-    expect(rows.map((r) => r.kind)).toEqual(["user", "message", "work-group"]);
+    // The fold over the one group comes after the announcement. A group has
+    // no head of its own since its box went (2026-12-11), so even one group
+    // folds.
+    expect(rows.map((r) => r.kind)).toEqual(["user", "message", "turn-fold"]);
   });
 
   // The common shape is unchanged: work first, then the answer it produced.
@@ -870,7 +871,7 @@ describe("work groups", () => {
     expect(rows.indexOf(fold)).toBeLessThan(rows.length - 1);
   });
 
-  it("leaves a stopped turn of a reply and one group unfolded, the group saying stopped", () => {
+  it("folds a stopped turn of a reply and one group, the fold saying stopped", () => {
     const rows = deriveRows([
       ev({ id: 1, kind: "user", body: "go" }),
       ev({ id: 2, kind: "text", body: "looking" }),
@@ -879,7 +880,8 @@ describe("work groups", () => {
       ev({ id: 5, kind: "state", body: "[Request interrupted by user for tool use]" }),
       ev({ id: 6, kind: "turn_end" }),
     ]);
-    expect(rows.some((r) => r.kind === "turn-fold")).toBe(false);
+    const fold = rows.find((r): r is TurnFoldRow => r.kind === "turn-fold")!;
+    expect(fold.stopped).toBe(true);
     expect(groups(rows)[0]!.stopped).toBe(true);
     expect(rows[rows.length - 1]!.kind).toBe("status");
   });
@@ -1082,11 +1084,10 @@ describe("work groups", () => {
     expect(shape(rows)).toEqual(["user", "tool", "tool", "working"]);
   });
 
-  // Deployed review round 1 (2026-09-28): a settled turn of one work group and
-  // its reply folded behind "Worked for 31s · 5 steps", and opening the fold
-  // showed the same calls again as "Ran 3 commands, edited 1 file ✓ · 26s".
-  // The group row already stands for them, as the prototype draws it.
-  it("does not fold a settled turn whose only hidden row is one work group", () => {
+  // Deployed review round 1 (2026-09-28) kept a settled turn of one group and
+  // its reply unfolded, since the group's head already stood for its calls.
+  // The head went with the box (2026-12-11), so the turn's fold is that line.
+  it("folds a settled turn whose only hidden row is one work group", () => {
     const rows = deriveRows([
       ev({ id: 1, kind: "user", body: "go" }),
       bash(2, "t1", "ls", 1_000),
@@ -1096,7 +1097,7 @@ describe("work groups", () => {
       ev({ id: 6, kind: "text", body: "done", at: 3_100 }),
       ev({ id: 7, kind: "turn_end", at: 3_200 }),
     ]);
-    expect(shape(rows)).toEqual(["user", "group(tool,tool)", "message"]);
+    expect(shape(rows)).toEqual(["user", "turn-fold", "message"]);
   });
 
   // The fold that stays reads like a work group: what the hidden calls did and

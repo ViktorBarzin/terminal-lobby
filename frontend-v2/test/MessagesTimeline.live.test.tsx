@@ -1,18 +1,15 @@
 /**
- * The live group at the end of the conversation (the T3 pass, 2026-09-27).
- *
- * The composer's status line goes, and the session's state lives where the
- * work is: the running work group names the call in flight with a spinner and
- * counts the calls done and the time so far ("Running sleep 6 && echo b · 2
- * done · 14s"). Before the first call a row in the same place says "Working…";
- * while Claude is stopped on the reader it says "Waiting for you" with a still
- * dot, unless a docked card is what it waits on (the card says so, and the
- * TextView tests cover that); while this device's plan answer clears the
- * context it says so.
+ * The live line at the end of the conversation, as T3 Code draws it
+ * (2026-12-11): a spinner and "Working for 14s" while a turn is open, counted
+ * from the turn's start. The call in flight says what it is on its own row in
+ * the conversation, with its own spinner. While Claude is stopped on the reader
+ * the line says "Waiting for you" with a still dot, unless a docked card is
+ * what it waits on (the card says so, and the TextView tests cover that);
+ * while this device's plan answer clears the context it says so.
  *
  * One clock for the whole timeline, running only while a turn is open, and one
- * live indicator per open turn. A screen reader hears the kind of state
- * change, never the clock.
+ * live line per open turn. A screen reader hears the kind of state change,
+ * never the clock.
  */
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { render, cleanup, fireEvent } from "@solidjs/testing-library";
@@ -42,19 +39,22 @@ const askBody = JSON.stringify({
   ],
 });
 
-const liveBoxes = (c: HTMLElement) =>
-  Array.from(c.querySelectorAll<HTMLElement>(".tl-timeline .tl-group-box[data-live]"));
-const liveBox = (c: HTMLElement) => {
-  const boxes = liveBoxes(c);
-  expect(boxes, "one live indicator per open turn").toHaveLength(1);
-  return boxes[0]!;
+const liveLines = (c: HTMLElement) =>
+  Array.from(c.querySelectorAll<HTMLElement>(".tl-timeline .tl-row-live[data-live]"));
+const liveLine = (c: HTMLElement) => {
+  const lines = liveLines(c);
+  expect(lines, "one live line per open turn").toHaveLength(1);
+  return lines[0]!;
 };
-const sum = (c: HTMLElement) => liveBox(c).querySelector(".tl-group-sum")!.textContent;
-const meta = (c: HTMLElement) => liveBox(c).querySelector(".tl-group-meta")?.textContent ?? "";
+const words = (c: HTMLElement) => liveLine(c).querySelector(".tl-live-words")!.textContent;
 const spoken = (c: HTMLElement) => c.querySelector(".tl-timeline-live")!.textContent;
+const kindWord = (row: Element): string =>
+  row.querySelector(".tl-group-call-kind")?.textContent ?? "";
+const lastRow = (c: HTMLElement) =>
+  Array.from(c.querySelectorAll(".tl-timeline > .tl-row")).at(-1)!;
 
 describe("while a call runs", () => {
-  it("names it on the running group, with a spinner, the count done and the time", () => {
+  it("spins on the call's own row, and says at the end how long the turn has worked", () => {
     vi.useFakeTimers({ now: 20_000 });
     const events = [
       ev({ id: 1, kind: "user", body: "go", at: 1_000 }),
@@ -63,37 +63,40 @@ describe("while a call runs", () => {
       bash(4, "b2", "sleep 6 && echo b", 8_000),
     ];
     const { container } = render(() => <MessagesTimeline events={events} />);
-    const box = liveBox(container);
-    expect(box.getAttribute("data-live")).toBe("working");
-    expect(box.closest(".tl-row-group"), "the group itself carries it").not.toBeNull();
-    expect(box.querySelector(".tl-group-spin")).not.toBeNull();
-    expect(sum(container)).toBe("Running sleep 6 && echo b");
-    expect(meta(container)).toBe("1 done · 14s");
+    const calls = container.querySelectorAll<HTMLElement>(".tl-row-group .tl-group-call");
+    expect(calls[1]!.getAttribute("data-status")).toBe("running");
+    expect(kindWord(calls[1]!)).toBe("Running");
+    expect(container.querySelectorAll(".tl-group-call .tl-group-spin")).toHaveLength(1);
+    const line = liveLine(container);
+    expect(line.getAttribute("data-live")).toBe("working");
+    expect(line.querySelector(".tl-group-spin")).not.toBeNull();
+    expect(words(container)).toBe("Working for 19s");
+    expect(lastRow(container)).toBe(line);
   });
 
   it.each([
     [
-      "an edit by its verb and file name",
+      "an edit",
       {
         tool: "Edit",
         input: { file_path: "/w/src/store/session.ts", old_string: "a", new_string: "b" },
       },
-      "Editing session.ts",
+      "Editing",
       "edit",
     ],
     [
-      "a command with Claude's description of it, muted",
+      "a command",
       { tool: "Bash", input: { command: "npm test", description: "Run the card tests" } },
-      "Running npm test · Run the card tests",
+      "Running",
       "command",
     ],
     [
-      "a search and where it looks",
+      "a search",
       { tool: "Grep", input: { pattern: "liveGroupState", path: "src" } },
-      "Searching for liveGroupState · in src",
+      "Searching",
       "search",
     ],
-  ])("says %s, with the call's icon", (_name, call, words, icon) => {
+  ])("gives %s in flight its verb and its icon", (_name, call, verb, icon) => {
     const events = [
       ev({ id: 1, kind: "user", body: "go", at: 1_000 }),
       ev({
@@ -106,43 +109,22 @@ describe("while a call runs", () => {
       }),
     ];
     const { container } = render(() => <MessagesTimeline events={events} />);
-    expect(sum(container)).toBe(words);
-    expect(liveBox(container).querySelector(".tl-group-ico")?.getAttribute("data-icon")).toBe(icon);
-  });
-
-  it("shows a path by its file name, with the call's whole label in the title", () => {
-    const events = [
-      ev({ id: 1, kind: "user", body: "go", at: 1_000 }),
-      ev({
-        id: 2,
-        kind: "tool_use",
-        tool: "Read",
-        toolId: "r1",
-        body: JSON.stringify({ file_path: "/home/wizard/code/frontend-v2/src/QuestionCard.tsx" }),
-        at: 2_000,
-      }),
-    ];
-    const { container } = render(() => <MessagesTimeline events={events} />);
-    const code = liveBox(container).querySelector(".tl-group-sum code")!;
-    expect(code.textContent).toBe("QuestionCard.tsx");
-    // The label is the path as the call row shows it; the title keeps all of it.
-    expect(code.getAttribute("title")).toMatch(/\/QuestionCard\.tsx$/);
+    const row = container.querySelector(".tl-row-group .tl-group-call")!;
+    expect(kindWord(row)).toBe(verb);
+    expect(row.querySelector(".tl-group-call-ico")?.getAttribute("data-icon")).toBe(icon);
   });
 });
 
 describe("before the first call", () => {
-  it("draws a row of its own at the end that says Claude is working", () => {
+  it("draws the live line at the end, saying Claude is working", () => {
     vi.useFakeTimers({ now: 10_000 });
     const events = [ev({ id: 1, kind: "user", body: "go", at: 4_000 })];
     const { container } = render(() => <MessagesTimeline events={events} />);
-    const box = liveBox(container);
-    expect(box.closest(".tl-row-live")).not.toBeNull();
-    expect(box.querySelector(".tl-group-spin")).not.toBeNull();
-    expect(sum(container)).toBe("Working…");
-    expect(meta(container)).toBe("6s");
+    const line = liveLine(container);
+    expect(line.querySelector(".tl-group-spin")).not.toBeNull();
+    expect(words(container)).toBe("Working for 6s");
     // It is the last row, after the bubble that opened the turn.
-    const rows = Array.from(container.querySelectorAll(".tl-timeline > .tl-row"));
-    expect(rows.at(-1)!.classList.contains("tl-row-live")).toBe(true);
+    expect(lastRow(container)).toBe(line);
   });
 
   it("comes before the queued prompts, which land after it", () => {
@@ -158,6 +140,7 @@ describe("before the first call", () => {
 
 describe("while Claude waits on the reader", () => {
   it("says so with a still dot and no spinner", () => {
+    vi.useFakeTimers({ now: 5_000 });
     const events = [
       ev({ id: 1, kind: "user", body: "pick", at: 1_000 }),
       ev({
@@ -170,14 +153,14 @@ describe("while Claude waits on the reader", () => {
       }),
     ];
     const { container } = render(() => <MessagesTimeline events={events} />);
-    const box = liveBox(container);
-    expect(box.getAttribute("data-live")).toBe("waiting");
-    expect(sum(container)).toBe("Waiting for you");
-    expect(box.querySelector(".tl-group-spin")).toBeNull();
-    expect(box.querySelector(".tl-live-dot")).not.toBeNull();
+    const line = liveLine(container);
+    expect(line.getAttribute("data-live")).toBe("waiting");
+    expect(words(container)).toBe("Waiting for you · 3s");
+    expect(line.querySelector(".tl-group-spin")).toBeNull();
+    expect(line.querySelector(".tl-live-dot")).not.toBeNull();
   });
 
-  it("waits on the running group when a prompt holds its call", () => {
+  it("waits after the group whose call a prompt holds", () => {
     const events = [
       ev({ id: 1, kind: "user", body: "go", at: 1_000 }),
       bash(2, "b1", "rm -rf x", 2_000),
@@ -187,18 +170,18 @@ describe("while Claude waits on the reader", () => {
     const { container } = render(() => (
       <MessagesTimeline events={events} rows={rows} live={live} />
     ));
-    const box = liveBox(container);
-    expect(box.closest(".tl-row-group")).not.toBeNull();
-    expect(sum(container)).toBe("Waiting for you");
-    expect(box.querySelector(".tl-group-head > .tl-group-spin")).toBeNull();
+    const line = liveLine(container);
+    expect(line.getAttribute("data-live")).toBe("waiting");
+    expect(line.querySelector(".tl-group-spin")).toBeNull();
+    expect(line.previousElementSibling?.classList.contains("tl-row-group")).toBe(true);
   });
 });
 
 describe("the view's own reading of the turn", () => {
-  it("draws no live group when the view says no turn is open", () => {
+  it("draws no live line when the view says no turn is open", () => {
     const events = [ev({ id: 1, kind: "user", body: "/help", at: 1_000 })];
     const { container } = render(() => <MessagesTimeline events={events} live={null} />);
-    expect(liveBoxes(container)).toHaveLength(0);
+    expect(liveLines(container)).toHaveLength(0);
   });
 
   it("says the context is clearing for the plan this device approved", () => {
@@ -208,10 +191,10 @@ describe("the view's own reading of the turn", () => {
       ev({ id: 3, kind: "turn_end", at: 3_000 }),
     ];
     const { container } = render(() => <MessagesTimeline events={events} clearing />);
-    const box = liveBox(container);
-    expect(box.getAttribute("data-live")).toBe("clearing");
-    expect(sum(container)).toBe("Clearing the context and starting the plan…");
-    expect(box.querySelector(".tl-group-spin")).not.toBeNull();
+    const line = liveLine(container);
+    expect(line.getAttribute("data-live")).toBe("clearing");
+    expect(words(container)).toBe("Clearing the context and starting the plan…");
+    expect(line.querySelector(".tl-group-spin")).not.toBeNull();
   });
 
   it("draws nothing once the turn has ended", () => {
@@ -221,10 +204,10 @@ describe("the view's own reading of the turn", () => {
       ev({ id: 3, kind: "turn_end", at: 3_000 }),
     ];
     const { container } = render(() => <MessagesTimeline events={events} />);
-    expect(liveBoxes(container)).toHaveLength(0);
+    expect(liveLines(container)).toHaveLength(0);
   });
 
-  // The drill-in draws the agent's own working row; the live group would be a
+  // The drill-in draws the agent's own working row; the live line would be a
   // second indicator for the same turn.
   it("leaves the drill-in to its working row", () => {
     const events = [ev({ id: 1, kind: "user", body: "go", at: 1_000 })];
@@ -235,7 +218,7 @@ describe("the view's own reading of the turn", () => {
         workingRow
       />
     ));
-    expect(liveBoxes(container)).toHaveLength(0);
+    expect(liveLines(container)).toHaveLength(0);
     expect(container.querySelectorAll(".tl-row-working")).toHaveLength(1);
   });
 });
@@ -246,9 +229,9 @@ describe("the clock", () => {
     const open = [ev({ id: 1, kind: "user", body: "go", at: 5_000 })];
     const [events, setEvents] = createSignal<Event[]>(open);
     const { container } = render(() => <MessagesTimeline events={events()} />);
-    expect(meta(container)).toBe("5s");
+    expect(words(container)).toBe("Working for 5s");
     vi.advanceTimersByTime(3_000);
-    expect(meta(container)).toBe("8s");
+    expect(words(container)).toBe("Working for 8s");
     expect(vi.getTimerCount(), "one interval for the whole timeline").toBe(1);
     setEvents([
       ...open,
@@ -276,7 +259,7 @@ describe("what a screen reader hears", () => {
     await Promise.resolve();
     expect(changes, "no announcement from the clock").toEqual([]);
     // The ticking row itself is kept out of the log's announcements.
-    expect(liveBox(container).getAttribute("aria-live")).toBe("off");
+    expect(liveLine(container).getAttribute("aria-live")).toBe("off");
 
     setEvents([
       ...working,
@@ -330,16 +313,14 @@ describe("the steps show as they happen", () => {
       bash(4, "b2", "sleep 6", 3_000),
     ];
     const { container } = render(() => <MessagesTimeline events={events} />);
-    expect(liveBox(container).querySelector(".tl-group-head")!.getAttribute("aria-expanded")).toBe(
-      "true",
-    );
+    expect(container.querySelector(".tl-row-group .tl-group-head")).toBeNull();
     expect(
       calls(container).map((c) => c.querySelector(".tl-group-call-label")!.textContent),
     ).toEqual(["ls", "sleep 6"]);
     expect(calls(container)[1]!.getAttribute("data-status")).toBe("running");
   });
 
-  it("keeps an earlier group of the open turn open after Claude writes between them", () => {
+  it("lists every group of the open turn, with Claude's words between them", () => {
     const events = [
       ev({ id: 1, kind: "user", body: "go", at: 1_000 }),
       bash(2, "b1", "ls", 2_000),
@@ -348,25 +329,12 @@ describe("the steps show as they happen", () => {
       bash(5, "b2", "sleep 6", 3_000),
     ];
     const { container } = render(() => <MessagesTimeline events={events} />);
-    const heads = container.querySelectorAll(".tl-row-group .tl-group-head");
-    expect(heads).toHaveLength(2);
-    for (const h of heads) expect(h.getAttribute("aria-expanded")).toBe("true");
+    expect(container.querySelectorAll(".tl-row-group")).toHaveLength(2);
     expect(calls(container)).toHaveLength(2);
+    expect(container.textContent).toContain("Found it, fixing.");
   });
 
-  it("stays folded once the reader folds it, as more calls arrive", () => {
-    const start = [ev({ id: 1, kind: "user", body: "go", at: 1_000 }), bash(2, "b1", "ls", 2_000)];
-    const [events, setEvents] = createSignal<Event[]>(start);
-    const { container } = render(() => <MessagesTimeline events={events()} />);
-    fireEvent.click(liveBox(container).querySelector(".tl-group-head")!);
-    expect(calls(container)).toHaveLength(0);
-    setEvents([...start, out(3, "b1", 2_500), bash(4, "b2", "sleep 6", 3_000)]);
-    expect(calls(container)).toHaveLength(0);
-    fireEvent.click(liveBox(container).querySelector(".tl-group-head")!);
-    expect(calls(container)).toHaveLength(2);
-  });
-
-  it("folds a lone group when its turn settles", () => {
+  it("folds a lone group behind the turn's fold when its turn settles", () => {
     const start = [
       ev({ id: 1, kind: "user", body: "go", at: 1_000 }),
       bash(2, "b1", "ls", 2_000),
@@ -380,10 +348,9 @@ describe("the steps show as they happen", () => {
       ev({ id: 4, kind: "text", body: "done", at: 3_000 }),
       ev({ id: 5, kind: "turn_end", at: 3_000 }),
     ]);
-    expect(
-      container.querySelector(".tl-row-group .tl-group-head")!.getAttribute("aria-expanded"),
-    ).toBe("false");
     expect(calls(container)).toHaveLength(0);
+    fireEvent.click(container.querySelector(".tl-fold-btn")!);
+    expect(calls(container)).toHaveLength(1);
   });
 
   it("folds a settled turn to its answer, and one press shows every call", () => {

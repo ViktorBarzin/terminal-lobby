@@ -15,7 +15,6 @@ import {
   deriveRows,
   liveGroupState,
   liveRow,
-  shortTarget,
   type TimelineRow,
   type WorkGroupRow,
   type WorkingRow,
@@ -142,22 +141,5 @@ describe("liveRow", () => {
       ev({ id: 3, kind: "turn_end" }),
     ]);
     expect(liveRow(rows)).toBeUndefined();
-  });
-});
-
-describe("shortTarget", () => {
-  it("shows a path by its file name", () => {
-    expect(shortTarget("frontend-v2/src/components/QuestionCard.tsx")).toBe("QuestionCard.tsx");
-    expect(shortTarget("/home/wizard/code/infra/")).toBe("infra");
-  });
-
-  it("shows a command whole, since its first word is not its point", () => {
-    expect(shortTarget("npx vitest run QuestionCard")).toBe("npx vitest run QuestionCard");
-    expect(shortTarget("cd /srv && ls")).toBe("cd /srv && ls");
-    expect(shortTarget("ls")).toBe("ls");
-  });
-
-  it("leaves an address alone", () => {
-    expect(shortTarget("https://example.com/a/b")).toBe("https://example.com/a/b");
   });
 });

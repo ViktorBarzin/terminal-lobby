@@ -230,28 +230,17 @@ describe("a note", () => {
   });
 });
 
-describe("the live group at the end of an open turn (6-working)", () => {
-  it("borders a running group, and the clearing row, in the running colour at 45%", () => {
-    for (const sel of [
-      '.tl-group-box[data-live="working"]',
-      '.tl-group-box[data-live="clearing"]',
-    ]) {
-      expect(declsOf(topCss, sel).get("border-color")).toBe(
-        "color-mix(in srgb, var(--state-running) 45%, var(--border-strong))",
-      );
-    }
+describe("the live line at the end of an open turn (6-working)", () => {
+  it("is one muted line, as T3 Code's", () => {
+    const line = declsOf(topCss, ".tl-row-live");
+    expect(line.get("color")).toBe("var(--text-muted)");
+    for (const p of ["border", "background"]) expect(line.has(p), p).toBe(false);
   });
 
-  it("keeps the plain border while Claude waits, with a still awaiting dot", () => {
-    expect(() => declsOf(topCss, '.tl-group-box[data-live="waiting"]')).toThrow();
+  it("marks a wait with a still dot in the awaiting colour", () => {
     const dot = declsOf(topCss, ".tl-live-dot");
     expect(dot.get("background")).toBe("var(--state-awaiting)");
     expect(dot.get("border-radius")).toBe("50%");
     expect(dot.has("animation")).toBe(false);
-  });
-
-  it("does not light up a live row that nothing opens", () => {
-    expect(declsOf(topCss, ".tl-live-head").get("cursor")).toBe("default");
-    expect(declsOf(topCss, ".tl-live-head:hover").get("background")).toBe("none");
   });
 });

@@ -22,13 +22,13 @@ tmux/Claude session:
 
 - **Text mode (primary)** — a MessagesTimeline-style structured render of the
   session's normalized event stream, drawn in the system font since the T3 pass
-  (0.80.0): turn folding, work groups that gather each run of tool calls into
-  one row and open into per-call rows with expand-to-raw, Claude's replies as
+  (0.80.0): turn folding, each tool call and thought as one inline line with
+  T3's icon that opens to its output, Claude's replies as
   plain **markdown with mermaid + inline images**, the user's messages as grey
   bubbles, and a composer that injects prompts and cancels the running turn.
-  The live work group at the end says what Claude is doing and lists every
-  call of the running turn as it runs; a settled turn folds to its answer, and
-  opening the fold shows its groups already open (2026-12-11). A card Claude
+  The running turn's calls show as they run, with no box around them, and a
+  plain "Working for Ns" line ends the conversation; a settled turn folds to
+  one summary line above its answer (2026-12-11). A card Claude
   is waiting on takes the composer's place.
 - **Terminal mode** — a live pty attach to the *same* tmux session, drawn by
   this app: `TerminalNative.tsx` mounts xterm (a lazy import) and speaks ttyd's

@@ -1,14 +1,4 @@
-import {
-  createMemo,
-  createSignal,
-  For,
-  Index,
-  Match,
-  onCleanup,
-  Show,
-  Switch,
-  type Component,
-} from "solid-js";
+import { createMemo, createSignal, For, Index, onCleanup, Show, type Component } from "solid-js";
 import { Markdown } from "./Markdown";
 import { Picture } from "./Attachment";
 import { contentUrlFor } from "../lib/attachments";
@@ -19,12 +9,8 @@ import { commandOutput, diffHunks, diffStat, type ItemType } from "./canonicaliz
 import {
   declinedCall,
   stoppedCall,
-  groupSummary,
   planHeader,
   planSummary,
-  shortTarget,
-  liveCall,
-  type LiveCall,
   shownPlanOutcome,
   pickedIn,
   type ContinuationRow,
@@ -1040,6 +1026,8 @@ const StepChevron: Component = () => (
  */
 const WorkCallRow: Component<{
   leaf: WorkLeaf;
+  /** The turn ended with this group's calls still out (WorkGroupRow.stopped). */
+  ended?: boolean;
   me?: string;
   onOpenPreview?: (path: string) => void;
   onLoadFull?: (toolId: string) => Promise<string | null>;
@@ -1054,7 +1042,9 @@ const WorkCallRow: Component<{
   const status = () => {
     const c = call();
     if (!c) return props.leaf.kind === "thinking" && props.leaf.streaming ? "running" : "ok";
-    if (!c.done) return "running";
+    // A call the turn ended on never comes back, so it must not spin on: it
+    // was stopped, as the group's old head said before its box went.
+    if (!c.done) return props.ended ? "stopped" : "running";
     if (stoppedCall(c)) return "stopped";
     if (declinedCall(c)) return "declined";
     return c.isError ? "error" : "ok";
@@ -1167,15 +1157,8 @@ const WorkCallRow: Component<{
   );
 };
 
-/** A live state the running group draws: the open turn's, working or waiting. */
-type OpenLive = Extract<LiveGroupState, { kind: "working" | "waiting" }>;
-
-/** The live state, when it is one a group or a row draws. */
-const openLive = (s: LiveGroupState | undefined): OpenLive | undefined =>
-  s && (s.kind === "working" || s.kind === "waiting") ? s : undefined;
-
 /**
- * The left of a live head: a spinner while Claude works or clears the context,
+ * The left of the live line: a spinner while Claude works or clears the context,
  * a still dot in the awaiting colour while it waits on the reader, since a
  * spinner is what says work is happening.
  */
@@ -1185,104 +1168,50 @@ const LiveMark: Component<{ kind: LiveGroupState["kind"] }> = (props) => (
   </Show>
 );
 
-/** The call in flight, when the live state names one (timeline.logic `liveCall`). */
-const callOf = (s: LiveGroupState | undefined): LiveCall | null =>
-  s?.kind === "working" ? liveCall(s) : null;
-
-/** The icon a live head wears: the call in flight's kind, or the group's tools. */
-const liveIcon = (s: LiveGroupState | undefined): GroupIcon =>
-  callOf(s)?.icon ?? (s?.kind === "working" && s.streaming === "thinking" ? "thought" : "tools");
-
 /**
- * What a live head says: "Editing <code>session.ts</code>", "Running
- * <code>npm test</code> · Run the card tests", "Thinking…" while Claude's
- * reasoning streams, "Working…", "Waiting for you". The detail is muted and
- * gives way first when the row runs out of room.
+ * The line at the end of an open turn, as T3 Code draws it: a spinner and
+ * "Working for 12s", "Waiting for you · 1m" while Claude is stopped on the
+ * reader, and the clear of the context this device started. The call in
+ * flight says what it is on its own row, with its own spinner.
  */
-const LiveWords: Component<{ state: LiveGroupState }> = (props) => (
-  <Switch>
-    <Match when={props.state.kind === "clearing"}>
-      Clearing the context and starting the plan…
-    </Match>
-    <Match when={props.state.kind === "waiting"}>Waiting for you</Match>
-    <Match when={callOf(props.state)}>
-      {(c) => (
-        <>
-          {c().verb} <code title={c().target}>{shortTarget(c().target)}</code>
-          <Show when={c().detail}>
-            {(d) => (
-              <span class="tl-live-detail" title={d()}>
-                {" "}
-                · {d()}
-              </span>
-            )}
-          </Show>
-        </>
-      )}
-    </Match>
-    <Match when={props.state.kind === "working" && props.state.streaming === "thinking"}>
-      Thinking…
-    </Match>
-    <Match when={props.state.kind === "working"}>Working…</Match>
-  </Switch>
-);
-
-/**
- * The meta on the right of a live head: "2 done · 14s" on the running group,
- * the time alone before the first call and while Claude waits. Clearing has
- * no clock: the old turn is closed and the new one has not begun.
- */
-function liveMeta(s: LiveGroupState, now: number, inGroup: boolean): string {
-  if (s.kind !== "working" && s.kind !== "waiting") return "";
-  const t = s.since !== undefined && now > 0 ? formatDuration(Math.max(0, now - s.since)) : "";
-  if (s.kind === "working" && inGroup) return t ? `${s.done} done · ${t}` : `${s.done} done`;
-  return t;
-}
-
-/**
- * The live row at the end of the conversation, for the states no running
- * group carries: before the first call ("Working…"), waiting on the reader
- * with no group at the end, and a context clear this device started. It wears
- * the group's box so it sits in the same place, and the running group takes
- * its place the moment a call starts. Nothing opens it: it holds no calls.
- */
-export const LiveRowView: Component<{ state: LiveGroupState; now: number }> = (props) => (
-  <div class="tl-row tl-row-live">
-    <div class="tl-group-box" data-live={props.state.kind} aria-live="off">
-      <div class="tl-group-head tl-live-head">
-        <LiveMark kind={props.state.kind} />
-        <Show when={props.state.kind !== "clearing"}>
-          <GroupIconSvg icon={liveIcon(props.state)} class="tl-group-ico" />
-        </Show>
-        <span class="tl-group-sum">
-          <LiveWords state={props.state} />
-        </span>
-        <Show when={liveMeta(props.state, props.now, false)}>
-          {(m) => <span class="tl-group-meta">{m()}</span>}
-        </Show>
-      </div>
+export const LiveRowView: Component<{
+  state: LiveGroupState;
+  now: number;
+  /** When the open turn began, which "Working for" counts from. */
+  since?: number;
+}> = (props) => {
+  const took = (from: number | undefined) =>
+    from !== undefined && props.now > 0 ? formatDuration(Math.max(0, props.now - from)) : "";
+  const words = () => {
+    const s = props.state;
+    if (s.kind === "clearing") return "Clearing the context and starting the plan…";
+    if (s.kind === "waiting") {
+      const t = took(s.since ?? props.since);
+      return t ? `Waiting for you · ${t}` : "Waiting for you";
+    }
+    const t = took(props.since ?? (s.kind === "working" ? s.since : undefined));
+    return t ? `Working for ${t}` : "Working…";
+  };
+  return (
+    <div class="tl-row tl-row-live" data-live={props.state.kind} aria-live="off">
+      <LiveMark kind={props.state.kind} />
+      <span class="tl-live-words">{words()}</span>
     </div>
-  </div>
-);
+  );
+};
 
 /**
- * One run of tool calls between two replies, as one bordered row: a status
- * dot, what the calls did ("Edited 2 files, ran 2 commands"), a tick and the
- * time on the right, and a chevron. Pressed, it lists one compact row per
- * call. The running group at the end of an open turn names the call in flight
- * with a spinner instead, and counts the calls done and the time so far.
+ * One run of tool calls between two replies, drawn as T3 Code draws work: no
+ * box and no head, one row per call in the conversation itself, each opening
+ * on its own (Viktor, 2026-12-11: "remove the wrapping box"). What the head
+ * said moved: the live state to the line at the end of the conversation
+ * (`LiveRowView`), a failure or a stop to the call's own row, and the summary
+ * to the fold a settled turn closes into.
  *
- * A group of the turn still running, and a group inside a settled turn's
- * opened fold, opens by itself (`openByDefault`), so the reader watches the
- * calls go by and reviews them in one press (grilled 2026-12-11). A press
- * overrides that for as long as the view lives; otherwise it follows the
- * default, so a lone group folds the moment its turn settles.
- *
- * The open state is this view's own signal. MessagesTimeline keys rows by
- * `key`, a group's is its first row's, and a row's content arrives through a
- * per-key signal, so the view outlives every append and an open group stays
- * open. The calls go through `<Index>` for the same reason: a group grows at
- * its end, so an opened call keeps its place and its state.
+ * MessagesTimeline keys rows by `key`, a group's is its first row's, and a
+ * row's content arrives through a per-key signal, so the view outlives every
+ * append. The calls go through `<Index>` for the same reason: a group grows
+ * at its end, so an opened call keeps its place and its state.
  */
 export const WorkGroupRowView: Component<{
   row: WorkGroupRow;
@@ -1293,102 +1222,24 @@ export const WorkGroupRowView: Component<{
   onOpenPreview?: (path: string) => void;
   onLoadFull?: (toolId: string) => Promise<string | null>;
   renderChild?: (row: ToolRow["children"][number]) => unknown;
-  /** The live state, handed to the running group at the end of an open turn
-   *  (timeline.logic `liveGroupState`). Absent, the group is settled. */
-  live?: LiveGroupState;
-  /** The timeline's clock, which ticks only while a turn is open. */
-  now?: number;
-  /** Open until the reader says otherwise: the group's turn is still running,
-   *  or the group sits inside a settled turn's opened fold. */
-  openByDefault?: boolean;
 }> = (props) => {
-  const [chosen, setChosen] = createSignal<boolean>();
-  const open = () => chosen() ?? props.openByDefault === true;
-  const live = () => openLive(props.live);
-  /** A call with no result in a group that is not the live one, and not
-   *  stopped, is waiting on the reader: the card docked below asks about it,
-   *  and the live state stays off the group while a card says it. */
-  const waiting = () =>
-    !live() && !props.row.stopped && props.row.calls.some((c) => c.kind === "tool" && !c.done);
-  const status = () =>
-    props.row.hasError ? "error" : props.row.stopped ? "stopped" : waiting() ? "waiting" : "ok";
-  const summary = createMemo(() => groupSummary(props.row.calls, { waiting: waiting() }));
-  /** The summary already says a call was stopped, so the meta does not say
-   *  it again ("Stopped 1 command · stopped"). The dot still does. */
-  const saysStopped = () => props.row.calls.some((c) => c.kind === "tool" && stoppedCall(c));
-  const took = () => formatDuration(props.row.durationMs);
-  /** Every event the group stands for, so a search hit on a folded call lands here. */
+  /** Every event the group stands for, so a search hit on a call lands here. */
   const eids = () => props.row.calls.map((c) => c.id).join(" ");
-
   return (
     <div class="tl-row tl-row-group" data-eids={eids()}>
-      <div
-        class="tl-group-box"
-        data-open={open() ? "" : undefined}
-        data-live={live()?.kind}
-        aria-live={live() ? "off" : undefined}
-      >
-        <button
-          type="button"
-          class="tl-group-head"
-          aria-expanded={open()}
-          onClick={() => setChosen(!open())}
-        >
-          <Show when={live()} fallback={<span class="tl-group-dot" data-status={status()} />}>
-            {(l) => <LiveMark kind={l().kind} />}
-          </Show>
-          <GroupIconSvg icon={liveIcon(live())} class="tl-group-ico" />
-          <span class="tl-group-sum">
-            <Show when={live()} fallback={summary()}>
-              {(l) => <LiveWords state={l()} />}
-            </Show>
-          </span>
-          <span class="tl-group-meta">
-            <Show
-              when={live()}
-              fallback={
-                <>
-                  <Show when={status() === "error"}>
-                    <span class="tl-group-failed">failed</span>
-                    {took() ? " · " : ""}
-                  </Show>
-                  <Show when={status() === "stopped" && !saysStopped()}>
-                    stopped{took() ? " · " : ""}
-                  </Show>
-                  <Show when={status() === "waiting"}>
-                    <span class="tl-group-waiting">waiting</span>
-                    {took() ? " · " : ""}
-                  </Show>
-                  <Show when={status() === "ok"}>
-                    <span class="tl-group-okm">
-                      <span class="tl-group-ok">✓</span>
-                      {took() ? " · " : ""}
-                    </span>
-                  </Show>
-                  {took()}
-                </>
-              }
-            >
-              {(l) => <>{liveMeta(l(), props.now ?? 0, true)}</>}
-            </Show>
-          </span>
-          <GroupChevron />
-        </button>
-        <Show when={open()}>
-          <div class="tl-group-list">
-            <Index each={props.row.calls}>
-              {(leaf) => (
-                <WorkCallRow
-                  leaf={leaf()}
-                  me={props.me}
-                  onOpenPreview={props.onOpenPreview}
-                  onLoadFull={props.onLoadFull}
-                  renderChild={props.renderChild}
-                />
-              )}
-            </Index>
-          </div>
-        </Show>
+      <div class="tl-group-list">
+        <Index each={props.row.calls}>
+          {(leaf) => (
+            <WorkCallRow
+              leaf={leaf()}
+              ended={props.row.stopped}
+              me={props.me}
+              onOpenPreview={props.onOpenPreview}
+              onLoadFull={props.onLoadFull}
+              renderChild={props.renderChild}
+            />
+          )}
+        </Index>
       </div>
       <WorkPictures pictures={props.row.pictures} session={props.session} me={props.me} />
     </div>
@@ -1396,7 +1247,7 @@ export const WorkGroupRowView: Component<{
 };
 
 /**
- * A settled turn's fold, drawn as a work group row: what the hidden calls did
+ * A settled turn's fold, one plain line as T3 Code's "Worked for" is: what the hidden calls did
  * and how many replies it holds ("Ran 2 commands, edited 1 file, wrote 2
  * replies"), then the tick and the turn's time. It replaced Quiet line's
  * "Worked for 28s · 6 steps" with a file name and a token count on the right
@@ -1417,7 +1268,7 @@ export const TurnFoldRowView: Component<{
   const took = () => (props.row.durationMs ? formatDuration(props.row.durationMs) : "");
   return (
     <div class="tl-row tl-row-fold">
-      <div class="tl-group-box" data-open={props.expanded ? "" : undefined}>
+      <div class="tl-fold-line" data-open={props.expanded ? "" : undefined}>
         <button
           type="button"
           class="tl-group-head tl-fold-btn"
@@ -1425,8 +1276,6 @@ export const TurnFoldRowView: Component<{
           data-has-error={props.row.hasError ? "true" : undefined}
           onClick={() => props.onToggle(props.row.turnKey)}
         >
-          <span class="tl-group-dot" data-status={status()} />
-          <GroupIconSvg icon="tools" class="tl-group-ico" />
           <span class="tl-group-sum tl-fold-label">{props.row.summary}</span>
           <span class="tl-group-meta">
             {/* A fold is the only thing standing for the steps it hides, so a

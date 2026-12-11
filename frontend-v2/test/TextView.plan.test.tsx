@@ -7,7 +7,7 @@
  * and the transcript's record of it (the transient, up to 20 s), a refusal
  * that redraws the card from the reply, feedback sent through the card's own
  * "Tell Claude what to change" field (the T3 pass, prototype 6-plan), and the
- * words on the live group
+ * words on the live line
  * (docs/plans/2026-09-24-text-composer-redesign.md, "The plan-approval flow",
  * "When the card docks, and what it shows", "After clear context").
  *
@@ -133,9 +133,9 @@ function mount(
     ].map((l) => l.textContent);
   const row = () => q(".tl-row-plan");
   const header = () => row()?.querySelector(".tl-plan-outcome")?.textContent ?? null;
-  /** What the live group at the end of the conversation says. */
+  /** What the live line at the end of the conversation says. */
   const status = () =>
-    q(".tl-timeline .tl-group-box[data-live] .tl-group-sum")?.textContent ?? null;
+    q(".tl-timeline .tl-row-live[data-live] .tl-live-words")?.textContent ?? null;
   /** The composer's field and its round button, hidden behind the card. */
   const field = () => q<HTMLTextAreaElement>(".tl-composer textarea")!;
   const send = () => q<HTMLButtonElement>(".tl-composer .tl-send")!;
@@ -282,7 +282,7 @@ describe("an option tap", () => {
     await waitFor(() => expect(v.header()).toBe("Plan approved"));
   });
 
-  it("says it is clearing context, on the row and the live group, for an option that clears", async () => {
+  it("says it is clearing context, on the row and the live line, for an option that clears", async () => {
     const v = mount([prompt(1), planUse(2, "p1"), asking(3, PLAN_FIRST)]);
     await waitFor(() => expect(v.option(1)).toBeDefined());
     v.option(1)!.click();
@@ -667,7 +667,7 @@ describe("the model button while the card is docked", () => {
   });
 });
 
-describe("the live group while the card is docked", () => {
+describe("the live line while the card is docked", () => {
   // The card is the one place that says Claude is waiting (prototype 6-plan):
   // the conversation does not echo it with a "Waiting for you" row.
   it("draws no waiting row before the transcript has the call", async () => {
@@ -685,7 +685,7 @@ describe("the live group while the card is docked", () => {
     v.option(2)!.click();
     await waitFor(() => expect(v.card()).toBeNull());
     v.setEvents([...v.events(), asking(4, ""), approved(5, "p1")]);
-    await waitFor(() => expect(v.status()).toBe("Working…"));
+    await waitFor(() => expect(v.status()).toMatch(/^Working/));
   });
 });
 

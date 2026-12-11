@@ -937,7 +937,7 @@ holds the **dials**. Not Claude Code's own status line in the pane, where the
 permission mode is read, nor its statusLine setting, where the **Recorder**
 sits.
 Retired by the T3 pass, shipped in 0.80.0 (2026-09-27): what the turn is doing
-is the live **Work group**'s to say, Stop is a state of the **Round button**,
+is the **Working row**'s to say, Stop is a state of the **Round button**,
 the watching state is the **Composer**'s pill, and the dials move into the
 **Model sheet**.
 _Avoid_: status bar, status row (the timeline row it took over from), footer
@@ -1101,24 +1101,22 @@ Each entry carries a **tone** (`info` / `tool` / `approval` / `error`).
 _Avoid_: activity feed, events (Event is the wire type)
 
 **Work group**:
-A run of **Work log** entries between two replies, drawn as one row ("Ran 3
-commands, edited 2 files · 28s") that opens into one compact row per call, drawn
-as T3 Code draws a step: T3's (Lucide) icon, then what the call is (the command,
-the file, a thought's own words), and a chevron on hover. The
-pictures its calls returned show under it, folded or open. The live one, at the
-end of the conversation, shows what Claude is doing now: it opens on its own
-and lists every call as it runs, the call in flight last with a spinner, under
-a head that names the call in flight, the count done and the time so far.
-Every other work group of the turn still running stays open too. When the turn settles it folds with
-the rest of the turn, and opening a settled turn's "Worked for Ns" row shows its
-work groups already open, so every call is one press away. A call's output is
-always one more press. Claude's thoughts sit between the calls as brain rows,
-one line of their words each, that open to the full text. Claude Code writes that text
+A run of **Work log** entries between two replies. Since 2026-12-11 it has no
+box and no head of its own: its calls sit inline in the conversation, one line
+each, drawn as T3 Code draws a step: T3's (Lucide) icon, then what the call is
+(the command, the file, a thought's own words), and a chevron on hover. Each
+line opens to the call's output. The pictures its calls returned show under
+the lines. The running turn's calls appear as they run, the call in flight
+with a spinner. When the turn settles it folds with the rest of the turn to
+one plain summary line ("Read 1 file, ran 3 commands · 13s"), even when the
+turn held a single group; opening it shows the lines again. Claude's thoughts
+sit between the calls as brain lines, one line of their words each, that open
+to the full text. Claude Code writes that text
 only with `showThinkingSummaries` on, which infra's
 `scripts/workstation/managed-settings.json` sets for every user. A thought's
-row appears as "Thinking" the moment Claude starts it, seconds before its words
+line appears as "Thinking" the moment Claude starts it, seconds before its words
 arrive: the mod reads the terminal spinner turning to thinking.
-_Avoid_: tool group, fold (the "Worked for Ns" row folds a whole turn)
+_Avoid_: tool group, fold (the summary line folds a whole turn)
 
 **Working row**:
 The live row standing for a turn in flight: the tool currently running, an
@@ -1126,10 +1124,11 @@ elapsed timer, and the step count so far. It exists only while a turn is
 unsettled, and is what the view shows in place of streaming text. It was the
 timeline's last row until 2026-09-24, then the left side of the **status line**.
 Since the T3 pass, shipped in 0.80.0 (2026-09-27), the session's conversation
-draws it as the live **Work group** at its end: the call in flight, the calls
-done and the elapsed time, with a spinner. Before the first call, while Claude
-waits on the reader, or while a plan answer clears the context, a row in the
-same box says so instead. An agent's drill-in, whose transcript has no work
+drew it as the head of the live **Work group** at its end. Since that group lost
+its box (2026-12-11) it is a plain line after the last row, "Working for 8s"
+with a spinner, "Waiting for you" while Claude waits on the reader, or the
+clearing words while a plan answer clears the context. It hides while text or a
+thought streams at the end. An agent's drill-in, whose transcript has no work
 groups, still draws the Working row as its last row.
 
 **Picture**:

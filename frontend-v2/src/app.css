@@ -2682,18 +2682,11 @@ label.tl-set-row-label {
   flex-direction: column;
   gap: 8px;
 }
-.tl-group-box {
-  border: 1px solid var(--border-strong);
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--bg-card) 70%, transparent);
-  overflow: hidden;
-}
-/* The live group at the end of an open turn: the running group, or a row of
-   its own before the first call ("Working…") and while the context clears.
-   Waiting on the reader keeps the plain border: nothing runs. */
-.tl-group-box[data-live="working"],
-.tl-group-box[data-live="clearing"] {
-  border-color: color-mix(in srgb, var(--state-running) 45%, var(--border-strong));
+/* No box around a group, its fold or the live line (Viktor, 2026-12-11, after
+   T3 Code): steps sit in the conversation, one line each. */
+.tl-row-group,
+.tl-row-fold {
+  gap: 4px;
 }
 .tl-group-head {
   display: flex;
@@ -2714,12 +2707,29 @@ label.tl-set-row-label {
 .tl-group-head:hover {
   background: var(--hover-tint);
 }
-/* A live row of its own holds no calls, so nothing opens it. */
-.tl-live-head {
-  cursor: default;
+/* The live line at the end of an open turn: "Working for 12s". */
+.tl-row-live {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  padding: 3px 6px;
+  color: var(--text-muted);
+  font-size: calc(13.5px * var(--tl-text-scale, 1));
+  font-variant-numeric: tabular-nums;
 }
-.tl-live-head:hover {
-  background: none;
+/* A finished turn's fold: one muted line, the steps flat under it once open. */
+.tl-fold-btn {
+  min-height: 30px;
+  padding: 3px 6px;
+  border-radius: var(--radius);
+  color: var(--text-muted);
+}
+.tl-fold-btn .tl-group-sum {
+  font-weight: 400;
+}
+.tl-fold-line[data-open] .tl-group-chev {
+  transform: rotate(90deg);
 }
 /* Claude is stopped on the reader: a still dot in the awaiting colour where
    the spinner sits, since a spinner is what says work is happening. */
@@ -2749,19 +2759,9 @@ label.tl-set-row-label {
 .tl-group-dot[data-status="error"] {
   background: var(--danger);
 }
-/* A call in the group waits on the reader's permission: the awaiting colour,
-   and "waiting" where the tick would be. */
+/* A Browser card's run waits on the person holding control (BrowserCard). */
 .tl-group-dot[data-status="waiting"] {
   background: var(--state-awaiting);
-}
-.tl-group-waiting {
-  color: var(--state-awaiting);
-}
-.tl-group-ico {
-  flex: none;
-  width: 16px;
-  height: 16px;
-  color: var(--text-muted);
 }
 .tl-group-sum {
   flex: 0 1 auto;
@@ -2770,18 +2770,6 @@ label.tl-set-row-label {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.tl-group-sum code {
-  font-family: var(--font-mono);
-  font-weight: 400;
-  font-size: calc(12.5px * var(--tl-text-scale, 1));
-}
-/* The call in flight's second line, after its target: a command's
-   description, where a search looks. Muted, and the first thing the
-   ellipsis takes when the row runs out of room. */
-.tl-live-detail {
-  font-weight: 400;
-  color: var(--text-muted);
 }
 .tl-group-meta {
   flex: none;
@@ -2798,7 +2786,6 @@ label.tl-set-row-label {
 .tl-group-ok {
   color: var(--success);
 }
-.tl-group-failed,
 .tl-fold-error {
   color: var(--danger);
 }
@@ -2808,9 +2795,6 @@ label.tl-set-row-label {
   height: 12px;
   color: var(--text-muted);
   transition: transform 0.18s;
-}
-.tl-group-box[data-open] .tl-group-chev {
-  transform: rotate(90deg);
 }
 /* The spinner a running group and its call in flight wear. */
 .tl-group-spin {
@@ -2831,8 +2815,8 @@ label.tl-set-row-label {
 
 /* The open group: one compact row per call. */
 .tl-group-list {
-  border-top: 1px solid var(--border);
-  padding: 4px 0;
+  display: flex;
+  flex-direction: column;
 }
 /* One step, as T3 Code draws it: icon, then what it is in the body face, and
    a chevron that shows on hover (always on touch, which has no hover). */
@@ -2844,8 +2828,9 @@ label.tl-set-row-label {
   width: 100%;
   min-width: 0;
   min-height: 30px;
-  padding: 3px 12px 3px 29px;
+  padding: 3px 6px;
   border: 0;
+  border-radius: var(--radius);
   background: none;
   color: var(--text-primary);
   font: inherit;
@@ -2922,7 +2907,7 @@ label.tl-set-row-label {
   flex-direction: column;
   align-items: flex-start;
   gap: 6px;
-  padding: 2px 12px 10px 29px;
+  padding: 2px 12px 10px 30px;
 }
 .tl-group-call-detail > .tl-tool-raw,
 .tl-group-call-detail > .tl-subagent,
@@ -2952,9 +2937,8 @@ label.tl-set-row-label {
   border-radius: 9px;
 }
 
-/* The phone: taller rows for a finger, a size up, no tools icon, and the tick
-   gives its room to the time (the phone query, as `.tl-timeline` above). A
-   turn fold is drawn as a group row and follows the same rules. */
+/* The phone: a taller fold line for a finger, a size up, and the tick gives
+   its room to the time (the phone query, as `.tl-timeline` above). */
 @media (pointer: coarse) and ((max-width: 720px) or (max-height: 480px)) {
   .tl-group-head {
     min-height: 46px;
@@ -2962,14 +2946,8 @@ label.tl-set-row-label {
     padding: 0 10px 0 12px;
     font-size: calc(14px * var(--tl-text-scale, 1));
   }
-  .tl-group-ico,
-  .tl-group-okm,
-  .tl-group-call-kind {
+  .tl-group-okm {
     display: none;
-  }
-  .tl-group-sum code {
-    font-size: calc(12px * var(--tl-text-scale, 1));
-    letter-spacing: -0.02em;
   }
   .tl-group-meta {
     gap: 4px;
@@ -6132,12 +6110,6 @@ body.tl-kb-up {
 
 .tl-row-thinking {
   margin-block: 2px;
-}
-/* A thought outside any group sits at the conversation's edge, not indented
-   under a group head. */
-.tl-thinking-head {
-  padding-inline: 6px;
-  border-radius: var(--radius);
 }
 .tl-thinking-head:hover {
   background: var(--hover-tint);
