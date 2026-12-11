@@ -1110,7 +1110,10 @@ a head that names the call in flight, the count done and the time so far.
 Every other work group of the turn still running stays open too. When the turn settles it folds with
 the rest of the turn, and opening a settled turn's "Worked for Ns" row shows its
 work groups already open, so every call is one press away. A call's output is
-always one more press.
+always one more press. Claude's thoughts sit between the calls as "Thought"
+rows, one line each, that open to the full text. Claude Code writes that text
+only with `showThinkingSummaries` on, which infra's
+`scripts/workstation/managed-settings.json` sets for every user.
 _Avoid_: tool group, fold (the "Worked for Ns" row folds a whole turn)
 
 **Working row**:
