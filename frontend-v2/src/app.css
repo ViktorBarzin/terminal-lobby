@@ -2686,7 +2686,15 @@ label.tl-set-row-label {
    T3 Code): steps sit in the conversation, one line each. */
 .tl-row-group,
 .tl-row-fold {
-  gap: 4px;
+  gap: 2px;
+}
+/* Steps sit close, as T3 Code's do: 6px from a neighbouring step or reply
+   rather than the timeline's 18px. A user's bubble keeps the full gap. */
+.tl-timeline > :is(.tl-row-group, .tl-row-thinking, .tl-row-live):not(.tl-row-user + *),
+.tl-timeline
+  > :is(.tl-row-group, .tl-row-thinking, .tl-row-live)
+  + :is(.tl-row-group, .tl-row-thinking, .tl-row-live, .tl-row-message) {
+  margin-top: -12px;
 }
 .tl-group-head {
   display: flex;
@@ -2712,15 +2720,15 @@ label.tl-set-row-label {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 30px;
-  padding: 3px 6px;
+  min-height: 26px;
+  padding: 2px 6px;
   color: var(--text-muted);
   font-size: calc(13.5px * var(--tl-text-scale, 1));
   font-variant-numeric: tabular-nums;
 }
 /* A finished turn's fold: one muted line, the steps flat under it once open. */
 .tl-fold-btn {
-  min-height: 30px;
+  min-height: 26px;
   padding: 3px 6px;
   border-radius: var(--radius);
   color: var(--text-muted);
@@ -2827,8 +2835,8 @@ label.tl-set-row-label {
   gap: 8px;
   width: 100%;
   min-width: 0;
-  min-height: 30px;
-  padding: 3px 6px;
+  min-height: 26px;
+  padding: 2px 6px;
   border: 0;
   border-radius: var(--radius);
   background: none;
@@ -2954,7 +2962,7 @@ label.tl-set-row-label {
     font-size: calc(11.5px * var(--tl-text-scale, 1));
   }
   .tl-group-call-head {
-    min-height: 34px;
+    min-height: 30px;
     padding-left: 14px;
   }
   .tl-group-call-detail {
@@ -6108,9 +6116,6 @@ body.tl-kb-up {
    full contrast, and everything the agent DID is quieter, monospaced and one
    line tall until you open it. */
 
-.tl-row-thinking {
-  margin-block: 2px;
-}
 .tl-thinking-head:hover {
   background: var(--hover-tint);
 }
