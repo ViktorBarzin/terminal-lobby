@@ -2721,15 +2721,20 @@ label.tl-set-row-label {
   align-items: center;
   gap: 8px;
   min-height: 26px;
-  padding: 2px 6px;
+  padding: 2px 0;
   color: var(--text-muted);
   font-size: calc(13.5px * var(--tl-text-scale, 1));
   font-variant-numeric: tabular-nums;
 }
-/* A finished turn's fold: one muted line, the steps flat under it once open. */
+/* A finished turn's fold: one muted line, the steps flat under it once open.
+   It and a run line keep 6px inside for the hover tint and sit 6px out, so
+   their words start on the reply's left edge. */
 .tl-fold-btn {
+  width: calc(100% + 12px);
   min-height: 26px;
-  padding: 3px 6px;
+  margin-inline: -6px;
+  padding-block: 3px;
+  padding-inline: 6px;
   border-radius: var(--radius);
   color: var(--text-muted);
 }
@@ -2827,17 +2832,15 @@ label.tl-set-row-label {
   flex-direction: column;
   gap: 4px;
 }
-/* Reasoning first (Viktor, 2026-12-12): a thought reads as prose, whole, in
-   a colour between the reply's and the muted one, so it is easy to read and
-   still not mistaken for the answer. */
+/* Reasoning first (Viktor, 2026-12-12): a thought reads as prose, whole, on
+   the reply's left edge in the reply's colour and size, so a turn reads as one
+   column of Claude's words with the commands as quiet lines between them. */
 .tl-step-thought {
-  padding: 2px 6px;
-  color: color-mix(in srgb, var(--text-primary) 70%, var(--text-muted));
-  font-size: calc(13.5px * var(--tl-text-scale, 1));
-  line-height: 1.6;
+  padding: 2px 0;
+  color: var(--text-primary);
 }
 .tl-step-thought :is(p, ul, ol, pre, blockquote) {
-  margin: 0 0 0.5em;
+  margin: 0 0 10px;
 }
 .tl-step-thought > :last-child,
 .tl-step-thought .tl-markdown > :last-child {
@@ -2854,9 +2857,11 @@ label.tl-set-row-label {
   display: flex;
   align-items: center;
   gap: 8px;
-  width: 100%;
+  width: calc(100% + 12px);
   min-height: 26px;
-  padding: 2px 6px;
+  margin-inline: -6px;
+  padding-block: 2px;
+  padding-inline: 6px;
   border: 0;
   border-radius: var(--radius);
   background: none;
@@ -3017,7 +3022,7 @@ label.tl-set-row-label {
   .tl-group-head {
     min-height: 46px;
     gap: 8px;
-    padding: 0 10px 0 12px;
+    padding-block: 0;
     font-size: calc(14px * var(--tl-text-scale, 1));
   }
   .tl-group-okm {

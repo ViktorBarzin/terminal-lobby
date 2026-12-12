@@ -1103,8 +1103,8 @@ _Avoid_: activity feed, events (Event is the wire type)
 **Work group**:
 A run of **Work log** entries between two replies, read reasoning first since
 2026-12-12 (Viktor: Emo reads the reasoning, not the commands). Claude's
-thoughts show whole, as prose in a softer colour than a reply, with nothing to
-press. Each run of calls between two thoughts is one quiet line that says what
+thoughts show whole, as prose in a reply's colour and size, with nothing to
+press; thoughts, run lines and replies share one left edge. Each run of calls between two thoughts is one quiet line that says what
 it did ("Ran 2 commands, read 1 file"), with a spinner while a call is out and
 the failure or stop in words; it opens to the calls, drawn as T3 Code draws a
 step (T3's Lucide icon, the command or the file, a chevron on hover), and each
