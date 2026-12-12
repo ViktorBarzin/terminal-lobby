@@ -20,6 +20,6 @@ A rule that two services need, such as identity, session I/O or the attachment s
 ### Test first, against the suites CI runs
 Go code is tested with the standard library and table tests, and the frontend with Vitest. Every Go module passes `gofmt`, `go vet` and `go test -race`, and `frontend-v2` passes its typecheck, biome, knip and tests. No lint or type suppressions.
 
-Working rules for agents live in AGENTS.md; this file holds only what a plan for this repo must respect.
+Working rules for agents live in CONTRIBUTING.md; this file holds only what a plan for this repo must respect.
 
 **Version**: 1.0.0 | **Ratified**: 2026-12-12 | **Last Amended**: 2026-12-12
