@@ -1185,6 +1185,16 @@ const CallRunView: Component<{
     if (props.calls.some((c) => declinedCall(c))) return "declined";
     return "ok";
   };
+  /** What the run did, and while a call is out, what it is doing now:
+   *  "Ran 2 commands · Reading…", or "Running…" before anything came back. */
+  const summary = () => {
+    const out = status() === "running" ? props.calls.find((c) => !c.done) : undefined;
+    if (!out) return groupSummary(props.calls);
+    const w = callKind(out).word;
+    const now = `${RUNNING_WORD[w] ?? "Working"}…`;
+    const done = props.calls.filter((c) => c.done);
+    return done.length > 0 ? `${groupSummary(done)} · ${now}` : now;
+  };
   return (
     <div class="tl-step-run" data-status={status()} data-open={open() ? "" : undefined}>
       <button
@@ -1193,7 +1203,7 @@ const CallRunView: Component<{
         aria-expanded={open()}
         onClick={() => setOpen((v) => !v)}
       >
-        <span class="tl-run-sum">{groupSummary(props.calls)}</span>
+        <span class="tl-run-sum">{summary()}</span>
         <span class="tl-run-st">
           <Show when={status() === "running"}>
             <GroupSpinner />

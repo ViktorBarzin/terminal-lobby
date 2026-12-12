@@ -78,7 +78,7 @@ describe("<WorkGroupRowView> reasoning first", () => {
     const { container, runs } = mount(groupOf(TURN));
     expect(runs().map((r) => r.querySelector(".tl-run-sum")?.textContent)).toEqual([
       "Ran 1 command, read 1 file",
-      "Ran 1 command",
+      "Running…",
     ]);
     expect(container.querySelector(".tl-group-call")).toBeNull();
     expect(container.textContent).not.toContain("journalctl");
@@ -105,6 +105,22 @@ describe("<WorkGroupRowView> reasoning first", () => {
     expect(runs()[0]!.querySelector(".tl-group-spin")).toBeNull();
     expect(runs()[1]!.getAttribute("data-status")).toBe("running");
     expect(runs()[1]!.querySelector(".tl-group-spin")).not.toBeNull();
+  });
+
+  // Seen live on 2026-12-12: the run with a command in flight read "Ran 1
+  // command" beside its spinner, as if the command were done.
+  it("says what is running now, after what the run already did", () => {
+    const { runs } = mount(
+      groupOf([
+        ev({ id: 1, kind: "user", body: "go" }),
+        bash(2, "b1", "ls"),
+        result(3, "b1", "a"),
+        bash(4, "b2", "pwd"),
+        result(5, "b2", "/"),
+        read(6, "r1", "/etc/hosts"),
+      ]),
+    );
+    expect(runs()[0]!.querySelector(".tl-run-sum")?.textContent).toBe("Ran 2 commands · Reading…");
   });
 
   it("says on the run's line that a call in it failed", () => {

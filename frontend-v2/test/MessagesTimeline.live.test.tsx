@@ -328,7 +328,7 @@ describe("the steps show as they happen", () => {
     const { container } = render(() => <MessagesTimeline events={events} />);
     expect(container.querySelector(".tl-row-group .tl-group-head")).toBeNull();
     expect(runs(container).map((r) => r.querySelector(".tl-run-sum")!.textContent)).toEqual([
-      "Ran 2 commands",
+      "Ran 1 command · Running…",
     ]);
     expect(runs(container)[0]!.querySelector(".tl-group-spin")).not.toBeNull();
     expect(calls(container)).toHaveLength(0);
