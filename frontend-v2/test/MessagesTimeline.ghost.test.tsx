@@ -82,12 +82,12 @@ describe("queued prompts in the timeline", () => {
 describe("the working row", () => {
   // The old row is the drill-in's. A session's timeline ends on the live
   // line instead (MessagesTimeline.live.test.tsx), after the running group
-  // whose edit in flight spins on its own row.
+  // whose run of calls spins while the edit in it is in flight.
   it("is not drawn at the foot of a session's timeline", () => {
     const { container } = render(() => <MessagesTimeline events={RUNNING} />);
     expect(container.querySelector(".tl-row-working")).toBeNull();
     expect(container.querySelectorAll(".tl-row-live[data-live]")).toHaveLength(1);
-    expect(container.querySelector(".tl-row-group .tl-group-call .tl-group-spin")).not.toBeNull();
+    expect(container.querySelector(".tl-row-group .tl-step-run .tl-group-spin")).not.toBeNull();
   });
 });
 

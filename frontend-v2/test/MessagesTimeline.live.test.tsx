@@ -1,8 +1,8 @@
 /**
  * The live line at the end of the conversation, as T3 Code draws it
  * (2026-12-11): a spinner and "Working for 14s" while a turn is open, counted
- * from the turn's start. The call in flight says what it is on its own row in
- * the conversation, with its own spinner. While Claude is stopped on the reader
+ * from the turn's start. The run of calls holding the call in flight spins on
+ * its one line, and opened, the call says what it is on its own row. While Claude is stopped on the reader
  * the line says "Waiting for you" with a still dot, unless a docked card is
  * what it waits on (the card says so, and the TextView tests cover that);
  * while this device's plan answer clears the context it says so.
@@ -50,11 +50,16 @@ const words = (c: HTMLElement) => liveLine(c).querySelector(".tl-live-words")!.t
 const spoken = (c: HTMLElement) => c.querySelector(".tl-timeline-live")!.textContent;
 const kindWord = (row: Element): string =>
   row.querySelector(".tl-group-call-kind")?.textContent ?? "";
+/** Open every run of calls still shut, so its call rows are drawn. */
+const openRuns = (c: HTMLElement) => {
+  for (const btn of c.querySelectorAll<HTMLElement>('.tl-run-btn[aria-expanded="false"]'))
+    fireEvent.click(btn);
+};
 const lastRow = (c: HTMLElement) =>
   Array.from(c.querySelectorAll(".tl-timeline > .tl-row")).at(-1)!;
 
 describe("while a call runs", () => {
-  it("spins on the call's own row, and says at the end how long the turn has worked", () => {
+  it("spins on the call's run and its row, and says at the end how long the turn has worked", () => {
     vi.useFakeTimers({ now: 20_000 });
     const events = [
       ev({ id: 1, kind: "user", body: "go", at: 1_000 }),
@@ -63,6 +68,10 @@ describe("while a call runs", () => {
       bash(4, "b2", "sleep 6 && echo b", 8_000),
     ];
     const { container } = render(() => <MessagesTimeline events={events} />);
+    const run = container.querySelector<HTMLElement>(".tl-row-group .tl-step-run")!;
+    expect(run.getAttribute("data-status")).toBe("running");
+    expect(run.querySelector(".tl-run-btn .tl-group-spin")).not.toBeNull();
+    openRuns(container);
     const calls = container.querySelectorAll<HTMLElement>(".tl-row-group .tl-group-call");
     expect(calls[1]!.getAttribute("data-status")).toBe("running");
     expect(kindWord(calls[1]!)).toBe("Running");
@@ -109,6 +118,7 @@ describe("while a call runs", () => {
       }),
     ];
     const { container } = render(() => <MessagesTimeline events={events} />);
+    openRuns(container);
     const row = container.querySelector(".tl-row-group .tl-group-call")!;
     expect(kindWord(row)).toBe(verb);
     expect(row.querySelector(".tl-group-call-ico")?.getAttribute("data-icon")).toBe(icon);
@@ -296,16 +306,19 @@ describe("what a screen reader hears", () => {
 
 /**
  * The steps show as they happen (grilled 2026-12-11): Emo left the Text view
- * for the Terminal because a turn's commands sat behind a press. Every group
- * of the open turn lists its calls as they run; the turn still folds to its
- * answer when it settles, and opening that fold shows every call at once.
+ * for the Terminal because a turn's steps sat behind a press. Every group of
+ * the open turn shows as it runs; the turn still folds to its answer when it
+ * settles. Since 2026-12-12 the reasoning leads (Viktor: Emo reads the
+ * thoughts, not the commands): a run of calls is one line that spins while a
+ * call in it is out, and opens to the calls.
  */
 describe("the steps show as they happen", () => {
   const out = (id: number, toolId: string, at: number): Event =>
     ev({ id, kind: "tool_result", toolId, body: "ok", at });
   const calls = (c: HTMLElement) => Array.from(c.querySelectorAll<HTMLElement>(".tl-group-call"));
+  const runs = (c: HTMLElement) => Array.from(c.querySelectorAll<HTMLElement>(".tl-step-run"));
 
-  it("lists the running group's calls without a press, the one in flight spinning", () => {
+  it("draws the running group's calls as one spinning line, its calls one press away", () => {
     const events = [
       ev({ id: 1, kind: "user", body: "go", at: 1_000 }),
       bash(2, "b1", "ls", 2_000),
@@ -314,6 +327,12 @@ describe("the steps show as they happen", () => {
     ];
     const { container } = render(() => <MessagesTimeline events={events} />);
     expect(container.querySelector(".tl-row-group .tl-group-head")).toBeNull();
+    expect(runs(container).map((r) => r.querySelector(".tl-run-sum")!.textContent)).toEqual([
+      "Ran 2 commands",
+    ]);
+    expect(runs(container)[0]!.querySelector(".tl-group-spin")).not.toBeNull();
+    expect(calls(container)).toHaveLength(0);
+    openRuns(container);
     expect(
       calls(container).map((c) => c.querySelector(".tl-group-call-label")!.textContent),
     ).toEqual(["ls", "sleep 6"]);
@@ -330,6 +349,8 @@ describe("the steps show as they happen", () => {
     ];
     const { container } = render(() => <MessagesTimeline events={events} />);
     expect(container.querySelectorAll(".tl-row-group")).toHaveLength(2);
+    expect(runs(container)).toHaveLength(2);
+    openRuns(container);
     expect(calls(container)).toHaveLength(2);
     expect(container.textContent).toContain("Found it, fixing.");
   });
@@ -342,18 +363,20 @@ describe("the steps show as they happen", () => {
     ];
     const [events, setEvents] = createSignal<Event[]>(start);
     const { container } = render(() => <MessagesTimeline events={events()} />);
-    expect(calls(container)).toHaveLength(1);
+    expect(runs(container)).toHaveLength(1);
     setEvents([
       ...start,
       ev({ id: 4, kind: "text", body: "done", at: 3_000 }),
       ev({ id: 5, kind: "turn_end", at: 3_000 }),
     ]);
-    expect(calls(container)).toHaveLength(0);
+    expect(runs(container)).toHaveLength(0);
     fireEvent.click(container.querySelector(".tl-fold-btn")!);
+    expect(runs(container)).toHaveLength(1);
+    openRuns(container);
     expect(calls(container)).toHaveLength(1);
   });
 
-  it("folds a settled turn to its answer, and one press shows every call", () => {
+  it("folds a settled turn to its answer, and opened, shows every run of calls", () => {
     const events = [
       ev({ id: 1, kind: "user", body: "go", at: 1_000 }),
       bash(2, "b1", "ls", 2_000),
@@ -368,6 +391,8 @@ describe("the steps show as they happen", () => {
     expect(container.querySelectorAll(".tl-row-group")).toHaveLength(0);
     expect(calls(container)).toHaveLength(0);
     fireEvent.click(container.querySelector(".tl-fold-btn")!);
+    expect(runs(container)).toHaveLength(2);
+    openRuns(container);
     expect(
       calls(container).map((c) => c.querySelector(".tl-group-call-label")!.textContent),
     ).toEqual(["ls", "make"]);

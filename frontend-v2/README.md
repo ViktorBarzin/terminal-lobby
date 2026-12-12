@@ -22,8 +22,8 @@ tmux/Claude session:
 
 - **Text mode (primary)** — a MessagesTimeline-style structured render of the
   session's normalized event stream, drawn in the system font since the T3 pass
-  (0.80.0): turn folding, each tool call and thought as one inline line with
-  T3's icon that opens to its output, Claude's replies as
+  (0.80.0): turn folding, Claude's thoughts in full with each run of tool
+  calls between them as one quiet line that opens to the calls (2026-12-12), Claude's replies as
   plain **markdown with mermaid + inline images**, the user's messages as grey
   bubbles, and a composer that injects prompts and cancels the running turn.
   The running turn's calls show as they run, with no box around them, and a

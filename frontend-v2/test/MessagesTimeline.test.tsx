@@ -35,12 +35,15 @@ describe("<MessagesTimeline> (smoke)", () => {
     expect(getByText("Ran 1 command, wrote 1 reply")).toBeInTheDocument();
     expect(queryByText("ls")).toBeNull();
 
-    // Expanding the fold shows the hidden calls, one row each, so one press
-    // reaches every call (grilled 2026-12-11). Since 2026-08-16 a call is
-    // labelled with what it is DOING (the command, not "Bash"), so the reader
-    // can tell two Bash calls apart without opening either.
+    // Expanding the fold shows the run of calls as one quiet line
+    // (2026-12-12, reasoning first), which opens to one row per call. Since
+    // 2026-08-16 a call is labelled with what it is DOING (the command, not
+    // "Bash"), so the reader can tell two Bash calls apart without opening
+    // either.
     fireEvent.click(getByRole("button", { name: /Ran 1 command, wrote 1 reply/ }));
     expect(container.querySelector(".tl-group-head:not(.tl-fold-btn)")).toBeNull();
+    expect(queryByText("ls")).toBeNull();
+    fireEvent.click(getByRole("button", { name: /^Ran 1 command$/ }));
     expect(getByText("ls")).toBeInTheDocument();
     expect(getByText("Ran")).toBeInTheDocument();
   });
@@ -119,6 +122,7 @@ describe("<MessagesTimeline> row identity", () => {
     const [events, setEvents] = createSignal<Event[]>(LIVE);
     const { container } = render(() => <MessagesTimeline events={events()} />);
 
+    fireEvent.click(container.querySelector(".tl-run-btn")!);
     const call = container.querySelector(".tl-group-call")!;
     const toggle = call.querySelector(".tl-group-call-head")!;
     fireEvent.click(toggle);
@@ -300,6 +304,9 @@ describe("<MessagesTimeline> collapsed failure signal", () => {
     const group = container.querySelector(".tl-row-group")!;
     // The opened fold still says failed, and the failed call says it on its row.
     expect(container.querySelector(".tl-fold-btn")!.textContent).toContain("failed");
+    // So does the run of calls holding it, while its calls are out of sight.
+    expect(group.querySelector(".tl-run-st")!.textContent).toContain("1 failed");
+    fireEvent.click(group.querySelector(".tl-run-btn")!);
     const call = group.querySelector(".tl-group-call")!;
     expect(call.getAttribute("data-status")).toBe("error");
     expect(call.querySelector(".tl-group-call-st")!.textContent).toBe("✗");

@@ -1,9 +1,11 @@
 /**
- * The work group row: every run of tool calls between two replies, drawn as
- * T3 Code draws work, one compact row per call in the conversation itself,
- * with no box or head around them (Viktor, 2026-12-11). What the head said
- * lives on: a failure or a stop on the call's own row, the summary on the fold
- * a settled turn closes into (`groupSummary`).
+ * The work group row: every run of tool calls between two replies, with no
+ * box or head around it (Viktor, 2026-12-11). Since 2026-12-12 it reads
+ * reasoning first: each run of calls between two thoughts is one quiet line
+ * that opens to one compact row per call (WorkGroupRow.reasoning.test.tsx).
+ * These tests open every run first, then look at the call rows. What the head
+ * said lives on: a failure or a stop on the call's own row and on its run's
+ * line, the summary on the fold a settled turn closes into (`groupSummary`).
  *
  * Nothing a tool row showed before may be lost: a call row opens the same
  * detail ToolRowView draws (output, the diff, "Show full output", the raw
@@ -104,12 +106,14 @@ function mount(
   const { container } = render(() => (
     <WorkGroupRowView row={row} session="s" me="wizard" onLoadFull={more.onLoadFull} />
   ));
+  // Open every run of calls, so the call rows under them are drawn.
+  for (const btn of container.querySelectorAll<HTMLElement>(".tl-run-btn")) fireEvent.click(btn);
   const calls = () => [...container.querySelectorAll<HTMLElement>(".tl-group-call")];
   return { container, calls };
 }
 
 describe("<WorkGroupRowView>", () => {
-  it("lists its calls without a press, with no box or head around them", () => {
+  it("lists its calls once their run is open, with no box or head around them", () => {
     const { container, calls } = mount(groupOf(WORK));
     expect(calls()).toHaveLength(3);
     expect(container.querySelector(".tl-group-head")).toBeNull();
@@ -143,7 +147,9 @@ describe("<WorkGroupRowView>", () => {
       bash(2, "b1", "sleep 60", 1_000),
       ev({ id: 3, kind: "turn_end", at: 9_000 }),
     ]);
-    const { calls } = mount(stopped);
+    const { container, calls } = mount(stopped);
+    expect(container.querySelector(".tl-step-run")!.getAttribute("data-status")).toBe("stopped");
+    expect(container.querySelector(".tl-run-st")!.textContent).toBe("stopped");
     expect(calls()[0]!.getAttribute("data-status")).toBe("stopped");
     expect(calls()[0]!.querySelector(".tl-group-call-st")!.textContent).toBe("stopped");
     expect(calls()[0]!.querySelector(".tl-group-spin")).toBeNull();
@@ -421,8 +427,9 @@ describe("<WorkGroupRowView> while it runs", () => {
   });
 
   // The mod marks a thought the moment it begins, seconds before its words
-  // (an empty thinking delta), so the thought's row shows at once.
-  it("reads Thinking on a thought still forming, Thought once it is stored", () => {
+  // (an empty thinking delta), so the thought shows at once, and it is drawn
+  // as prose between the runs of calls, never as a call row.
+  it("says Thinking on a thought still forming, and its words once it is stored", () => {
     const begun = ev({ id: -7, kind: "thinking", body: "", streaming: true });
     const forming = mount(
       groupOf([
@@ -432,9 +439,9 @@ describe("<WorkGroupRowView> while it runs", () => {
         begun,
       ]),
     );
-    const thought = forming.calls()[1]!;
-    expect(kindWord(thought)).toBe("Thinking");
-    expect(thought.getAttribute("data-status")).toBe("running");
+    expect(forming.calls()).toHaveLength(1);
+    const thought = forming.container.querySelector(".tl-step-thought")!;
+    expect(thought.textContent).toContain("Thinking");
     expect(thought.querySelector(".tl-group-spin")).not.toBeNull();
     const stored = mount(
       groupOf([
@@ -444,7 +451,10 @@ describe("<WorkGroupRowView> while it runs", () => {
         ev({ id: 4, kind: "thinking", body: "The listing is short." }),
       ]),
     );
-    expect(kindWord(stored.calls()[1]!)).toBe("Thought");
+    expect(stored.calls()).toHaveLength(1);
+    const words = stored.container.querySelector(".tl-step-thought")!;
+    expect(words.textContent).toContain("The listing is short.");
+    expect(words.querySelector(".tl-group-spin")).toBeNull();
   });
 });
 

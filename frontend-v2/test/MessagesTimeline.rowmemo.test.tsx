@@ -168,7 +168,8 @@ describe("<MessagesTimeline> rendering is unchanged", () => {
     const { container } = render(() => <MessagesTimeline events={events()} />);
 
     const group = container.querySelector(".tl-row-group")!;
-    const status = () => group.querySelector(".tl-group-call")!.getAttribute("data-status");
+    // The run of calls says its state on its one line, the call's row shut.
+    const status = () => group.querySelector(".tl-step-run")!.getAttribute("data-status");
     const user = container.querySelector(".tl-row-user")!;
     const userText = user.querySelector(".tl-user-text")!;
     expect(status()).toBe("running");
@@ -192,11 +193,15 @@ describe("<MessagesTimeline> rendering is unchanged", () => {
     const [events, setEvents] = createSignal<Event[]>(live);
     const { container } = render(() => <MessagesTimeline events={events()} />);
 
+    const run = container.querySelector(".tl-run-btn")!;
+    fireEvent.click(run);
     const toggle = container.querySelector(".tl-group-call-head")!;
     fireEvent.click(toggle);
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
 
     setEvents([...live, ev({ id: 3, kind: "text", body: "something else entirely" })]);
+    expect(container.querySelector(".tl-run-btn")).toBe(run);
+    expect(run.getAttribute("aria-expanded")).toBe("true");
     expect(container.querySelector(".tl-group-call-head")).toBe(toggle);
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
   });
@@ -211,6 +216,7 @@ describe("<MessagesTimeline> rendering is unchanged", () => {
     const [events, setEvents] = createSignal<Event[]>(live);
     const { container } = render(() => <MessagesTimeline events={events()} />);
 
+    fireEvent.click(container.querySelector(".tl-run-btn")!);
     const first = container.querySelector(".tl-group-call")!;
     fireEvent.click(first.querySelector(".tl-group-call-head")!);
 

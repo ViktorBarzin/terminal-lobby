@@ -2825,11 +2825,78 @@ label.tl-set-row-label {
 .tl-group-list {
   display: flex;
   flex-direction: column;
+  gap: 4px;
+}
+/* Reasoning first (Viktor, 2026-12-12): a thought reads as prose, whole, in
+   a colour between the reply's and the muted one, so it is easy to read and
+   still not mistaken for the answer. */
+.tl-step-thought {
+  padding: 2px 6px;
+  color: color-mix(in srgb, var(--text-primary) 70%, var(--text-muted));
+  font-size: calc(13.5px * var(--tl-text-scale, 1));
+  line-height: 1.6;
+}
+.tl-step-thought :is(p, ul, ol, pre, blockquote) {
+  margin: 0 0 0.5em;
+}
+.tl-step-thought > :last-child,
+.tl-step-thought .tl-markdown > :last-child {
+  margin-bottom: 0;
+}
+.tl-thought-wait {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-muted);
+}
+/* A run of calls between two thoughts: one quiet line that opens to them. */
+.tl-run-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 26px;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: calc(13px * var(--tl-text-scale, 1));
+  line-height: 20px;
+  text-align: left;
+  cursor: pointer;
+}
+.tl-run-btn:hover {
+  background: var(--hover-tint);
+}
+.tl-run-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.tl-run-sum {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tl-run-st {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: calc(12px * var(--tl-text-scale, 1));
+}
+.tl-run-calls {
+  display: flex;
+  flex-direction: column;
+  margin-left: 12px;
+  padding-left: 6px;
+  border-left: 1px solid var(--border);
 }
 /* One step, as T3 Code draws it: icon, then what it is in the body face, and
    a chevron that shows on hover (always on touch, which has no hover). */
-.tl-group-call-head,
-.tl-thinking-head {
+.tl-group-call-head {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -2877,11 +2944,11 @@ label.tl-set-row-label {
     opacity 0.15s,
     transform 0.2s;
 }
-:is(.tl-group-call-head, .tl-thinking-head):is(:hover, :focus-visible) .tl-step-chev,
-:is(.tl-group-call-head, .tl-thinking-head)[aria-expanded="true"] .tl-step-chev {
+:is(.tl-group-call-head, .tl-run-btn):is(:hover, :focus-visible) .tl-step-chev,
+:is(.tl-group-call-head, .tl-run-btn)[aria-expanded="true"] .tl-step-chev {
   opacity: 0.7;
 }
-:is(.tl-group-call-head, .tl-thinking-head)[aria-expanded="true"] .tl-step-chev {
+:is(.tl-group-call-head, .tl-run-btn)[aria-expanded="true"] .tl-step-chev {
   transform: rotate(90deg);
 }
 @media (pointer: coarse) {
@@ -2918,8 +2985,7 @@ label.tl-set-row-label {
   padding: 2px 12px 10px 30px;
 }
 .tl-group-call-detail > .tl-tool-raw,
-.tl-group-call-detail > .tl-subagent,
-.tl-group-call-detail > .tl-thinking-body {
+.tl-group-call-detail > .tl-subagent {
   align-self: stretch;
   min-width: 0;
 }
@@ -6115,17 +6181,6 @@ body.tl-kb-up {
 /* The visual grammar follows T3's chat timeline: prose reads at full width and
    full contrast, and everything the agent DID is quieter, monospaced and one
    line tall until you open it. */
-
-.tl-thinking-head:hover {
-  background: var(--hover-tint);
-}
-.tl-thinking-body {
-  margin: 2px 0 6px 30px;
-  padding-left: 10px;
-  border-left: 2px solid var(--border);
-  color: var(--text-muted);
-  font-size: calc(13px * var(--tl-text-scale, 1));
-}
 
 /* One tool call. The head is a single line: glyph, noun, then what it is
    actually doing — which is the part worth reading. */

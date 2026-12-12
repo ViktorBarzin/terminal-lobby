@@ -8,6 +8,8 @@ import type { PictureKind } from "../store/picture";
 import { commandOutput, diffHunks, diffStat, type ItemType } from "./canonicalize";
 import {
   declinedCall,
+  groupSummary,
+  stepSegments,
   stoppedCall,
   planHeader,
   planSummary,
@@ -25,7 +27,6 @@ import {
   type TurnFoldRow,
   type WorkGroupRow,
   type WorkingRow,
-  type WorkLeaf,
   type WorkPicture,
 } from "./timeline.logic";
 import { basename } from "../store/preview.logic";
@@ -108,57 +109,18 @@ export function clockTime(atMs: number): string {
 // ---------------------------------------------------------------------------
 
 /**
- * A thought on its own, outside any work group, drawn as a work group draws
- * one (T3 Code's step): the brain, the thought's words on one line, and the
- * full text one press away. "Thinking" with a spinner while it has no words.
+ * A thought on its own, outside any work group, drawn as one inside a group
+ * is: its whole text, as prose (`ThoughtText`).
  */
-export const ThinkingRowView: Component<{ row: ThinkingRow }> = (props) => {
-  const [open, setOpen] = createSignal(false);
-  const body = useRowBody(() => props.row);
-  const line = () => thoughtLine(body());
-  return (
-    <div
-      class="tl-row tl-row-thinking"
-      data-eid={props.row.id}
-      data-streaming={props.row.streaming ? "" : undefined}
-      classList={{ "tl-open": open() }}
-    >
-      <button
-        type="button"
-        class="tl-thinking-head"
-        aria-expanded={open()}
-        onClick={() => setOpen((v) => !v)}
-      >
-        <GroupIconSvg icon="thought" class="tl-group-call-ico" />
-        <span class="tl-sr-only">{props.row.streaming ? "Thinking" : "Thought"}</span>
-        <Show
-          when={line()}
-          fallback={
-            <span class="tl-group-call-label tl-step-placeholder">
-              {props.row.streaming ? "Thinking" : "Thought"}
-            </span>
-          }
-        >
-          <span class="tl-group-call-label tl-thinking-preview" title={line()}>
-            {line()}
-          </span>
-        </Show>
-        <span class="tl-group-call-st">
-          <Show when={props.row.streaming}>
-            <GroupSpinner />
-          </Show>
-        </span>
-        <StepChevron />
-      </button>
-      <Show when={open()}>
-        <div class="tl-thinking-body">
-          <Markdown text={body()} streaming={props.row.streaming} />
-        </div>
-      </Show>
-    </div>
-  );
-};
-
+export const ThinkingRowView: Component<{ row: ThinkingRow }> = (props) => (
+  <div
+    class="tl-row tl-row-thinking"
+    data-eid={props.row.id}
+    data-streaming={props.row.streaming ? "" : undefined}
+  >
+    <ThoughtText leaf={props.row} />
+  </div>
+);
 const DiffView: Component<{ payload: unknown }> = (props) => {
   const hunks = createMemo(() => diffHunks(props.payload));
   return (
@@ -841,8 +803,6 @@ const GROUP_ICON = {
   web: "M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20M2 12h20",
   picture:
     "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2zM7 9a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M21 15l-3.086-3.086a2 2 0 0 0-2.828 0L6 21",
-  thought:
-    "M12 18V5M15 13a4.17 4.17 0 01-3-4 4.17 4.17 0 01-3 4M17.707 6.294A3 3 0 1012 5a3 3 0 10-5.707 1.294M17.996 5.125a4 4 0 012.526 5.77M18 18a4 4 0 002-7.465M19.967 17.482a4 4 0 11-7.967.517 4 4 0 11-7.967-.517M6 18a4 4 0 01-2-7.465M6.004 5.125a4 4 0 00-2.526 5.77",
   agent:
     "M12 8V4H8M6 8h12a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2v-8a2 2 0 0 1 2 -2zM2 14h2M20 14h2M15 13v2M9 13v2",
   todo: "M13 5h8M13 12h8M13 19h8M3 17l2 2 4-4M4 4h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1v-4a1 1 0 0 1 1 -1z",
@@ -911,8 +871,7 @@ const RUNNING_WORD: Record<string, string> = {
   Used: "Using",
 };
 
-function callKind(leaf: WorkLeaf): { icon: GroupIcon; word: string } {
-  if (leaf.kind === "thinking") return { icon: "thought", word: "Thought" };
+function callKind(leaf: ToolRow): { icon: GroupIcon; word: string } {
   switch (leaf.itemType) {
     case "command_execution":
       return { icon: "command", word: "Ran" };
@@ -990,16 +949,37 @@ const WorkPictures: Component<{
 const GroupSpinner: Component = () => <span class="tl-group-spin" aria-hidden="true" />;
 
 /**
- * A thought as one line, as T3 Code draws it: its words run together and cut
- * by the row, or the bare "Thinking" / "Thought" while it has none.
+ * One of Claude's thoughts, reasoning first (Viktor, 2026-12-12: Emo reads
+ * the reasoning, not the commands): the whole text as prose in a softer
+ * colour, with nothing to press. "Thinking" with a spinner until its words
+ * arrive, which is seconds after the mod marks it begun. A thought stored
+ * with no words says nothing.
  */
-export function thoughtLine(text: string): string {
-  return text
-    .replace(/\*\*|__|`/g, "")
-    .replace(/^#+\s*/gm, "")
-    .replace(/\s+/g, " ")
-    .trim();
-}
+const ThoughtText: Component<{ leaf: ThinkingRow }> = (props) => {
+  const body = useRowBody(() => props.leaf);
+  return (
+    <Show when={body() || props.leaf.streaming}>
+      <div
+        class="tl-step-thought"
+        data-eid={props.leaf.id}
+        data-streaming={props.leaf.streaming ? "" : undefined}
+      >
+        <span class="tl-sr-only">{props.leaf.streaming ? "Thinking: " : "Thought: "}</span>
+        <Show
+          when={body()}
+          fallback={
+            <span class="tl-thought-wait">
+              Thinking
+              <GroupSpinner />
+            </span>
+          }
+        >
+          <Markdown text={body()} streaming={props.leaf.streaming} />
+        </Show>
+      </div>
+    </Show>
+  );
+};
 
 /** The chevron a step ends on, shown on hover; it turns a quarter while open. */
 const StepChevron: Component = () => (
@@ -1018,14 +998,14 @@ const StepChevron: Component = () => (
 );
 
 /**
- * One call in an open group, as T3 Code draws a step: its icon, then what it
- * is (the command, the file, the thought's own words), and on the right the
+ * One call in an open run, as T3 Code draws a step: its icon, then what it
+ * is (the command, the file), and on the right the
  * edit's line counts, a cross, or a spinner while it runs, then a chevron.
  * The verb ("Ran", "Read") is for screen readers only; the icon says it.
  * Pressing it opens the same detail a tool row opens into.
  */
 const WorkCallRow: Component<{
-  leaf: WorkLeaf;
+  leaf: ToolRow;
   /** The turn ended with this group's calls still out (WorkGroupRow.stopped). */
   ended?: boolean;
   me?: string;
@@ -1035,13 +1015,9 @@ const WorkCallRow: Component<{
 }> = (props) => {
   const [open, setOpen] = createSignal(false);
   const kind = () => callKind(props.leaf);
-  const call = () => (props.leaf.kind === "tool" ? props.leaf : null);
-  const thought = useRowBody(() =>
-    props.leaf.kind === "thinking" ? props.leaf : { id: props.leaf.id, body: "" },
-  );
+  const call = () => props.leaf;
   const status = () => {
     const c = call();
-    if (!c) return props.leaf.kind === "thinking" && props.leaf.streaming ? "running" : "ok";
     // A call the turn ended on never comes back, so it must not spin on: it
     // was stopped, as the group's old head said before its box went.
     if (!c.done) return props.ended ? "stopped" : "running";
@@ -1051,18 +1027,11 @@ const WorkCallRow: Component<{
   };
   const word = () => {
     const w = kind().word;
-    if (status() === "running") return call() ? (RUNNING_WORD[w] ?? w) : "Thinking";
+    if (status() === "running") return RUNNING_WORD[w] ?? w;
     return status() === "stopped" || status() === "declined" ? (ASKED_WORD[w] ?? w) : w;
   };
-  const label = () => {
-    const leaf = props.leaf;
-    if (leaf.kind === "thinking") return thoughtLine(thought());
-    return leaf.label || leaf.tool || "tool";
-  };
-  const stat = createMemo(() => {
-    const c = call();
-    return c ? editStat(c) : null;
-  });
+  const label = () => props.leaf.label || props.leaf.tool || "tool";
+  const stat = createMemo(() => editStat(call()));
   return (
     <div
       class="tl-group-call"
@@ -1116,14 +1085,7 @@ const WorkCallRow: Component<{
       </button>
       <Show when={open()}>
         <div class="tl-group-call-detail">
-          <Show
-            when={call()}
-            fallback={
-              <div class="tl-thinking-body">
-                <Markdown text={thought()} streaming={status() === "running"} />
-              </div>
-            }
-          >
+          <Show when={call()}>
             {(c) => (
               <>
                 <Show when={props.onOpenPreview && canPreview(c())}>
@@ -1201,17 +1163,83 @@ export const LiveRowView: Component<{
 };
 
 /**
- * One run of tool calls between two replies, drawn as T3 Code draws work: no
- * box and no head, one row per call in the conversation itself, each opening
- * on its own (Viktor, 2026-12-11: "remove the wrapping box"). What the head
- * said moved: the live state to the line at the end of the conversation
- * (`LiveRowView`), a failure or a stop to the call's own row, and the summary
- * to the fold a settled turn closes into.
+ * A run of calls between two thoughts, as one quiet line that says what it
+ * did ("Ran 2 commands, read 1 file") and opens to its calls, each of which
+ * opens to its output. A spinner while one of its calls is out, and a
+ * failure or a stop in words, since the calls under it are out of sight.
+ */
+const CallRunView: Component<{
+  calls: ToolRow[];
+  ended?: boolean;
+  me?: string;
+  onOpenPreview?: (path: string) => void;
+  onLoadFull?: (toolId: string) => Promise<string | null>;
+  renderChild?: (row: ToolRow["children"][number]) => unknown;
+}> = (props) => {
+  const [open, setOpen] = createSignal(false);
+  const failed = () => props.calls.filter((c) => c.done && c.isError && !declinedCall(c)).length;
+  const status = () => {
+    if (!props.ended && props.calls.some((c) => !c.done)) return "running";
+    if (failed() > 0) return "error";
+    if (props.calls.some((c) => (c.done ? stoppedCall(c) : props.ended))) return "stopped";
+    if (props.calls.some((c) => declinedCall(c))) return "declined";
+    return "ok";
+  };
+  return (
+    <div class="tl-step-run" data-status={status()} data-open={open() ? "" : undefined}>
+      <button
+        type="button"
+        class="tl-run-btn"
+        aria-expanded={open()}
+        onClick={() => setOpen((v) => !v)}
+      >
+        <span class="tl-run-sum">{groupSummary(props.calls)}</span>
+        <span class="tl-run-st">
+          <Show when={status() === "running"}>
+            <GroupSpinner />
+          </Show>
+          <Show when={status() === "error"}>
+            <span class="tl-group-call-err">✗ {failed()} failed</span>
+          </Show>
+          <Show when={status() === "stopped"}>
+            <span class="tl-group-call-declined">stopped</span>
+          </Show>
+        </span>
+        <StepChevron />
+      </button>
+      <Show when={open()}>
+        <div class="tl-run-calls">
+          <Index each={props.calls}>
+            {(leaf) => (
+              <WorkCallRow
+                leaf={leaf()}
+                ended={props.ended}
+                me={props.me}
+                onOpenPreview={props.onOpenPreview}
+                onLoadFull={props.onLoadFull}
+                renderChild={props.renderChild}
+              />
+            )}
+          </Index>
+        </div>
+      </Show>
+    </div>
+  );
+};
+
+/**
+ * One run of tool calls between two replies, read reasoning first (Viktor,
+ * 2026-12-12: "emo cares only about the reasoning parts"): Claude's thoughts
+ * in full, and each run of calls between them folded to one quiet line
+ * (`CallRunView`). No box and no head (2026-12-11): the live state is the
+ * line at the end of the conversation (`LiveRowView`), and the summary of
+ * the whole group is the fold a settled turn closes into.
  *
  * MessagesTimeline keys rows by `key`, a group's is its first row's, and a
  * row's content arrives through a per-key signal, so the view outlives every
- * append. The calls go through `<Index>` for the same reason: a group grows
- * at its end, so an opened call keeps its place and its state.
+ * append. The segments go through `<Index>` for the same reason: a group grows
+ * at its end, so a segment keeps its kind and its place, and an opened run
+ * stays open.
  */
 export const WorkGroupRowView: Component<{
   row: WorkGroupRow;
@@ -1225,19 +1253,25 @@ export const WorkGroupRowView: Component<{
 }> = (props) => {
   /** Every event the group stands for, so a search hit on a call lands here. */
   const eids = () => props.row.calls.map((c) => c.id).join(" ");
+  const segments = createMemo(() => stepSegments(props.row.calls));
   return (
     <div class="tl-row tl-row-group" data-eids={eids()}>
       <div class="tl-group-list">
-        <Index each={props.row.calls}>
-          {(leaf) => (
-            <WorkCallRow
-              leaf={leaf()}
-              ended={props.row.stopped}
-              me={props.me}
-              onOpenPreview={props.onOpenPreview}
-              onLoadFull={props.onLoadFull}
-              renderChild={props.renderChild}
-            />
+        <Index each={segments()}>
+          {(seg) => (
+            <Show
+              when={seg().kind === "calls"}
+              fallback={<ThoughtText leaf={(seg() as { leaf: ThinkingRow }).leaf} />}
+            >
+              <CallRunView
+                calls={(seg() as { calls: ToolRow[] }).calls}
+                ended={props.row.stopped}
+                me={props.me}
+                onOpenPreview={props.onOpenPreview}
+                onLoadFull={props.onLoadFull}
+                renderChild={props.renderChild}
+              />
+            </Show>
           )}
         </Index>
       </div>

@@ -1101,20 +1101,21 @@ Each entry carries a **tone** (`info` / `tool` / `approval` / `error`).
 _Avoid_: activity feed, events (Event is the wire type)
 
 **Work group**:
-A run of **Work log** entries between two replies. Since 2026-12-11 it has no
-box and no head of its own: its calls sit inline in the conversation, one line
-each, drawn as T3 Code draws a step: T3's (Lucide) icon, then what the call is
-(the command, the file, a thought's own words), and a chevron on hover. Each
-line opens to the call's output. The pictures its calls returned show under
-the lines. The running turn's calls appear as they run, the call in flight
-with a spinner. When the turn settles it folds with the rest of the turn to
-one plain summary line ("Read 1 file, ran 3 commands · 13s"), even when the
-turn held a single group; opening it shows the lines again. Claude's thoughts
-sit between the calls as brain lines, one line of their words each, that open
-to the full text. Claude Code writes that text
+A run of **Work log** entries between two replies, read reasoning first since
+2026-12-12 (Viktor: Emo reads the reasoning, not the commands). Claude's
+thoughts show whole, as prose in a softer colour than a reply, with nothing to
+press. Each run of calls between two thoughts is one quiet line that says what
+it did ("Ran 2 commands, read 1 file"), with a spinner while a call is out and
+the failure or stop in words; it opens to the calls, drawn as T3 Code draws a
+step (T3's Lucide icon, the command or the file, a chevron on hover), and each
+call opens to its output. It has no box and no head of its own (2026-12-11).
+The pictures its calls returned show under it. When the turn settles it folds
+with the rest of the turn to one plain summary line ("Read 1 file, ran 3
+commands · 13s"), even when the turn held a single group; opening it shows the
+group again. Claude Code writes a thought's text
 only with `showThinkingSummaries` on, which infra's
-`scripts/workstation/managed-settings.json` sets for every user. A thought's
-line appears as "Thinking" the moment Claude starts it, seconds before its words
+`scripts/workstation/managed-settings.json` sets for every user. A thought
+appears as "Thinking" the moment Claude starts it, seconds before its words
 arrive: the mod reads the terminal spinner turning to thinking.
 _Avoid_: tool group, fold (the summary line folds a whole turn)
 

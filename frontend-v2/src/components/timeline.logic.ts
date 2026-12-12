@@ -343,6 +343,30 @@ export interface WorkGroupLive {
 export type WorkLeaf = ToolRow | ThinkingRow;
 
 /**
+ * A work group as the Text view reads it, reasoning first (Viktor,
+ * 2026-12-12): each thought on its own, and each run of calls between two
+ * thoughts together, drawn as one quiet line that opens to the calls.
+ */
+export type StepSegment =
+  | { kind: "thought"; leaf: ThinkingRow }
+  | { kind: "calls"; calls: ToolRow[] };
+
+/** Split a group's leaves into thoughts and the runs of calls between them. */
+export function stepSegments(leaves: readonly WorkLeaf[]): StepSegment[] {
+  const out: StepSegment[] = [];
+  for (const leaf of leaves) {
+    if (leaf.kind === "thinking") {
+      out.push({ kind: "thought", leaf });
+      continue;
+    }
+    const last = out.at(-1);
+    if (last?.kind === "calls") last.calls.push(leaf);
+    else out.push({ kind: "calls", calls: [leaf] });
+  }
+  return out;
+}
+
+/**
  * One run of tool calls between two replies, drawn as one row: "Ran 3
  * commands, edited 2 files · 28s" (docs/plans/2026-09-27-text-view-t3-pass.md).
  *

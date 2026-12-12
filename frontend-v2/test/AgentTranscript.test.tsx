@@ -180,11 +180,10 @@ describe("the drill-in reads the agent's own transcript", () => {
     expect(v.q(".tl-row-earlier")?.textContent).toBe("Start of this agent's transcript");
   });
 
-  it("opens its thinking and its tool payload the way a session's rows open", () => {
+  it("shows its thinking in full and opens its tool payload the way a session's rows do", () => {
     const v = mount();
     open(v.src());
-    fireEvent.click(v.q("button.tl-thinking-head")!);
-    expect(v.q(".tl-thinking-body")?.textContent).toContain("One read will do.");
+    expect(v.q(".tl-row-thinking .tl-step-thought")?.textContent).toContain("One read will do.");
     fireEvent.click(v.q("button.tl-tool-toggle")!);
     const tool = v.q(".tl-row-tool")!;
     expect(tool.textContent).toContain("cat /tmp/notes.txt");

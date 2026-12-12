@@ -259,8 +259,9 @@ describe("pictures on tool rows", () => {
   const unfold = (c: HTMLElement): void => {
     fireEvent.click(c.querySelector(".tl-fold-btn")!);
   };
-  /** Open the first call of the work group, which an opened fold shows open. */
+  /** Open the work group's run of calls, then its first call. */
   const openCall = (c: HTMLElement): HTMLElement => {
+    fireEvent.click(c.querySelector(".tl-run-btn")!);
     const call = c.querySelector<HTMLElement>(".tl-group-call")!;
     fireEvent.click(call.querySelector(".tl-group-call-head")!);
     return call;
@@ -305,6 +306,7 @@ describe("pictures on tool rows", () => {
     const group = container.querySelector(".tl-row-group")!;
     fireEvent.error(group.querySelector(".tl-tool-thumb img")!);
     expect(group.querySelector("img")).toBeNull();
+    fireEvent.click(group.querySelector(".tl-run-btn")!);
     expect(group.querySelector(".tl-group-call-label")?.textContent).toContain("shot.png");
   });
 

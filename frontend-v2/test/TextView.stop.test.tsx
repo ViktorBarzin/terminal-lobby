@@ -268,8 +268,8 @@ describe("<TextView>: a message sent mid-turn waits as a ghost", () => {
     );
     expect(ghosts).toEqual(["and then this"]);
     expect(container.querySelector(".tl-row-live")?.getAttribute("data-live")).toBe("working");
-    const call = container.querySelector(".tl-row-group .tl-group-call:last-child");
-    expect(call?.getAttribute("data-status")).toBe("running");
+    const run = container.querySelector(".tl-row-group .tl-step-run:last-child");
+    expect(run?.getAttribute("data-status")).toBe("running");
     const bubbles = [...container.querySelectorAll(".tl-row-user:not(.tl-row-ghost)")];
     expect(bubbles).toHaveLength(1);
   });
