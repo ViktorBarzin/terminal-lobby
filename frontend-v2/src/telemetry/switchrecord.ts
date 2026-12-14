@@ -73,7 +73,7 @@ export function readTimelineDom(root: ParentNode): TimelineDom {
 }
 
 /** The most text a record carries from the Text view, in UTF-8 bytes. */
-export const MAX_RECORD_TEXT = 32 * 1024;
+const MAX_RECORD_TEXT = 32 * 1024;
 
 /**
  * The words of the timeline rows the reader could see, top to bottom, one
@@ -233,7 +233,7 @@ export function addInput(c: KeyCounts, data: string): void {
 export type VisitEnd = "text" | "session" | "hidden" | "cap";
 
 /** How long a Terminal visit is followed before it closes itself. */
-export const VISIT_CAP_MS = 10 * 60_000;
+const VISIT_CAP_MS = 10 * 60_000;
 
 /** Wheel or touch events closer together than this are one scroll. */
 const SCROLL_GAP_MS = 500;
