@@ -8,6 +8,7 @@ import {
   createTerminalVisit,
   emptyKeyCounts,
   readTimelineDom,
+  timelineAtBottom,
   textViewFacts,
   visibleTimelineText,
   type TimelineDom,
@@ -46,6 +47,26 @@ describe("addInput counts terminal input by kind, never by content", () => {
   // every tmux mouse mode; the report it also sends would count it twice.
   it("counts a mouse report as nothing", () => {
     expect(count("\x1b[<64;10;5M", "\x1b[<0;10;5m")).toEqual(emptyKeyCounts());
+  });
+
+  // Found live 2026-12-14: clicking into the Terminal counted one control
+  // key, which was xterm saying it had focus. What the terminal answers on its
+  // own (focus in and out, device attributes, cursor position, colour and
+  // other OSC or DCS replies) is not a key anyone pressed.
+  it("counts the terminal's own reports as nothing", () => {
+    expect(
+      count(
+        "\x1b[I",
+        "\x1b[O",
+        "\x1b[?1;2c",
+        "\x1b[>0;276;0c",
+        "\x1b[12;40R",
+        "\x1b[0n",
+        "\x1b]11;rgb:0000/0000/0000\x1b\\",
+        "\x1b]10;rgb:ffff/ffff/ffff\x07",
+        "\x1bP>|xterm.js(5.5.0)\x1b\\",
+      ),
+    ).toEqual(emptyKeyCounts());
   });
 
   it("counts a short burst of typed characters as typing", () => {
@@ -126,6 +147,32 @@ function textView(html: string): HTMLElement {
   document.body.append(root);
   return root;
 }
+
+// Found live 2026-12-14: a four-row conversation that could not scroll read
+// as not at the bottom, because the store's pin had never been set. The
+// reader sees what the page shows: a timeline that cannot scroll is at its end.
+describe("timelineAtBottom", () => {
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+  const sized = (top: number, height: number, full: number) => {
+    const root = textView(`<div class="tl-timeline"></div>`);
+    const tl = root.querySelector(".tl-timeline") as HTMLElement;
+    Object.defineProperty(tl, "scrollTop", { value: top });
+    Object.defineProperty(tl, "clientHeight", { value: height });
+    Object.defineProperty(tl, "scrollHeight", { value: full });
+    return root;
+  };
+  it("is at the bottom when the timeline cannot scroll", () => {
+    expect(timelineAtBottom(sized(0, 500, 400))).toBe(true);
+  });
+  it("is at the bottom within a few pixels of the end", () => {
+    expect(timelineAtBottom(sized(1497, 500, 2000))).toBe(true);
+  });
+  it("is not at the bottom when scrolled up", () => {
+    expect(timelineAtBottom(sized(0, 500, 2000))).toBe(false);
+  });
+});
 
 describe("readTimelineDom", () => {
   afterEach(() => {

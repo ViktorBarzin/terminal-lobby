@@ -72,6 +72,17 @@ export function readTimelineDom(root: ParentNode): TimelineDom {
   };
 }
 
+/**
+ * Whether the reader was at the end of the conversation, read off the page: a
+ * timeline that cannot scroll is at its end, which the store's pin does not
+ * say until someone has scrolled.
+ */
+export function timelineAtBottom(root: ParentNode): boolean {
+  const tl = root.querySelector<HTMLElement>(".tl-timeline");
+  if (!tl) return true;
+  return tl.scrollTop + tl.clientHeight >= tl.scrollHeight - 4;
+}
+
 /** The most text a record carries from the Text view, in UTF-8 bytes. */
 const MAX_RECORD_TEXT = 32 * 1024;
 
@@ -186,6 +197,9 @@ export const emptyKeyCounts = (): KeyCounts => ({
 
 const ARROW = /^\x1b(?:\[|O)[A-D]$/;
 // An SGR mouse report.
+// What the terminal answers on its own, never a key: focus in and out, device
+// attributes, a status or cursor position report, and any OSC or DCS reply.
+const REPORT = /^\x1b(?:\[[IO]$|\[[?>]?[\d;]*[cnR]$|[\]P])/;
 const MOUSE = /^\x1b\[<\d+;\d+;\d+[Mm]$/;
 // Longer than a typed burst, or carrying a line break inside it: a paste.
 const PASTE_LEN = 16;
@@ -204,6 +218,7 @@ export function addInput(c: KeyCounts, data: string): void {
   // wheel events (TerminalVisit.scroll), which fire whatever tmux's mouse
   // mode, and a click says nothing about what was wanted.
   if (MOUSE.test(data)) return;
+  if (REPORT.test(data)) return;
   if (ARROW.test(data)) {
     c.k_arrow++;
     return;
