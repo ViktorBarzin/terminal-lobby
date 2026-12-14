@@ -1,5 +1,5 @@
 import { createEffect, createSignal, type Accessor } from "solid-js";
-import { track } from "../telemetry/track";
+import { track, type TlAttrs } from "../telemetry/track";
 import { lsGet, lsSet } from "../lib/storage";
 
 /**
@@ -54,8 +54,10 @@ export function saveMode(
   session: string,
   mode: ViewMode,
   fallback: ViewMode = defaultMode(),
+  /** What the view being left was showing (telemetry/switchrecord.ts). */
+  facts?: TlAttrs,
 ): void {
-  track("view.switched", { "tl.to": mode, "tl.session": session });
+  track("view.switched", { ...facts, "tl.to": mode, "tl.session": session });
   // Prune the default so storage only records deviations (T3 partialize idea).
   // The default in force for this session, so picking the Text view on a
   // session that defaults to the Terminal is remembered.
@@ -87,15 +89,15 @@ export function createViewMode(
    *  so a session whose Claude exits moves to the Terminal unless the person
    *  chose a view for it. */
   fallback: Accessor<ViewMode> = defaultMode,
-): [Accessor<ViewMode>, (m: ViewMode) => void, () => void] {
+): [Accessor<ViewMode>, (m: ViewMode, facts?: TlAttrs) => void, () => void] {
   const [mode, setMode] = createSignal<ViewMode>(loadMode(session(), fallback()));
   // Re-hydrate when the session changes (each session has its own last view),
   // and when its default does.
   createEffect(() => setMode(loadMode(session(), fallback())));
 
-  const set = (m: ViewMode) => {
+  const set = (m: ViewMode, facts?: TlAttrs) => {
     setMode(m);
-    saveMode(session(), m, fallback());
+    saveMode(session(), m, fallback(), facts);
   };
   const toggle = () => set(mode() === "text" ? "terminal" : "text");
   return [mode, set, toggle];

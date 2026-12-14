@@ -213,7 +213,13 @@ var knownEvents = map[string]bool{
 	"palette.opened": true,
 	"palette.action": true, // ANY command dispatch: palette pick, chord, forwarded shortcut
 	"help.opened":    true,
-	"view.switched":  true, // the session's view (tl.to = text|terminal, tl.session); t3 from 2026-10-12 until ADR-0046 retired the T3 view
+	// The session's view (tl.to = text|terminal, tl.session); t3 from
+	// 2026-10-12 until ADR-0046 retired the T3 view. A switch to the Terminal
+	// from the Text view also carries what the Text view was showing as facts
+	// (ADR-0050): tl.record, tl.dwell_ms, tl.state, tl.turn_ms,
+	// tl.since_event_ms, tl.since_prompt_ms, tl.held, tl.card, tl.last_row,
+	// tl.rows, tl.at_bottom, tl.sse, tl.draft, tl.pending_pics.
+	"view.switched": true,
 
 	// -- images, clipboard, transfers --------------------------------------
 	"gallery.opened":       true,
@@ -253,6 +259,13 @@ var knownEvents = map[string]bool{
 	"terminal.paste_failed": true,
 	"terminal.softkey":      true, // mobile soft-key toolbar (tl.key)
 	"terminal.gesture":      true, // pinch / long-press / swipe (tl.kind)
+	// A Terminal visit that began with a switch from the Text view, closed
+	// when it ends (ADR-0050): tl.record joins it to its view.switched and its
+	// switch record, tl.dwell_ms, tl.end = text | session | hidden | cap, and
+	// key COUNTS by kind (tl.k_text, tl.k_enter, tl.k_arrow, tl.k_esc,
+	// tl.k_ctrl_c, tl.k_ctrl, tl.k_tab, tl.k_paste), tl.scrolls, tl.copies.
+	// Never which keys.
+	"terminal.visit": true,
 
 	// -- settings -----------------------------------------------------------
 	"settings.opened": true,

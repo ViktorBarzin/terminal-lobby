@@ -1246,6 +1246,7 @@ src/
   telemetry/track.ts     Batched usage events → tmux-api /telemetry (ADR-0006)
   telemetry/blank.ts     Reports a Text view left on screen with no rows (text.blank)
   telemetry/stale.ts     Reports a Text view whose stream stopped delivering (text.stale)
+  telemetry/switchrecord.ts  What Text showed at a switch to Terminal, then the visit (ADR-0050)
   telemetry/device.ts    Per-installation id stamped on every event, mirrored to IndexedDB for sw.js
   telemetry/diag.ts      Typed seam onto the shared frontend/diag.js core (ADR-0008)
   telemetry/analytics.ts Rybbit pageviews and replay on the production host, Person from /whoami (ADR-0048)

@@ -12,6 +12,9 @@
  *      buffer is bounded, and a dead intake costs one dropped batch.
  *   2. Nothing is recorded but WHICH feature ran. No prompt text, no file
  *      contents, no keystrokes — attribute values are ids, names and counts.
+ *      One exception, and it is not here: a switch from the Text view to the
+ *      Terminal keeps a copy of both screens through its own route, which
+ *      never reaches Loki (telemetry/switchrecord.ts, ADR-0050).
  *
  * `TlEvent` mirrors the Go catalog in telemetry/events.go: the union makes a
  * typo a compile error here, and the server drops anything it does not know.
@@ -127,6 +130,9 @@ export type TlEvent =
   | "terminal.paste_failed"
   | "terminal.softkey"
   | "terminal.gesture"
+  // A Terminal visit after a switch from the Text view, by key KIND counts
+  // (telemetry/switchrecord.ts).
+  | "terminal.visit"
   // settings
   | "settings.opened"
   | "prefs.changed"

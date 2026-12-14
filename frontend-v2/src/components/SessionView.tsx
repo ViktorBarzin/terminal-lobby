@@ -84,6 +84,16 @@ import { panelLayout } from "./browser.logic";
 import type { BrowserCardHost } from "./BrowserCard";
 import type { BrowserState } from "../lib/browser-stream";
 import { track } from "../telemetry/track";
+import {
+  createTerminalVisit,
+  newRecordId,
+  postSwitchRecord,
+  readTimelineDom,
+  textViewFacts,
+  visibleTimelineText,
+  type TerminalVisit,
+  type VisitEnd,
+} from "../telemetry/switchrecord";
 import { blankCause, watchBlank } from "../telemetry/blank";
 import { watchStale } from "../telemetry/stale";
 import { effectiveTier } from "../diagnostics/connection";
@@ -371,7 +381,7 @@ export const SessionView: Component<{
     (store.claudeExited() || store.status() === "no-transcript") && !props.suspended?.()
       ? "terminal"
       : defaultMode();
-  const [mode, setMode, toggleMode] = createViewMode(session, viewDefault);
+  const [mode, setMode] = createViewMode(session, viewDefault);
   /**
    * Put this session on a model or an effort level.
    *
@@ -1178,7 +1188,7 @@ export const SessionView: Component<{
   // because the missing piece is the palette entry, and this is what that entry
   // would need in order to reach whichever session is mounted.
   const toggleView = (): boolean => {
-    toggleMode();
+    switchView(mode() === "text" ? "terminal" : "text");
     return true;
   };
   ownWhile(onScreen, "__tlToggleView", toggleView);
@@ -1373,6 +1383,82 @@ export const SessionView: Component<{
   /** What the Text view's conversation says the session is doing, while it
    *  is on screen (TextView onLiveState). */
   const [textLive, setTextLive] = createSignal<"running" | "awaiting" | "done" | undefined>();
+
+  // ---- switch records (telemetry/switchrecord.ts, ADR-0050) -----------------
+  // Leaving the Text view for the Terminal keeps what the Text view showed and
+  // then follows the Terminal visit, by kind of key, until it ends. Times are
+  // kept as plain values: nothing draws them.
+  let textShownAt: number | undefined;
+  let lastFrameAt: number | undefined;
+  let lastPromptAt: number | undefined;
+  let turnStartedAt: number | undefined;
+  let visit: TerminalVisit | undefined;
+  createEffect(() => {
+    if (textWatched()) textShownAt = Date.now();
+  });
+  createEffect(() => {
+    maxId();
+    store.stream();
+    lastFrameAt = Date.now();
+  });
+  const endVisit = (why: VisitEnd): void => {
+    visit?.end(why);
+    visit = undefined;
+  };
+  // Whatever brings the Text view back ends the visit: the switch, a picture
+  // attached from the gallery, a session whose default view is Text.
+  createEffect(() => {
+    if (mode() === "text") endVisit("text");
+  });
+  createEffect(() => {
+    if (!onScreen()) endVisit("session");
+  });
+  createEffect(() => {
+    if (windowAway()) endVisit("hidden");
+  });
+  onCleanup(() => endVisit("session"));
+  /** The view switch a person asked for: the bar's button, the "Open the
+   *  Terminal" link, the shortcut bridge. A switch to the Terminal from the
+   *  Text view is recorded. */
+  const switchView = (to: ViewMode): void => {
+    if (to !== "terminal" || mode() !== "text") {
+      setMode(to);
+      return;
+    }
+    const id = newRecordId();
+    const name = session();
+    const owner = store.owner;
+    const root = textSection;
+    const facts = root
+      ? textViewFacts({
+          record: id,
+          now: Date.now(),
+          dom: readTimelineDom(root),
+          live: textLive(),
+          starting: store.starting(),
+          noMod: store.noMod(),
+          exited: store.claudeExited(),
+          sse: store.status(),
+          atBottom: store.pinned(),
+          shownAt: textShownAt,
+          lastFrameAt,
+          lastPromptAt,
+          turnStartedAt,
+        })
+      : { "tl.record": id };
+    const text = root ? visibleTimelineText(root) : "";
+    setMode(to, facts);
+    postSwitchRecord(name, owner, { id, phase: "text_to_terminal", facts, text });
+    endVisit("session");
+    visit = createTerminalVisit(id, (attrs) => {
+      track("terminal.visit", { ...attrs, "tl.session": name });
+      postSwitchRecord(name, owner, { id, phase: "terminal_end", facts: attrs });
+    });
+  };
+  const sendFromText: typeof send = (...args) => {
+    lastPromptAt = Date.now();
+    return send(...args);
+  };
   /** The line under the title: "code · working · 2 agents" (header.logic.ts). */
   const subtitle = createMemo(() =>
     headerSubtitle({
@@ -1877,7 +1963,7 @@ export const SessionView: Component<{
                 class="tl-bar-group-btn tl-view-toggle"
                 aria-label={mode() === "text" ? "Terminal view" : "Text view"}
                 title={mode() === "text" ? "Terminal view" : "Text view (alpha, still in testing)"}
-                onClick={() => setMode(mode() === "text" ? "terminal" : "text")}
+                onClick={() => switchView(mode() === "text" ? "terminal" : "text")}
               >
                 <Show when={mode() === "text"} fallback={<TextGlyph />}>
                   <TerminalGlyph />
@@ -2034,6 +2120,9 @@ export const SessionView: Component<{
                 onScreen={onScreen()}
                 textShown={mode() === "text"}
                 onLiveState={setTextLive}
+                onTurnStarted={(at) => {
+                  turnStartedAt = at;
+                }}
                 parked={store.parked()}
                 events={store.events}
                 rows={rows}
@@ -2042,7 +2131,7 @@ export const SessionView: Component<{
                 agents={store.agents}
                 tool={props.tool}
                 pending={pending()}
-                onSend={send}
+                onSend={sendFromText}
                 onStop={stop}
                 onUnqueue={store.unqueue}
                 onCancelQueued={store.cancelQueued}
@@ -2067,7 +2156,7 @@ export const SessionView: Component<{
                 hasEarlier={store.hasEarlier()}
                 onPinned={store.setPinnedToBottom}
                 pinned={store.pinned()}
-                onOpenTerminal={() => setMode("terminal")}
+                onOpenTerminal={() => switchView("terminal")}
                 stream={store.stream}
                 noMod={store.noMod()}
                 claudeExited={store.claudeExited()}
@@ -2109,6 +2198,9 @@ export const SessionView: Component<{
           class="tl-view"
           classList={{ "tl-hidden": mode() !== "terminal" }}
           aria-hidden={mode() !== "terminal"}
+          onWheel={() => visit?.scroll()}
+          onTouchMove={() => visit?.scroll()}
+          onCopy={() => visit?.copy()}
         >
           {/* The terminal the lobby draws itself, and the only one there is
               since term.html was deleted.
@@ -2132,6 +2224,7 @@ export const SessionView: Component<{
               other mount, preload included, renders its terminal here. */}
           <Show when={!(preloading() && watch())}>
             <TerminalNative
+              onInput={(data) => visit?.input(data)}
               args={terminalFrameArgs(session(), {
                 cmd: props.creating ? props.newCommand?.() : undefined,
                 model: props.creating ? props.newLaunch?.().model : undefined,
@@ -2279,8 +2372,14 @@ export const SessionView: Component<{
           into. */}
       <Show when={coarse() && mode() === "terminal" && focused()}>
         <SoftKeys
-          send={sendBytesToPty}
-          onCopy={() => terminalCopy()}
+          send={(bytes) => {
+            visit?.input(bytes);
+            sendBytesToPty(bytes);
+          }}
+          onCopy={() => {
+            visit?.copy();
+            terminalCopy();
+          }}
           onPaste={() => doPaste()}
           onDismissKeyboard={dismissKeyboard}
         />

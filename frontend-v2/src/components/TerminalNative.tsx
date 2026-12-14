@@ -598,6 +598,9 @@ export const TerminalNative: Component<{
   args: string;
   /** Phase changes, for the shell's connection badge (ADR-0016). */
   onConn?: (report: TerminalReport) => void;
+  /** Every chunk xterm sends toward the pane, for the switch record's key
+   *  counts (telemetry/switchrecord.ts), which keep its kind and drop it. */
+  onInput?: (data: string) => void;
   /** Whether the session is still listed, asked after a drop (attach.ts `sessionExists`). */
   sessionExists?: () => Promise<boolean>;
   /**
@@ -2992,6 +2995,7 @@ export const TerminalNative: Component<{
        * for arrived.
        */
       term.onData((data) => {
+        props.onInput?.(data);
         const r = reduceData(keyState, data, {
           // TRUE only for the length of the mirror's own `term.input` call,
           // which is where term.html reads this too (:8342 against the flag it

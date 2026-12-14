@@ -460,6 +460,9 @@ export const TextView: Component<{
    *  waits for its next poll. Undefined while the view is not on screen or
    *  still opening. */
   onLiveState?: (s: "running" | "awaiting" | "done" | undefined) => void;
+  /** When the open turn started, or undefined with none open: the switch
+   *  record's turn time (telemetry/switchrecord.ts). */
+  onTurnStarted?: (at: number | undefined) => void;
   /** The session's stream is parked while nobody reads it. An agent's
    *  transcript open in the drill-in parks with it. */
   parked?: boolean;
@@ -2119,6 +2122,7 @@ export const TextView: Component<{
     tell(cardUp() || l?.waiting ? "awaiting" : l || showAgents() ? "running" : "done");
   });
   onCleanup(() => props.onLiveState?.(undefined));
+  createEffect(() => props.onTurnStarted?.(lineLive()?.startedAt));
 
   // ---- following: the "Latest" band ------------------------------------------
   // Each timeline says whether its reader is at the live end, and hands over

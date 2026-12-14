@@ -113,6 +113,20 @@ func handleSessionByName(w http.ResponseWriter, r *http.Request) {
 		restartSession(r.Context(), w, osUser, name)
 		return
 	}
+	if len(parts) == 2 && parts[1] == "switch-record" {
+		if r.Method != http.MethodPost {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		// The record is the person who pressed the switch: a guest's own
+		// account, and an admin's own under ?as=, never the account watched.
+		viewer := resolveRealOSUser(w, r)
+		if viewer == "" {
+			return
+		}
+		recordSwitch(w, r, osUser, viewer, name)
+		return
+	}
 	if len(parts) == 2 && parts[1] == "capture" {
 		if r.Method != http.MethodGet {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)

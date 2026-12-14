@@ -1081,6 +1081,14 @@ one whose stream never connected. A blank ends when rows appear, the person
 leaves, or the stream closes.
 _Avoid_: empty (a conversation is empty, a view is blank), white screen
 
+**Switch record**:
+What the lobby keeps when a person switches a **Session** from the **Text
+view** to the Terminal (ADR-0050): facts about what the Text view showed on the
+`view.switched` event, a copy of the Text view's visible rows and of the pane's
+screen in an admin-only file, and the Terminal visit that follows, counted by
+kind of key, with the pane copied again when it ends. Kept 30 days.
+_Avoid_: switch log, screen capture (a capture is the Copy key's)
+
 **Starting** (Claude):
 A **Session** whose pane is running Claude before Claude has told the lobby it
 is there. A new session spends its first several seconds here. The Text view
