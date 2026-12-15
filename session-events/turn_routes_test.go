@@ -128,6 +128,11 @@ func (f *fakeTurns) State(_, _ string) string {
 	return f.state
 }
 
+func (f *fakeTurns) ClearBoxIfHolds(_, _, want string) (bool, error) {
+	f.record("ClearBoxIfHolds:" + want)
+	return true, nil
+}
+
 func (f *fakeTurns) PromptInto(_, _, text string, box bool) error {
 	f.record("Prompt")
 	f.promptedBox = box

@@ -110,6 +110,31 @@ func BoxText(styled string) (string, bool) {
 	return "", false
 }
 
+// ClearBoxIfHolds empties Claude's input line when it still holds want, the
+// words the Text view took from it into its own box before a send. Claude
+// takes that send through its mod and leaves the line alone, so without this
+// the words stayed and came back into the Text box (live check 2026-12-15).
+// Anything else on the line, such as words typed since in the Terminal, is
+// left. Reports whether it cleared.
+func (in *Injector) ClearBoxIfHolds(osUser, session, want string) (bool, error) {
+	styled, err := in.CapturePaneStyled(osUser, session)
+	if err != nil {
+		return false, err
+	}
+	box, ok := BoxText(styled)
+	if !ok || !boxHolds(box, want) {
+		return false, nil
+	}
+	_, err = in.clearInput(osUser, session)
+	return err == nil, err
+}
+
+// boxHolds reports whether the line reads as want, whitespace aside.
+func boxHolds(box, want string) bool {
+	got := squashSpace(box)
+	return got != "" && got == squashSpace(want)
+}
+
 // undimmed is a styled row's text with its escape sequences removed and the
 // runs drawn dim (SGR 2, until 0 or 22) left out.
 func undimmed(row string) string {

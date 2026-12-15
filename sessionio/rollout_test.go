@@ -86,3 +86,22 @@ func TestBoxText(t *testing.T) {
 		t.Error("a menu cursor read as an input box")
 	}
 }
+
+// The line is emptied after a Text send only while it holds what the Text box
+// took from it: a wrap or a space the box drew does not matter, a word typed
+// since in the Terminal does.
+func TestBoxHolds(t *testing.T) {
+	for _, c := range []struct {
+		box, want string
+		ok        bool
+	}{
+		{"will it work? answer in 3 words:/p.jpg", "will it work? answer in 3  words:/p.jpg", true},
+		{"will it work? /p.jpg", "will it work? /p.jpg", true},
+		{"will it work? and one more thing", "will it work?", false},
+		{"", "will it work?", false},
+	} {
+		if got := boxHolds(c.box, c.want); got != c.ok {
+			t.Errorf("boxHolds(%q, %q) = %v, want %v", c.box, c.want, got, c.ok)
+		}
+	}
+}

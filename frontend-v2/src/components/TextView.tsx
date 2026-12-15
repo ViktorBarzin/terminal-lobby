@@ -387,7 +387,9 @@ export const TextView: Component<{
   claudeState?: () => ClaudeState | undefined;
   pending: PendingPermission[];
   /** resolves false when the session refused the prompt (the composer keeps it). */
-  onSend: (text: string) => Promise<boolean>;
+  /** `box`: the words this send's text took from Claude's input line, for the
+   *  server to empty it (lib/terminal-draft.ts). */
+  onSend: (text: string, extra?: { box?: string }) => Promise<boolean>;
   /**
    * Interrupt the turn. Handed the prompts to take back when any are queued,
    * and the stopped turn's own prompt when Claude has written nothing for it
@@ -1235,7 +1237,7 @@ export const TextView: Component<{
       );
     } else if (plan.kind === "fill") {
       sinks.setText(plan.text);
-      takenDraft = { box: plan.text, field: sinks.text() };
+      takenDraft = { box: box.trim(), field: sinks.text() };
     } else {
       sinks.setText("");
       takenDraft = null;
@@ -1632,7 +1634,13 @@ export const TextView: Component<{
       props.notify?.("Claude's plan is waiting. Answer it from the card first.", "warning");
       return false;
     }
-    return props.onSend(text);
+    // Words taken from Claude's input line go with the send, so the line is
+    // emptied once the prompt is in: Claude takes a prompt through its mod
+    // and leaves the line as it was (live check, 2026-12-15).
+    const box = takenDraft?.box;
+    const ok = await (box ? props.onSend(text, { box }) : props.onSend(text));
+    if (ok) takenDraft = null;
+    return ok;
   };
 
   // ---- The plan approval ----

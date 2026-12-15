@@ -1,3 +1,4 @@
+import type { SendOptions } from "./wake-send";
 import { batch, createSignal, onCleanup, untrack, type Accessor } from "solid-js";
 import { createStore } from "solid-js/store";
 import {
@@ -138,7 +139,7 @@ export interface SessionStore {
    *  its input line, for a session that is still starting (a Send that woke a
    *  suspended one, store/wake-send.ts). Its 503, "not ready yet", is tried
    *  again up to READY_TRIES times in all. */
-  send: (text: string, opts?: { awaitReady?: boolean }) => Promise<boolean>;
+  send: (text: string, opts?: SendOptions) => Promise<boolean>;
   /** Show `text` as sent before it is, while a suspended session wakes
    *  (store/wake-send.ts); what it returns takes it down again. */
   hold: (text: string) => () => void;
@@ -1205,7 +1206,7 @@ export function createSessionStore(
     setPendingPrompts((cur) => cur.filter((p) => p.id !== id));
   };
 
-  const send = async (text: string, sendOpts?: { awaitReady?: boolean }): Promise<boolean> => {
+  const send = async (text: string, sendOpts?: SendOptions): Promise<boolean> => {
     const awaitReady = sendOpts?.awaitReady === true;
     const afterId = events.length > 0 ? (events[events.length - 1]?.id ?? 0) : 0;
     const sentAt = Date.now();
@@ -1214,7 +1215,11 @@ export function createSessionStore(
     // does, which releases it as usual; the updates below then find nothing.
     const pending = showPending(text);
     try {
-      const body = JSON.stringify(awaitReady ? { text, awaitReady } : { text });
+      const body = JSON.stringify({
+        text,
+        ...(awaitReady ? { awaitReady } : {}),
+        ...(sendOpts?.box ? { box: sendOpts.box } : {}),
+      });
       // A reload during a send (5-6 s while a suspended session wakes) cut
       // the request off, the composer put the words back for a prompt the
       // server delivered anyway, and Send was armed to send it twice

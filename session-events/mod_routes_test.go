@@ -97,6 +97,26 @@ func TestAClaudePromptGoesThroughItsMod(t *testing.T) {
 	}
 }
 
+// Claude takes the prompt through its mod, so its input line is left as it
+// was. When the Text view's box took its words from that line (the Terminal
+// draft, frontend lib/terminal-draft.ts), the line still held them after the
+// send, and the next look at Text put them back in its box (live check,
+// 2026-12-15). The send names what it took, and the line is emptied once the
+// prompt is in, if it still holds just that.
+func TestAPromptTakenFromTheInputLineEmptiesIt(t *testing.T) {
+	f := &fakeTurns{}
+	rg, mux := modTurnMux(t, f)
+	rg.mods.hello("wizard", modHello{SID: "sid1", Session: "demo", Pane: "%3"})
+	fakeMod(t, rg.mods.conn("wizard", "demo"))
+	rec := postTurn(t, mux, "/prompt/demo", `{"text":"will it work? /p.jpg","box":"will it work?/p.jpg"}`)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("status %d (%s), want 204", rec.Code, rec.Body.String())
+	}
+	if !f.called("ClearBoxIfHolds:will it work?/p.jpg") {
+		t.Fatalf("the input line was not emptied: %q", f.calls)
+	}
+}
+
 // A prompt sent while a turn runs is on the session's queue as soon as the
 // mod takes it, so a second device opening the session sees it waiting.
 func TestAPromptSentMidTurnIsQueuedForEveryViewer(t *testing.T) {

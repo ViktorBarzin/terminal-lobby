@@ -111,6 +111,35 @@ type promptBody struct {
 	// steer it (held.go, steermain.go). Ignored when no turn runs: the prompt
 	// is sent at once either way. The T3 view's "queue after the active run".
 	Wait bool `json:"wait"`
+	// Box is what the Text view's box took from Claude's input line before
+	// this send (frontend lib/terminal-draft.ts). Claude takes the prompt
+	// through its mod and leaves the line as it was, so the line is emptied
+	// once the prompt is in, if it still holds just that (clearTakenBox).
+	Box string `json:"box"`
+}
+
+// boxClearer empties Claude's input line when it still holds what a send
+// took from it. The Injector is one; a driver that is not leaves the line.
+type boxClearer interface {
+	ClearBoxIfHolds(osUser, session, want string) (bool, error)
+}
+
+// clearTakenBox empties the input line a send took its words from, under
+// the input-line lock a Stop also takes. A human pressed Send for this, so
+// it is not the Text view typing on its own.
+func clearTakenBox(ctx context.Context, drv promptDriver, osUser, session, box string) {
+	cl, ok := drv.(boxClearer)
+	if box == "" || !ok {
+		return
+	}
+	release, err := holdInputLine(ctx, osUser, session)
+	if err != nil {
+		return
+	}
+	defer release()
+	if _, err := cl.ClearBoxIfHolds(osUser, session, box); err != nil {
+		log.Printf("clear taken box %s/%s: %v", osUser, session, err)
+	}
 }
 
 // handlePrompt types a prompt into the session.
@@ -317,6 +346,7 @@ func servePromptViaMod(w http.ResponseWriter, r *http.Request, rg *registry, drv
 	// Behind a running turn the prompt waits here rather than in Claude,
 	// where nothing could take it back to edit (held.go).
 	if c.hold(p.Text, p.Wait) {
+		clearTakenBox(r.Context(), drv, osUser, session, p.Box)
 		events.EmitContext(r.Context(), "claude.prompt_sent", osUser, telemetry.Attrs{
 			"tl.session": session, "tl.count": len(p.Text), "tl.client": "mod", "tl.held": true,
 		})
@@ -335,6 +365,7 @@ func servePromptViaMod(w http.ResponseWriter, r *http.Request, rg *registry, drv
 		http.Error(w, "the session's Claude refused the prompt: "+ack.Error, http.StatusBadGateway)
 		return
 	}
+	clearTakenBox(r.Context(), drv, osUser, session, p.Box)
 	// The turn it starts is reported seconds from now: hold what follows for it.
 	c.markStarting(p.Text)
 	// Claude holds a prompt sent mid-turn until it is idle, and only then does

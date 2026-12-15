@@ -29,7 +29,7 @@ export interface WakeSendOptions {
   /** Ask tmux-api to bring the session back; false when it would not. */
   resume: () => Promise<boolean>;
   /** The session store's send, POST /prompt. */
-  send: (text: string, opts?: { awaitReady?: boolean }) => Promise<boolean>;
+  send: (text: string, opts?: SendOptions) => Promise<boolean>;
   notify?: (msg: string, kind: "info") => void;
   /**
    * Show the message as sending while the session wakes, and hand back what
@@ -39,10 +39,23 @@ export interface WakeSendOptions {
   hold?: (text: string) => () => void;
 }
 
+/** What a send carries besides its text. */
+export interface SendOptions {
+  /** Hold the prompt until the session's input line is drawn. */
+  awaitReady?: boolean;
+  /** The words the Text box took from Claude's input line, which the server
+   *  empties once the prompt is in (lib/terminal-draft.ts). */
+  box?: string;
+}
+
 /** The composer's send for one session, waking it first when it is suspended. */
-export function sendWaking(o: WakeSendOptions): (text: string) => Promise<boolean> {
-  return async (text) => {
-    if (!o.suspended()) return o.send(text);
+export function sendWaking(
+  o: WakeSendOptions,
+): (text: string, extra?: { box?: string }) => Promise<boolean> {
+  return async (text, extra) => {
+    // A suspended session's screen is cleared when it wakes, so only a live
+    // one has a line to empty.
+    if (!o.suspended()) return extra?.box ? o.send(text, { box: extra.box }) : o.send(text);
     o.notify?.("Waking the session. Your message goes in once Claude is ready.", "info");
     const release = o.hold?.(text);
     try {
