@@ -1,6 +1,10 @@
 package main
 
-import "net/http"
+import (
+	"net/http"
+
+	"terminal-lobby/sessionio"
+)
 
 // paneReader reads what a session's pane is showing. An interface so a route
 // is tested without tmux; production passes the Injector.
@@ -13,6 +17,7 @@ type paneReader interface {
 type paneStateReader interface {
 	paneReader
 	State(osUser, session string) string
+	CapturePaneStyled(osUser, session string) (string, error)
 }
 
 // handlePane answers what the session's pane shows now, and its hook state.
@@ -34,9 +39,23 @@ func handlePane(p paneStateReader) http.HandlerFunc {
 			http.Error(w, "session not found", http.StatusNotFound)
 			return
 		}
+		// ?draft=1 adds what is typed on Claude's input line and not yet sent,
+		// which the Text view takes into its own box when it comes on screen:
+		// words left there from the Terminal were otherwise invisible in Text
+		// (switch record 2026-12-15). Opt-in, so the mode walk's repeated reads
+		// do not pay for a second capture.
+		var draft *string
+		if r.URL.Query().Get("draft") == "1" {
+			d := ""
+			if styled, err := p.CapturePaneStyled(osUser, session); err == nil {
+				d, _ = sessionio.BoxText(styled)
+			}
+			draft = &d
+		}
 		writeJSON(w, struct {
-			Pane  string `json:"pane"`
-			State string `json:"state"`
-		}{text, p.State(osUser, session)})
+			Pane  string  `json:"pane"`
+			State string  `json:"state"`
+			Draft *string `json:"draft,omitempty"`
+		}{text, p.State(osUser, session), draft})
 	}
 }

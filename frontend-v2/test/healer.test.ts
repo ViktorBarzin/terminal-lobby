@@ -20,7 +20,11 @@ function resp(ok: boolean, body: string): Response {
 }
 /** A stamp-endpoint answer: `/build-id` serves the fingerprint and nothing else. */
 function stampResp(status: number, text: string): Response {
-  return { ok: status >= 200 && status < 300, status, text: async () => text } as unknown as Response;
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    text: async () => text,
+  } as unknown as Response;
 }
 /** A served page: `asset` is the update identity, `build` the provenance SHA. */
 const page = (asset: string, build = "aaaaaaa"): string =>
@@ -238,6 +242,38 @@ describe("createDeployHealer — applying an update", () => {
     h.setNow(h.now() + RESUME_AWAY_MS);
     h.setFocused(true);
     h.fire("focus");
+    await vi.waitFor(() => expect(h.reload).toHaveBeenCalledTimes(1));
+    h.healer.dispose();
+  });
+
+  // emo, 2026-12-15: away to fetch a photo, he dragged it back onto the page.
+  // The return was an open, the update reloaded the page while the photo was
+  // still uploading, and the path never reached the Terminal. A reload waits
+  // for an upload, and for a drag, to finish, then goes ahead.
+  it("an open waits for an upload or a drag in progress, then reloads", async () => {
+    let busy = true;
+    let idle: (() => void) | undefined;
+    const h = harness({
+      autostart: true,
+      intakeBusy: () => busy,
+      whenIntakeIdle: (cb) => {
+        idle = cb;
+        return () => {
+          idle = undefined;
+        };
+      },
+    });
+    h.setAttached(true);
+    h.setBody(page(ASSET_B));
+    h.setFocused(false);
+    h.fire("blur");
+    h.setNow(h.now() + RESUME_AWAY_MS);
+    h.setFocused(true);
+    h.fire("focus");
+    await vi.waitFor(() => expect(idle).toBeDefined());
+    expect(h.reload).not.toHaveBeenCalled();
+    busy = false;
+    idle?.();
     await vi.waitFor(() => expect(h.reload).toHaveBeenCalledTimes(1));
     h.healer.dispose();
   });
@@ -475,4 +511,3 @@ describe("createDeployHealer — the stamp endpoint", () => {
     expect(h.reload).not.toHaveBeenCalled();
   });
 });
-

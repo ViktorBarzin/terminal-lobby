@@ -76,9 +76,18 @@ var sgrRe = regexp.MustCompile("\x1b\\[[0-9;]*m")
 // BoxDraft reads a styled capture's input box: whether it holds words somebody
 // typed, and whether there is a box at all. Claude draws a suggestion in an
 // empty box dimmed (SGR 2, measured on CLI 2.1.287 on 2026-10-02:
-// "❯ \x1b[2mhow do I declare it online\x1b[0m"), so dimmed text is not a
+// "❯ \x1b[2mhow do I declare it online\x1b[0m"), so dimmed text is not a
 // draft.
 func BoxDraft(styled string) (draft, ok bool) {
+	text, ok := BoxText(styled)
+	return text != "", ok
+}
+
+// BoxText is what somebody typed in a styled capture's input box, and whether
+// there is a box at all: every row down to the rule that closes it, each row's
+// wrap indent dropped and the rows joined by a space, and dimmed text left out.
+// Claude wraps a long draft at a word, so the space is where the wrap was.
+func BoxText(styled string) (string, bool) {
 	lines := strings.Split(styled, "\n")
 	for i := len(lines) - 1; i > 0; i-- {
 		line := strings.TrimPrefix(lines[i], "\x1b[39m")
@@ -86,13 +95,45 @@ func BoxDraft(styled string) (draft, ok bool) {
 		if !found || !isBoxRule(sgrRe.ReplaceAllString(lines[i-1], "")) {
 			continue
 		}
-		rest = strings.TrimLeft(rest, "  ")
-		if strings.HasPrefix(rest, "\x1b[2m") {
-			return false, true
+		rows := []string{undimmed(rest)}
+		for j := i + 1; j < len(lines) && !isBoxRule(sgrRe.ReplaceAllString(lines[j], "")); j++ {
+			rows = append(rows, undimmed(lines[j]))
 		}
-		return strings.TrimSpace(sgrRe.ReplaceAllString(rest, "")) != "", true
+		var kept []string
+		for _, r := range rows {
+			if r = strings.TrimSpace(strings.ReplaceAll(r, "\u00a0", " ")); r != "" {
+				kept = append(kept, r)
+			}
+		}
+		return strings.Join(kept, " "), true
 	}
-	return false, false
+	return "", false
+}
+
+// undimmed is a styled row's text with its escape sequences removed and the
+// runs drawn dim (SGR 2, until 0 or 22) left out.
+func undimmed(row string) string {
+	var b strings.Builder
+	dim := false
+	at := 0
+	for _, m := range sgrRe.FindAllStringIndex(row, -1) {
+		if !dim {
+			b.WriteString(row[at:m[0]])
+		}
+		for _, p := range strings.Split(row[m[0]+2:m[1]-1], ";") {
+			switch p {
+			case "2":
+				dim = true
+			case "", "0", "22":
+				dim = false
+			}
+		}
+		at = m[1]
+	}
+	if !dim {
+		b.WriteString(row[at:])
+	}
+	return b.String()
 }
 
 // startRe is the shape the lobby starts Claude in: a login shell running one

@@ -5,6 +5,7 @@ import { lobbyDragActive } from "../dnd/sidebar";
 import { uploadBlob, uploadField } from "./upload";
 import { showToast, toasts, type ToastKind } from "../store/toast";
 import { track } from "../telemetry/track";
+import { holdIntake } from "../deploy/intake";
 
 /**
  * The DOM glue for the paste path + drop-target (feature-inventory Cat.4 "Paste
@@ -304,6 +305,8 @@ export function installImageClipboard(deps: ImageClipboardDeps): ImageClipboard 
     if (refused()) return;
     track("image.pasted", { "tl.count": blob.size });
     const loading = toast("Uploading image…", "loading");
+    // No update reload until the path is typed (deploy/intake.ts).
+    const release = holdIntake();
     try {
       const { path } = await upload(blob, {
         session: deps.session(),
@@ -315,6 +318,8 @@ export function installImageClipboard(deps: ImageClipboardDeps): ImageClipboard 
     } catch (err) {
       dismiss(loading);
       toast("Upload failed: " + errText(err), "error", 5000);
+    } finally {
+      release();
     }
   }
 
@@ -359,6 +364,17 @@ export function installImageClipboard(deps: ImageClipboardDeps): ImageClipboard 
       `Uploading ${files.length} file${files.length > 1 ? "s" : ""}…`,
       "loading",
     );
+    // No update reload until the paths are typed (deploy/intake.ts): emo's
+    // first photo on 2026-12-15 was lost to one.
+    const release = holdIntake();
+    try {
+      await uploadAndType(files, loading);
+    } finally {
+      release();
+    }
+  }
+
+  async function uploadAndType(files: File[], loading: number): Promise<void> {
     const paths: string[] = [];
     for (const f of files) {
       try {
@@ -384,6 +400,13 @@ export function installImageClipboard(deps: ImageClipboardDeps): ImageClipboard 
   // dragDepth counts nested dragenter/dragleave so the overlay only drops when
   // the cursor truly leaves the window (children fire leave on every crossing).
   let dragDepth = 0;
+  /** Held from the first dragenter to the drop or the last dragleave, so an
+   *  update does not reload the page under a file on its way in. */
+  let dragHold: (() => void) | null = null;
+  const endDrag = (): void => {
+    dragHold?.();
+    dragHold = null;
+  };
   /**
    * A session or a project being dragged across the sidebar is not a file drop,
    * and this handler must not touch it.
@@ -403,6 +426,7 @@ export function installImageClipboard(deps: ImageClipboardDeps): ImageClipboard 
     e.preventDefault();
     if (!dragHasFiles(e.dataTransfer)) return;
     dragDepth++;
+    dragHold ??= holdIntake();
     setDropActive(true);
   };
   const onDragOver = (e: DragEvent): void => {
@@ -416,7 +440,10 @@ export function installImageClipboard(deps: ImageClipboardDeps): ImageClipboard 
   const onDragLeave = (): void => {
     if (dragDepth === 0) return;
     dragDepth = Math.max(0, dragDepth - 1);
-    if (dragDepth === 0) setDropActive(false);
+    if (dragDepth === 0) {
+      setDropActive(false);
+      endDrag();
+    }
   };
   const onDrop = (e: DragEvent): void => {
     if (ours()) return;
@@ -425,7 +452,14 @@ export function installImageClipboard(deps: ImageClipboardDeps): ImageClipboard 
     e.preventDefault();
     dragDepth = 0;
     setDropActive(false);
+    // The drag's hold passes to the delivery below and ends with it, so there
+    // is no moment between the drop and the upload for an update to reload in.
+    const held = dragHold ?? (() => {});
+    dragHold = null;
     const files = e.dataTransfer ? Array.from(e.dataTransfer.files || []) : [];
+    void deliverDrop(e, files).finally(held);
+  };
+  const deliverDrop = async (e: DragEvent, files: File[]): Promise<void> => {
     if (!files.length) return;
     // Same duplication as the paste path, one gesture later: every mounted
     // session's listener sees this drop. Gated AFTER the preventDefault above,
@@ -454,10 +488,10 @@ export function installImageClipboard(deps: ImageClipboardDeps): ImageClipboard 
     // affordance either way — only the destination differs.
     const toComposer = deps.onComposerFiles;
     if (deps.composerOwns?.() && toComposer) {
-      void toComposer(files);
+      await toComposer(files);
       return;
     }
-    void uploadDropped(files);
+    await uploadDropped(files);
   };
 
   clients.add(self);
@@ -481,6 +515,7 @@ export function installImageClipboard(deps: ImageClipboardDeps): ImageClipboard 
       win.removeEventListener("dragover", onDragOver);
       win.removeEventListener("dragleave", onDragLeave);
       win.removeEventListener("drop", onDrop);
+      endDrag();
     },
   };
 }

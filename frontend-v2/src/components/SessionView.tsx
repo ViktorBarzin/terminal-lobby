@@ -2145,6 +2145,7 @@ export const SessionView: Component<{
                 onOpenPreview={(path) => void preview.open(path)}
                 onKeys={store.answer}
                 onPane={store.pane}
+                onPaneDraft={store.paneDraft}
                 onAnswer={store.answerOne}
                 notify={props.notify}
                 onCommands={store.commands}

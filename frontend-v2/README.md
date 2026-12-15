@@ -256,6 +256,8 @@ src/
                          contentUrl() re-exports the resolver below, so a read
                          of a clipboard-store path goes to clipboard-upload
                          instead of the home-confined file-api
+    terminal-draft.ts    PURE: what the Text box does with words left unsent
+                         on Claude's input line in the Terminal
     attachments.ts       PURE text-view attachments: which paths in a message are
                          files worth drawing (store paths always; images and
                          document formats anywhere — never source paths), and
@@ -1243,6 +1245,7 @@ src/
   deploy/
     healer.logic.ts      PURE self-update kernel (ADR-0007)
     healer.ts            Its controller: poll own served bytes, TOP-owned reload
+    intake.ts            Holds a reload off while a file is dragged in or uploads
   telemetry/track.ts     Batched usage events → tmux-api /telemetry (ADR-0006)
   telemetry/blank.ts     Reports a Text view left on screen with no rows (text.blank)
   telemetry/stale.ts     Reports a Text view whose stream stopped delivering (text.stale)

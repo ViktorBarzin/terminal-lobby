@@ -182,6 +182,8 @@ export interface SessionStore {
   answer: (keys: string[]) => Promise<boolean>;
   /** Read what the pane shows, for mirroring a blocking prompt. */
   pane: () => Promise<{ pane: string; state: string } | null>;
+  /** The words typed on Claude's input line and not yet sent. */
+  paneDraft: () => Promise<string | null>;
   /** Type free text into the pane WITHOUT submitting it — how the "Other"
    *  option of an AskUserQuestion is answered. Returns true on 204. */
   answerText: (text: string) => Promise<boolean>;
@@ -1567,6 +1569,23 @@ export function createSessionStore(
     }
   };
 
+  /**
+   * The words typed on Claude's input line and not yet sent, which the Text
+   * view takes into its own box (lib/terminal-draft.ts). Null when the read
+   * fails or the server predates the field.
+   */
+  const paneDraft = async (): Promise<string | null> => {
+    try {
+      const url = paneUrl(session());
+      const res = await fetchWithDeadline(own(url + (url.includes("?") ? "&" : "?") + "draft=1"));
+      if (!res.ok) return null;
+      const body = (await res.json()) as { draft?: unknown };
+      return typeof body.draft === "string" ? body.draft : null;
+    } catch {
+      return null;
+    }
+  };
+
   const fullResult = async (toolId: string): Promise<string | null> => {
     try {
       const res = await fetchWithDeadline(
@@ -1659,6 +1678,7 @@ export function createSessionStore(
     answerOne,
     search,
     pane,
+    paneDraft,
     commands,
     pendingPrompts,
     opening,

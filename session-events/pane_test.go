@@ -17,6 +17,9 @@ type fakePanes struct {
 
 func (f fakePanes) CapturePane(osUser, session string) (string, error) { return f.pane, f.err }
 func (f fakePanes) State(osUser, session string) string                { return "done" }
+func (f fakePanes) CapturePaneStyled(osUser, session string) (string, error) {
+	return f.pane, f.err
+}
 
 func servePane(t *testing.T, p paneStateReader, session string) *httptest.ResponseRecorder {
 	t.Helper()
@@ -47,4 +50,56 @@ func TestPaneAnswersNotFoundForASessionThatIsNotThere(t *testing.T) {
 	if w.Code != http.StatusNotFound {
 		t.Fatalf("GET /pane = %d, want 404", w.Code)
 	}
+}
+
+// styledPanes is fakePanes with a styled capture, for the draft read.
+type styledPanes struct {
+	fakePanes
+	styled string
+}
+
+func (s styledPanes) CapturePaneStyled(osUser, session string) (string, error) {
+	return s.styled, s.err
+}
+
+// Words left unsent on Claude's input line are invisible to the Text view,
+// which made emo go back to the Terminal to send them (switch record
+// 2026-12-15). Asked for with ?draft=1, the pane read says what the box holds,
+// and a dim suggestion in an empty box is not a draft.
+func TestPaneReadsTheDraftOnClaudesInputLine(t *testing.T) {
+	rule := "\x1b[38;5;244m────────────────\x1b[39m"
+	typed := styledPanes{fakePanes{pane: "plain"}, "x\n" + rule + "\n\x1b[39m❯ will this module work?\n" + rule + "\n"}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /pane/{session}", handlePane(typed))
+	for _, c := range []struct {
+		url  string
+		want string
+	}{
+		{"/pane/s1?draft=1", `"draft":"will this module work?"`},
+		{"/pane/s1", `"pane":"plain"`},
+	} {
+		r := httptest.NewRequest(http.MethodGet, c.url, nil)
+		r = r.WithContext(context.WithValue(r.Context(), osUserKey, "wizard"))
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), c.want) {
+			t.Errorf("GET %s = %d %q, want %s", c.url, w.Code, w.Body.String(), c.want)
+		}
+	}
+	empty := styledPanes{fakePanes{pane: "plain"}, "x\n" + rule + "\n\x1b[39m❯ \x1b[2mTry \"fix lint\"\x1b[0m\n" + rule + "\n"}
+	w := servePaneURL(t, empty, "/pane/s1?draft=1")
+	if !strings.Contains(w.Body.String(), `"draft":""`) {
+		t.Errorf("a suggestion read as a draft: %q", w.Body.String())
+	}
+}
+
+func servePaneURL(t *testing.T, p paneStateReader, url string) *httptest.ResponseRecorder {
+	t.Helper()
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /pane/{session}", handlePane(p))
+	r := httptest.NewRequest(http.MethodGet, url, nil)
+	r = r.WithContext(context.WithValue(r.Context(), osUserKey, "wizard"))
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, r)
+	return w
 }

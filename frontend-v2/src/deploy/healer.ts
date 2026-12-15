@@ -40,6 +40,7 @@ import {
   planUpdate,
 } from "./healer.logic";
 import { track, type TlAttrs } from "../telemetry/track";
+import { intakeBusy as defaultIntakeBusy, whenIntakeIdle as defaultWhenIdle } from "./intake";
 
 /** sessionStorage key for the last AUTO-reload timestamp (the storm throttle). */
 export const STORM_KEY = "tl-stale-reload";
@@ -118,6 +119,12 @@ export interface DeployHealerDeps {
   log?: (...args: unknown[]) => void;
   /** default: the telemetry `track`. */
   emit?: (event: "app.reloaded" | "app.update_failed", attrs: TlAttrs) => void;
+  /** Is a file being dragged in or uploaded? A reload waits for it
+   *  (intake.ts); default: {@link intakeBusy}. */
+  intakeBusy?: () => boolean;
+  /** Call back once nothing is coming in; returns a cancel. Default:
+   *  {@link whenIntakeIdle}. */
+  whenIntakeIdle?: (cb: () => void) => () => void;
   /** Called after every evaluation with whether an update is waiting that this
    *  page is not running — the Build row of the connection status panel. */
   onUpdatePending?: (pending: boolean) => void;
@@ -201,6 +208,11 @@ export function createDeployHealer(deps: DeployHealerDeps): DeployHealer {
   const emit =
     deps.emit ??
     ((event: "app.reloaded" | "app.update_failed", attrs: TlAttrs) => track(event, attrs));
+
+  const busy = deps.intakeBusy ?? defaultIntakeBusy;
+  const whenIdle = deps.whenIntakeIdle ?? defaultWhenIdle;
+  /** The cancel for a reload waiting on an intake, so one wait at a time. */
+  let waitingIntake: (() => void) | null = null;
 
   const runningAsset = assetId();
   const bootAt = now();
@@ -330,6 +342,17 @@ export function createDeployHealer(deps: DeployHealerDeps): DeployHealer {
     // a tab on old JavaScript against a new server looks exactly like a broken
     // connection — which is why the status panel gets a row for it (ADR-0016).
     deps.onUpdatePending?.(plan === "defer" || plan === "give-up");
+    if (plan === "reload" && busy()) {
+      // A file is coming in: reloading now loses it. The same evaluation runs
+      // again once it is in, so a resume still counts as one.
+      if (!waitingIntake) {
+        waitingIntake = whenIdle(() => {
+          waitingIntake = null;
+          void evaluate(justResumed, why);
+        });
+      }
+      return;
+    }
     if (plan === "reload") applyUpdate(served, why);
     // "defer" — a real update is waiting for the next open; nothing is shown.
     // "none" / "give-up" — nothing to do (give-up was already reported at boot).
@@ -400,6 +423,8 @@ export function createDeployHealer(deps: DeployHealerDeps): DeployHealer {
 
   function dispose(): void {
     if (timer !== undefined) clearInterval(timer);
+    waitingIntake?.();
+    waitingIntake = null;
     doc?.removeEventListener("visibilitychange", onVisibility);
     win?.removeEventListener("pageshow", onPageShow);
     win?.removeEventListener("focus", onFocus);

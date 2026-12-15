@@ -1,4 +1,5 @@
 import { uploadBlob, uploadField } from "./upload";
+import { holdIntake } from "../deploy/intake";
 import { attachmentKind } from "../lib/attachments";
 import type { DraftAttachment } from "../store/drafts";
 
@@ -46,6 +47,20 @@ export async function uploadAttachments(
   files: readonly File[],
   session: string,
   opts: AttachFilesOptions = {},
+): Promise<DraftAttachment[]> {
+  // No update reload while these upload (deploy/intake.ts).
+  const release = holdIntake();
+  try {
+    return await uploadEach(files, session, opts);
+  } finally {
+    release();
+  }
+}
+
+async function uploadEach(
+  files: readonly File[],
+  session: string,
+  opts: AttachFilesOptions,
 ): Promise<DraftAttachment[]> {
   const added: DraftAttachment[] = [];
   const transferred: string[] = [];

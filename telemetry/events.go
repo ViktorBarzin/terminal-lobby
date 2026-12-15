@@ -49,6 +49,11 @@ var knownEvents = map[string]bool{
 	// to send. The pair is what says whether the client-side transcript cache is
 	// earning its keep in the wild rather than in a test.
 	"text.open": true, // tl.cache, tl.cached, tl.fetched
+	// The Text view took words left on Claude's input line into its box
+	// (fill), emptied the box when the line was sent from the Terminal
+	// (clear), or said it could not carry a picture or paste (notice).
+	// tl.kind, tl.count (characters on the line).
+	"text.terminal_draft": true,
 	// A picture in the Text view opened full size (2026-09-24): tl.kind is
 	// file | block (a file on disk, or a block the transcript carries) and
 	// tl.source is bubble | prose | tool. Never the path, the name or the

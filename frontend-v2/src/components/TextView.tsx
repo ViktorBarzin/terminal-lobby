@@ -88,6 +88,7 @@ import { trustDialogUp } from "../lib/first-prompt";
 import { installTextZoom, scaleFor, setTextSize, textSize } from "../mobile/textzoom";
 import { lsGet, lsSet } from "../lib/storage";
 import { track } from "../telemetry/track";
+import { adoptTerminalDraft, type TakenDraft } from "../lib/terminal-draft";
 import { Composer, type ComposerSinks } from "./Composer";
 import type { DraftAttachment, OpenQueuedEdit } from "../store/drafts";
 import { rememberSent, sentPictures } from "../store/sentPictures";
@@ -426,6 +427,9 @@ export const TextView: Component<{
   onSetMode?: (mode: ModeId) => Promise<SetModeResult>;
   /** read what the session's pane currently shows — the live permission mode. */
   onPane?: () => Promise<{ pane: string; state: string } | null>;
+  /** read the words typed on Claude's input line and not yet sent; null when
+   *  the read fails. */
+  onPaneDraft?: () => Promise<string | null>;
   /**
    * Put ONE request to the session's dialog — a choice, a step back, a submit,
    * or raw keys — and read back what the pane shows afterwards
@@ -1198,6 +1202,58 @@ export const TextView: Component<{
   /** The same handle as a signal, for what acts on the field from outside it:
    *  Stop hands queued messages back into it. */
   const [composerSinks, setComposerSinks] = createSignal<ComposerSinks>();
+
+  /**
+   * Words left unsent on Claude's input line, taken into this view's box each
+   * time it comes on screen (lib/terminal-draft.ts). Typed in the Terminal,
+   * they were invisible here, and emo went back to the Terminal to send them
+   * (switch record 2026-12-15). Only read: a send empties the line, as it
+   * always has, before it types.
+   */
+  let takenDraft: TakenDraft | null = null;
+  let noticedDraft = "";
+  let readingDraft = false;
+  const takeTerminalDraft = async (): Promise<void> => {
+    const sinks = untrack(composerSinks);
+    if (!sinks || !props.onPaneDraft || props.inertReason || readingDraft) return;
+    readingDraft = true;
+    let box: string | null;
+    try {
+      box = await props.onPaneDraft();
+    } finally {
+      readingDraft = false;
+    }
+    if (box === null || !untrack(onScreen)) return;
+    const plan = adoptTerminalDraft(box, sinks.text(), takenDraft);
+    if (plan.kind === "none") return;
+    if (plan.kind === "notice") {
+      if (noticedDraft === box) return;
+      noticedDraft = box;
+      props.notify?.(
+        "Your unsent message in the Terminal holds a picture or a paste Text can't show. Send it from the Terminal.",
+        "info",
+      );
+    } else if (plan.kind === "fill") {
+      sinks.setText(plan.text);
+      takenDraft = { box: plan.text, field: sinks.text() };
+    } else {
+      sinks.setText("");
+      takenDraft = null;
+    }
+    track("text.terminal_draft", { "tl.kind": plan.kind, "tl.count": box.length });
+  };
+  createEffect(() => {
+    if (props.harness === "claude" && onScreen() && pageVisible() && composerSinks()) {
+      void takeTerminalDraft();
+    }
+  });
+  onMount(() => {
+    const focused = (): void => {
+      if (props.harness === "claude" && untrack(onScreen)) void takeTerminalDraft();
+    };
+    window.addEventListener("focus", focused);
+    onCleanup(() => window.removeEventListener("focus", focused));
+  });
 
   /**
    * The prompt a Stop would take back: the open turn's, while Claude has

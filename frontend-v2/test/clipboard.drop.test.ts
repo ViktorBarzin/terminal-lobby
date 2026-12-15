@@ -103,9 +103,7 @@ describe("installImageClipboard — dropped paths are separated from what follow
 
   it("keeps several dropped paths AND the next prompt separate tokens", async () => {
     const { sent, dispose } = setup();
-    window.dispatchEvent(
-      dropEvent([file("a.png", "image/png"), file("notes.txt", "text/plain")]),
-    );
+    window.dispatchEvent(dropEvent([file("a.png", "image/png"), file("notes.txt", "text/plain")]));
     await vi.waitFor(() => expect(sent).toHaveLength(1));
     dispose();
     const line = sent.join("") + "summarise these";
@@ -190,9 +188,7 @@ describe("installImageClipboard — a drop is distinguishable from a paste", () 
       ]),
     );
     await vi.waitFor(() => expect(sent).toHaveLength(1));
-    expect(transferEvents()).toEqual([
-      { name: "image.dropped", attrs: { "tl.count": 3 } },
-    ]);
+    expect(transferEvents()).toEqual([{ name: "image.dropped", attrs: { "tl.count": 3 } }]);
   });
 
   it("emits one image.dropped per drop gesture, not one per file", async () => {
@@ -213,9 +209,7 @@ describe("installImageClipboard — a drop is distinguishable from a paste", () 
     });
     window.dispatchEvent(dropEvent([file("a.png", "image/png")]));
     await vi.waitFor(() =>
-      expect(transferEvents()).toEqual([
-        { name: "image.dropped", attrs: { "tl.count": 1 } },
-      ]),
+      expect(transferEvents()).toEqual([{ name: "image.dropped", attrs: { "tl.count": 1 } }]),
     );
   });
 
@@ -231,5 +225,46 @@ describe("installImageClipboard — a drop is distinguishable from a paste", () 
     await vi.waitFor(() => expect(sent).toHaveLength(1));
     expect(transferEvents()).toHaveLength(1);
     expect(transferEvents()[0]!.name).toBe("image.pasted");
+  });
+});
+
+/**
+ * emo, 2026-12-15: he dragged a photo onto the page on coming back to it, the
+ * waiting update reloaded the page mid-upload, and the path never reached the
+ * Terminal. From the first dragenter to the path being typed, the page is held
+ * (deploy/intake.ts), which the update reload waits on.
+ */
+describe("installImageClipboard — a file on its way in holds updates off", () => {
+  it("holds from the dragenter until the dropped path is typed", async () => {
+    const { intakeBusy } = await import("../src/deploy/intake");
+    let finish: ((r: UploadResult) => void) | undefined;
+    const sent: string[] = [];
+    const clip = installImageClipboard({
+      session: () => "qa-sess",
+      sendToPty: (t: string) => {
+        sent.push(t);
+        return true;
+      },
+      upload: () =>
+        new Promise<UploadResult>((resolve) => {
+          finish = resolve;
+        }),
+      toast: () => 0,
+      dismiss: () => {},
+    });
+    const enter = new Event("dragenter", { bubbles: true, cancelable: true });
+    Object.defineProperty(enter, "dataTransfer", { value: { types: ["Files"] } });
+    window.dispatchEvent(enter);
+    expect(intakeBusy()).toBe(true);
+    const drop = new Event("drop", { bubbles: true, cancelable: true });
+    const photo = new File([new Uint8Array([1])], "p.jpg", { type: "image/jpeg" });
+    Object.defineProperty(drop, "dataTransfer", { value: { files: [photo] } });
+    window.dispatchEvent(drop);
+    await vi.waitFor(() => expect(finish).toBeDefined());
+    expect(intakeBusy()).toBe(true);
+    finish?.({ path: "/var/lib/clipboard-store/wizard/qa-sess/p.jpg", stored: true });
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    await vi.waitFor(() => expect(intakeBusy()).toBe(false));
+    clip.dispose();
   });
 });

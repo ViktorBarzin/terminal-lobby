@@ -97,6 +97,9 @@ export interface PromptFieldSinks {
   /** Put text at the START of the message, a blank line before whatever the
    *  field already holds: the queued prompts a Stop hands back. */
   prependText: (text: string) => void;
+  /** Replace the whole message, store paths coming back as chips, without
+   *  focusing the field: words left on Claude's input line in the Terminal. */
+  setText: (text: string) => void;
   /** What the field holds now, as written. */
   text: () => string;
   /** Put the caret in the field. */
@@ -701,6 +704,14 @@ export const PromptField: Component<{
     sync();
   };
 
+  /** The whole message replaced, as `prependText` puts text in front of it. */
+  const setText = (text: string): void => {
+    if (!ta) return;
+    ta.value = "";
+    if (text) prependText(text);
+    else sync();
+  };
+
   /**
    * Put a `/` at the caret and open the command menu: the + menu's Commands
    * row. (`@` has no row; it is typed.)
@@ -737,6 +748,7 @@ export const PromptField: Component<{
       add: addAttachments,
       insertText,
       prependText,
+      setText,
       text: () => ta?.value ?? "",
       focus: () => ta?.focus(),
     }),

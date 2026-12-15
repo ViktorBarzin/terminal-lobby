@@ -55,3 +55,34 @@ func TestParseRolloutSessions(t *testing.T) {
 		t.Fatalf("parse = %+v", got)
 	}
 }
+
+// BoxText is what somebody typed in the box: every row of it, the dim
+// suggestion Claude draws in an empty box left out, and the cursor's inverse
+// cell read as the character under it.
+func TestBoxText(t *testing.T) {
+	rule := "\x1b[38;5;244m────────────────\x1b[39m \x1b[38;5;208m↯\x1b[39m \x1b[38;5;244m─"
+	below := "\x1b[38;5;244m────────────────"
+	for _, c := range []struct {
+		name string
+		box  string
+		want string
+		ok   bool
+	}{
+		{"empty", "\x1b[39m❯ ", "", true},
+		{"suggestion", "\x1b[39m❯ \x1b[2mTry \"fix lint errors\"\x1b[0m", "", true},
+		{"typed", "\x1b[39m❯ fix the build\x1b[7m \x1b[27m", "fix the build", true},
+		{"cursor mid-word", "\x1b[39m❯ fix th\x1b[7me\x1b[27m build", "fix the build", true},
+		// Measured on CLI 2.1.287, 2026-12-15: a 100-column pane wraps a long
+		// draft onto a second row indented by two spaces.
+		{"wrapped", "\x1b[39m❯ виж този модул: past the hundred\n  width /var/lib/clipboard-store/emo/x/p.jpg",
+			"виж този модул: past the hundred width /var/lib/clipboard-store/emo/x/p.jpg", true},
+	} {
+		got, ok := BoxText("history\n" + rule + "\n" + c.box + "\n" + below + "\n")
+		if got != c.want || ok != c.ok {
+			t.Errorf("%s: BoxText = %q, %v; want %q, %v", c.name, got, ok, c.want, c.ok)
+		}
+	}
+	if _, ok := BoxText("Do you want to proceed?\n❯ 1. Yes\n  2. No\n"); ok {
+		t.Error("a menu cursor read as an input box")
+	}
+}
