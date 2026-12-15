@@ -1185,13 +1185,17 @@ const CallRunView: Component<{
     if (props.calls.some((c) => declinedCall(c))) return "declined";
     return "ok";
   };
-  /** What the run did, and while a call is out, what it is doing now:
-   *  "Ran 2 commands · Reading…", or "Running…" before anything came back. */
+  /** What the run did, and while a call is out, what it is doing now, named as
+   *  the Terminal names it: "Ran 2 commands · Reading /etc/hosts…", or
+   *  "Running ls -la…" before anything came back. A bare "Running…" sent emo
+   *  to the Terminal to see what ran (switch records, 2026-12-15). */
   const summary = () => {
     const out = status() === "running" ? props.calls.find((c) => !c.done) : undefined;
     if (!out) return groupSummary(props.calls);
     const w = callKind(out).word;
-    const now = `${RUNNING_WORD[w] ?? "Working"}…`;
+    // The label is already one line, and ends in "…" when it was cut short.
+    const what = out.label?.trim() ?? "";
+    const now = `${RUNNING_WORD[w] ?? "Working"}${what ? ` ${what}` : ""}${what.endsWith("…") ? "" : "…"}`;
     const done = props.calls.filter((c) => c.done);
     return done.length > 0 ? `${groupSummary(done)} · ${now}` : now;
   };

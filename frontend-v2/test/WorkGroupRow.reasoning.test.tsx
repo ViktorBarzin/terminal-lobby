@@ -78,7 +78,7 @@ describe("<WorkGroupRowView> reasoning first", () => {
     const { container, runs } = mount(groupOf(TURN));
     expect(runs().map((r) => r.querySelector(".tl-run-sum")?.textContent)).toEqual([
       "Ran 1 command, read 1 file",
-      "Running…",
+      "Running systemctl status updater…",
     ]);
     expect(container.querySelector(".tl-group-call")).toBeNull();
     expect(container.textContent).not.toContain("journalctl");
@@ -120,7 +120,42 @@ describe("<WorkGroupRowView> reasoning first", () => {
         read(6, "r1", "/etc/hosts"),
       ]),
     );
-    expect(runs()[0]!.querySelector(".tl-run-sum")?.textContent).toBe("Ran 2 commands · Reading…");
+    expect(runs()[0]!.querySelector(".tl-run-sum")?.textContent).toBe(
+      "Ran 2 commands · Reading /etc/hosts…",
+    );
+  });
+
+  // Emo's switch records, 2026-12-15: three times in one day he left a line
+  // reading only "Running…" or "Searching…" for the Terminal, which names the
+  // command or the query, and did nothing there but look.
+  it("names the call in flight, as the Terminal does", () => {
+    const { runs } = mount(
+      groupOf([
+        ev({ id: 1, kind: "user", body: "go" }),
+        ev({
+          id: 2,
+          kind: "tool_use",
+          tool: "WebSearch",
+          toolId: "w1",
+          body: JSON.stringify({ query: "public finance act" }),
+        }),
+      ]),
+    );
+    expect(runs()[0]!.querySelector(".tl-run-sum")?.textContent).toBe(
+      "Searching public finance act…",
+    );
+  });
+
+  it("names a command in flight by its one-line label, with one ellipsis", () => {
+    const { runs } = mount(
+      groupOf([
+        ev({ id: 1, kind: "user", body: "go" }),
+        bash(2, "b1", "cd /tmp && cat > a.py <<'EOF'\nprint(1)\nEOF"),
+      ]),
+    );
+    expect(runs()[0]!.querySelector(".tl-run-sum")?.textContent).toBe(
+      "Running cat > a.py <<'EOF' …",
+    );
   });
 
   it("says on the run's line that a call in it failed", () => {
