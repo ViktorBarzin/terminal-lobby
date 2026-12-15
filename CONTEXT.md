@@ -1089,6 +1089,14 @@ screen in an admin-only file, and the Terminal visit that follows, counted by
 kind of key, with the pane copied again when it ends. Kept 30 days.
 _Avoid_: switch log, screen capture (a capture is the Copy key's)
 
+**Terminal draft**:
+Words typed on Claude's input line in the Terminal and not yet sent. The
+**Text view** reads them (GET /pane?draft=1, the dim suggestion left out) each
+time it comes on screen and puts them in its own box while that box is empty,
+a stored file's path as a chip. A send from Text names them, and session-events
+empties the line once the prompt is in, only while it still holds just them.
+_Avoid_: queued message (Claude's queue holds sent prompts), input box text
+
 **Starting** (Claude):
 A **Session** whose pane is running Claude before Claude has told the lobby it
 is there. A new session spends its first several seconds here. The Text view
