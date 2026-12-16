@@ -1187,15 +1187,21 @@ const CallRunView: Component<{
   };
   /** What the run did, and while a call is out, what it is doing now, named as
    *  the Terminal names it: "Ran 2 commands · Reading /etc/hosts…", or
-   *  "Running ls -la…" before anything came back. A bare "Running…" sent emo
-   *  to the Terminal to see what ran (switch records, 2026-12-15). */
+   *  "Running ls -la…" before anything came back, or a command's description,
+   *  "Fetch dashboard config…". A bare "Running…" sent emo to the Terminal to
+   *  see what ran (switch records, 2026-12-15). */
   const summary = () => {
     const out = status() === "running" ? props.calls.find((c) => !c.done) : undefined;
     if (!out) return groupSummary(props.calls);
     const w = callKind(out).word;
-    // The label is already one line, and ends in "…" when it was cut short.
-    const what = out.label?.trim() ?? "";
-    const now = `${RUNNING_WORD[w] ?? "Working"}${what ? ` ${what}` : ""}${what.endsWith("…") ? "" : "…"}`;
+    // A command with a description reads as the Terminal titles it, by that
+    // description: "Running python3 - <<'EOF' …" told emo nothing (switch
+    // record, 2026-12-16). Otherwise the label, already one line, ending in
+    // "…" when it was cut short.
+    const described = out.itemType === "command_execution" ? (out.detail?.trim() ?? "") : "";
+    const what = described || (out.label?.trim() ?? "");
+    const verb = described ? "" : `${RUNNING_WORD[w] ?? "Working"}${what ? " " : ""}`;
+    const now = `${verb}${what}${what.endsWith("…") ? "" : "…"}`;
     const done = props.calls.filter((c) => c.done);
     return done.length > 0 ? `${groupSummary(done)} · ${now}` : now;
   };

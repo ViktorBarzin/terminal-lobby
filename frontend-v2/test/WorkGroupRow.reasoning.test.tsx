@@ -158,6 +158,32 @@ describe("<WorkGroupRowView> reasoning first", () => {
     );
   });
 
+  // Emo's switch record, 2026-12-16: the line read "Running python3 - <<'EOF' …"
+  // while the Terminal titled the same call "Fetching video surveillance
+  // dashboard config", from the command's description. He looked and left.
+  it("names a command in flight by its description when it has one", () => {
+    const { runs } = mount(
+      groupOf([
+        ev({ id: 1, kind: "user", body: "go" }),
+        bash(2, "b1", "ls /"),
+        result(3, "b1", "bin"),
+        ev({
+          id: 4,
+          kind: "tool_use",
+          tool: "Bash",
+          toolId: "b2",
+          body: JSON.stringify({
+            command: "cd /tmp && python3 - <<'EOF'\nprint(1)\nEOF",
+            description: "Fetch dashboard config",
+          }),
+        }),
+      ]),
+    );
+    expect(runs()[0]!.querySelector(".tl-run-sum")?.textContent).toBe(
+      "Ran 1 command · Fetch dashboard config…",
+    );
+  });
+
   it("says on the run's line that a call in it failed", () => {
     const { runs } = mount(
       groupOf([
