@@ -36,6 +36,10 @@ type fakeT3MCP struct {
 	calls    []fakeT3Call
 	deleted  []string
 	bearers  []string
+	// waitDoneAfter, when set, makes the nth t3_thread_wait the one that
+	// finds the run completed; before it, and when unset, waits time out.
+	waitDoneAfter int
+	waits         int
 }
 
 type fakeT3Call struct {
@@ -162,7 +166,15 @@ func (f *fakeT3MCP) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		ok(map[string]any{"threadId": msg.Params.Arguments["threadId"], "messages": []any{threadReadMarker}})
 	case "t3_thread_wait":
-		ok(map[string]any{"threadId": msg.Params.Arguments["threadId"], "timedOut": true})
+		f.mu.Lock()
+		f.waits++
+		done := f.waitDoneAfter > 0 && f.waits >= f.waitDoneAfter
+		f.mu.Unlock()
+		if done {
+			ok(map[string]any{"threadId": msg.Params.Arguments["threadId"], "status": "completed", "timedOut": false})
+			return
+		}
+		ok(map[string]any{"threadId": msg.Params.Arguments["threadId"], "status": "running", "timedOut": true})
 	default:
 		reply(map[string]any{"error": map[string]any{"code": -32602, "message": "Tool '" + msg.Params.Name + "' not found"}})
 	}
@@ -427,16 +439,22 @@ func TestMCPPinsTheLaunch(t *testing.T) {
 	}
 }
 
-// A wait the caller leaves open is capped at the /v1 ceiling, so T3 answers
-// before the edge gives up.
+// A long wait is held to the /v1 ceiling, so T3 answers before the edge
+// gives up; an open one is left to T3's own default.
 func TestMCPCapsAWait(t *testing.T) {
 	rig := newMCPRig(t)
 	sid := rig.initialize(testToken)
-	if w := rig.post(testToken, sid, toolCall(1, "t3_thread_wait", `{"threadId":"t"}`)); w.Code != 200 {
+	if w := rig.post(testToken, sid, toolCall(1, "t3_thread_wait", `{"threadId":"t","timeoutMs":3600000}`)); w.Code != 200 {
 		t.Fatalf("wait: %d %s", w.Code, w.Body.String())
 	}
 	if got := rig.wizard.toolCalls()[0].Args["timeoutMs"]; got != float64(maxWaitSeconds*1000) {
 		t.Fatalf("T3 got timeoutMs %v, want %d", got, maxWaitSeconds*1000)
+	}
+	if w := rig.post(testToken, sid, toolCall(2, "t3_thread_wait", `{"threadId":"t"}`)); w.Code != 200 {
+		t.Fatalf("wait: %d %s", w.Code, w.Body.String())
+	}
+	if _, set := rig.wizard.toolCalls()[1].Args["timeoutMs"]; set {
+		t.Fatalf("an open wait got a timeoutMs: %v", rig.wizard.toolCalls()[1].Args)
 	}
 }
 

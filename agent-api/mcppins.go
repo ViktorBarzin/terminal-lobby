@@ -15,11 +15,11 @@ package main
 //     model after launch. t3_thread_transfer's fork copies its source
 //     thread's setup, and schedule_task names no model or mode, so neither
 //     has anything to pin.
-//   - A wait is capped at maxWaitSeconds, the same ceiling ?wait= has on /v1.
-//     T3 waits ten minutes by default and up to an hour, and a request held
-//     that long is cut by the edge (330 s) or this server's write deadline
-//     first, which the caller would see as a dropped connection. With the cap,
-//     T3 answers timedOut: true and the caller waits again.
+//   - A timeoutMs over maxWaitSeconds, the same ceiling ?wait= has on /v1, is
+//     lowered to it: a request held longer is cut by the edge (330 s) or this
+//     server's write deadline first, which the caller would see as a dropped
+//     connection. An open wait is left alone: T3 v0.1.16 waits 30 s by
+//     default and at most 45 s on t3_thread_wait.
 //
 // "inherit" means the box default here as on /v1, reached differently. /v1
 // drops the caller's value so claude falls back to managed settings. T3 has
@@ -59,13 +59,6 @@ var launchModes = map[string]struct{ runtime, interaction string }{
 	"acceptEdits":       {"auto-accept-edits", "default"},
 	"default":           {"approval-required", "default"},
 	"plan":              {"approval-required", "plan"},
-}
-
-// waitTools are the tools that block until something finishes and wait T3's
-// default (ten minutes) when the caller names no timeoutMs.
-var waitTools = map[string]bool{
-	"t3_thread_wait":     true,
-	"t3_background_wait": true,
 }
 
 // resolveMCPPin replaces "inherit" for model and effort with the box's
@@ -274,19 +267,16 @@ func withEffort(opts any, effort string) any {
 	}
 }
 
-// capWaitArgs holds timeoutMs to capMs, in place, and names it when it moved.
-// A wait tool with no timeoutMs gets the cap; any tool whose numeric
-// timeoutMs is over it is lowered. A timeoutMs that is not a number is left
-// for T3 to refuse.
-func capWaitArgs(tool string, a map[string]any, capMs int64) []string {
+// capWaitArgs lowers a numeric timeoutMs over capMs to capMs, in place, and
+// names it when it moved. A missing timeoutMs is left to T3: since v0.1.16 T3
+// waits 30 s by default and refuses more than 45 s on t3_thread_wait, so
+// writing the cap in would turn every open wait into a refusal. A timeoutMs
+// that is not a number is left for T3 to refuse.
+func capWaitArgs(a map[string]any, capMs int64) []string {
 	limit := json.Number(strconv.FormatInt(capMs, 10))
 	v, present := a["timeoutMs"]
 	if !present {
-		if !waitTools[tool] {
-			return nil
-		}
-		a["timeoutMs"] = limit
-		return []string{"timeoutMs"}
+		return nil
 	}
 	n, ok := v.(json.Number)
 	if !ok {
@@ -365,7 +355,7 @@ func rewriteToolArgs(name string, a map[string]any, pin *callerPin, capMs int64)
 			changed = append(changed, pinCreateThreadsArgs(a, *pin)...)
 		}
 	}
-	return append(changed, capWaitArgs(name, a, capMs)...)
+	return append(changed, capWaitArgs(a, capMs)...)
 }
 
 // decodeArgs reads a JSON object keeping numbers as written, so an id or a

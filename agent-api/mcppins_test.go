@@ -166,15 +166,14 @@ func TestCapWaitArgs(t *testing.T) {
 	}{
 		{"a short wait is kept", "t3_thread_wait", `{"threadId":"t","timeoutMs":5000}`, `{"threadId":"t","timeoutMs":5000}`, nil},
 		{"a long wait is shortened", "t3_thread_wait", `{"threadId":"t","timeoutMs":3600000}`, `{"threadId":"t","timeoutMs":300000}`, []string{"timeoutMs"}},
-		{"an open-ended wait gets the cap, since T3's default is ten minutes", "t3_thread_wait", `{"threadId":"t"}`, `{"threadId":"t","timeoutMs":300000}`, []string{"timeoutMs"}},
-		{"the background wait too", "t3_background_wait", `{}`, `{"timeoutMs":300000}`, []string{"timeoutMs"}},
+		{"an open wait is T3's, which defaults to 30 s and refuses more than 45 s", "t3_thread_wait", `{"threadId":"t"}`, `{"threadId":"t"}`, nil},
 		{"any tool's long timeoutMs is shortened", "delegate_task", `{"mode":"wait","timeoutMs":900000}`, `{"mode":"wait","timeoutMs":300000}`, []string{"timeoutMs"}},
 		{"a tool with no wait is left alone", "t3_thread_read", `{"threadId":"t"}`, `{"threadId":"t"}`, nil},
 		{"a timeoutMs that is not a number is T3's to refuse", "t3_thread_wait", `{"timeoutMs":"soon"}`, `{"timeoutMs":"soon"}`, nil},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			a := args(t, c.in)
-			changed := capWaitArgs(c.tool, a, capMs)
+			changed := capWaitArgs(a, capMs)
 			got, _ := json.Marshal(a)
 			if !jsonEqual(t, got, []byte(c.want)) {
 				t.Errorf("args\n got %s\nwant %s", got, c.want)
@@ -225,7 +224,7 @@ func TestRewriteMCPBody(t *testing.T) {
 		},
 		{
 			name:    "a wait is capped whoever calls",
-			in:      `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"t3_thread_wait","arguments":{"threadId":"t"}}}`,
+			in:      `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"t3_thread_wait","arguments":{"threadId":"t","timeoutMs":3600000}}}`,
 			want:    `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"t3_thread_wait","arguments":{"threadId":"t","timeoutMs":300000}}}`,
 			changed: []string{"timeoutMs"},
 		},

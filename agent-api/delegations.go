@@ -44,8 +44,20 @@ const (
 // delegationCreators reads TL_DELEGATION_CREATORS: comma-separated Caller
 // names. Empty is nil, and nil creates nothing.
 func delegationCreators(getenv func(string) string) map[string]bool {
+	return callerList(getenv("TL_DELEGATION_CREATORS"))
+}
+
+// t3OnlyCallers reads TL_T3_ONLY_CALLERS: Callers whose new sessions open in
+// their T3 (POST /v1/t3/tools/t3_thread_launch), so POST /v1/conversations
+// refuses them. Their existing conversations still take messages.
+func t3OnlyCallers(getenv func(string) string) map[string]bool {
+	return callerList(getenv("TL_T3_ONLY_CALLERS"))
+}
+
+// callerList reads a comma-separated list of Caller names.
+func callerList(raw string) map[string]bool {
 	var out map[string]bool
-	for _, raw := range strings.Split(getenv("TL_DELEGATION_CREATORS"), ",") {
+	for _, raw := range strings.Split(raw, ",") {
 		name := strings.TrimSpace(raw)
 		if name == "" {
 			continue

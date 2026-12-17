@@ -103,19 +103,84 @@ func TestT3ToolPinsTheLaunch(t *testing.T) {
 	if res, _ := out["result"].(map[string]any); res["threadId"] != "thread-launched" {
 		t.Fatalf("result %v", out)
 	}
+	pinned, _ := out["pinned"].(map[string]any)
+	rt, _ := pinned["runtimeMode"].(map[string]any)
+	im, _ := pinned["interactionMode"].(map[string]any)
+	if rt["sent"] != "approval-required" || rt["used"] != "full-access" {
+		t.Fatalf("pinned runtimeMode %v, want what was sent and what was used", pinned["runtimeMode"])
+	}
+	if v, present := im["sent"]; !present || v != nil || im["used"] != "default" {
+		t.Fatalf("pinned interactionMode %v, want sent null (nothing sent)", pinned["interactionMode"])
+	}
+	if note, _ := out["note"].(string); !strings.Contains(note, "effort high") || !strings.Contains(note, testActor) {
+		t.Fatalf("note %q", out["note"])
+	}
 	if e := rig.restTrace("POST /v1/t3/tools/{name}")[0]; e.ThreadID != "thread-launched" || len(e.Rewritten) != 3 {
 		t.Fatalf("trace %+v", e)
 	}
 }
 
-// A wait is held to the same 300 s ceiling.
-func TestT3ToolCapsAWait(t *testing.T) {
+// A wait longer than the 45 s T3 accepts is several T3 waits, stopping at
+// the first that finds the run done.
+func TestT3ToolWaitsPastT3sLimit(t *testing.T) {
 	rig := newMCPRig(t)
-	if code, out := rig.tool(testToken, "t3_thread_wait", `{"threadId":"th-1","timeoutMs":3600000}`); code != 200 {
+	rig.wizard.waitDoneAfter = 3
+	code, out := rig.tool(testToken, "t3_thread_wait", `{"threadId":"th-1","timeoutMs":200000}`)
+	if code != 200 {
 		t.Fatalf("status %d: %v", code, out)
 	}
-	if got := rig.wizard.toolCalls()[0].Args["timeoutMs"]; got != float64(maxWaitSeconds*1000) {
-		t.Fatalf("T3 got timeoutMs %v", got)
+	if res, _ := out["result"].(map[string]any); res["timedOut"] != false || res["status"] != "completed" {
+		t.Fatalf("result %v", out)
+	}
+	calls := rig.wizard.toolCalls()
+	if len(calls) != 3 {
+		t.Fatalf("T3 saw %d waits, want 3", len(calls))
+	}
+	for _, c := range calls {
+		if ms, _ := c.Args["timeoutMs"].(float64); ms <= 0 || ms > t3WaitChunk {
+			t.Fatalf("a wait asked T3 for %v ms, over its %d limit", c.Args["timeoutMs"], t3WaitChunk)
+		}
+	}
+	if _, ok := out["rewritten"]; ok {
+		t.Fatalf("splitting a wait is not a rewrite the caller needs to see: %v", out["rewritten"])
+	}
+}
+
+// A wait that runs out reports timedOut after the caller's whole budget, and
+// the budget is held to the 300 s ceiling.
+func TestT3ToolWaitStopsAtTheBudget(t *testing.T) {
+	rig := newMCPRig(t)
+	code, out := rig.tool(testToken, "t3_thread_wait", `{"threadId":"th-1","timeoutMs":90000}`)
+	if res, _ := out["result"].(map[string]any); code != 200 || res["timedOut"] != true {
+		t.Fatalf("status %d: %v", code, out)
+	}
+	if n := len(rig.wizard.toolCalls()); n != 2 {
+		t.Fatalf("T3 saw %d waits for 90 s, want 2", n)
+	}
+	rig.tool(testToken, "t3_thread_wait", `{"threadId":"th-1","timeoutMs":3600000}`)
+	var total float64
+	for _, c := range rig.wizard.toolCalls()[2:] {
+		total += c.Args["timeoutMs"].(float64)
+	}
+	if total != float64(maxWaitSeconds*1000) {
+		t.Fatalf("an hour's wait asked T3 for %v ms in all, want the %d ceiling", total, maxWaitSeconds*1000)
+	}
+}
+
+// An open wait, or one T3 accepts, is one call with the caller's arguments.
+func TestT3ToolShortWaitIsOneCall(t *testing.T) {
+	rig := newMCPRig(t)
+	rig.tool(testToken, "t3_thread_wait", `{"threadId":"th-1"}`)
+	rig.tool(testToken, "t3_thread_wait", `{"threadId":"th-1","timeoutMs":20000}`)
+	calls := rig.wizard.toolCalls()
+	if len(calls) != 2 {
+		t.Fatalf("T3 saw %d calls", len(calls))
+	}
+	if _, set := calls[0].Args["timeoutMs"]; set {
+		t.Fatalf("an open wait got a timeoutMs: %v", calls[0].Args)
+	}
+	if calls[1].Args["timeoutMs"] != float64(20000) {
+		t.Fatalf("T3 got %v", calls[1].Args)
 	}
 }
 
@@ -184,5 +249,30 @@ func TestT3ToolsListsT3sTools(t *testing.T) {
 	}
 	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil || len(out.Tools) != 1 || out.Tools[0].Name != "t3_thread_read" || out.Tools[0].InputSchema == nil {
 		t.Fatalf("list %s, %v", w.Body.String(), err)
+	}
+}
+
+// A T3-only Caller cannot open a tmux conversation; the refusal says where
+// to go instead. Other Callers are untouched.
+func TestT3OnlyCallerCannotCreateAConversation(t *testing.T) {
+	h := newHarness(t)
+	h.srv.T3OnlyCallers = map[string]bool{testActor: true}
+	w := h.do(request{method: "POST", path: "/v1/conversations", body: `{"cwd":"/tmp"}`, token: testToken})
+	if w.Code != 410 || !strings.Contains(w.Body.String(), "t3_thread_launch") {
+		t.Fatalf("T3-only caller: %d %s", w.Code, w.Body.String())
+	}
+	if w := h.do(request{method: "POST", path: "/v1/conversations", body: `{"cwd":"/tmp"}`, token: testOtherToken}); w.Code == 410 {
+		t.Fatalf("another caller was refused: %s", w.Body.String())
+	}
+}
+
+func TestT3OnlyCallersParse(t *testing.T) {
+	env := func(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
+	got := t3OnlyCallers(env(map[string]string{"TL_T3_ONLY_CALLERS": " muse, ,alexa"}))
+	if len(got) != 2 || !got["muse"] || !got["alexa"] {
+		t.Fatalf("got %v", got)
+	}
+	if got := t3OnlyCallers(env(nil)); len(got) != 0 {
+		t.Fatalf("unset: %v", got)
 	}
 }

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Terminal Lobby agent-api",
-    "version": "1.6.0",
+    "version": "1.7.0",
     "summary": "Start and drive Claude Code conversations on the devvm over HTTP.",
     "description": "agent-api is Terminal Lobby's machine-facing interface. Terminal Lobby keeps Claude Code conversations alive in tmux on a developer workstation and serves them to a browser; this API serves the same conversations to a program.\n\nHow to use it, in the order a client needs to learn it:\n\n1. Authenticate every request with `Authorization: Bearer <token>`. The token names one caller and resolves to one operating-system account; every conversation you see and create belongs to that account.\n2. `POST /v1/conversations` starts a conversation. You choose the working directory, the model, the reasoning effort and the permission mode. The working directory must be inside that account's `code` directory.\n3. `POST /v1/conversations/{id}/messages` sends a message. To send images or files with it, post `multipart/form-data` with a `text` field and one `file` part per file; each file is stored on the workstation and its path is added to the message. It returns immediately with a task id, because a turn takes minutes and sometimes hours. Add `?wait=N` (up to 300 seconds) to hold the request until the turn settles: a short turn then comes back as the finished task in one request.\n4. `GET /v1/tasks/{id}` polls that task until its status is `done`, `failed` or `cancelled`. Add `?wait=N` to make it a long-poll that returns as soon as the status moves, so each poll you pay for reports a change. On `needs_input` the agent is blocked on a question, which the task carries with its kind and options; answer a permission prompt or a plan approval with `POST /v1/tasks/{id}/answer`, and relay anything else to a person.\n5. `GET /v1/conversations/{id}/transcript?after=<index>` reads only what was said since you last looked.\n\nTwo rules worth knowing before you write the client. A conversation processes one turn at a time: a second message to a busy conversation is queued, not interleaved, and different conversations run concurrently. And a conversation someone started at the keyboard is listable and readable but not writable — `POST .../messages` against one is refused with 403. A conversation you created stays yours until you delete it with `DELETE /v1/conversations/{id}`; if it goes 24 hours without a turn the workstation suspends it to free the memory, and your next message resumes it before the turn runs, which adds a few seconds.\n\nDelegations run the other way. A session on the workstation can hand a Caller work only that Caller can do, such as reaching a person on a channel it holds. The workstation sends the Caller a message carrying the task and a callback; the Caller does the work and answers with `POST /v1/delegations/{id}/result`, using the same bearer token as every other request. `GET /v1/delegations?status=sent` lists what is waiting on you. A result posted after the delegation's expiry is refused with 410: drop the work, nobody is waiting for it.\n\nT3 Code threads have two doors. `POST /v1/t3/tools/{name}` runs one T3 tool per request: the tool's arguments are the JSON body, T3's answer comes back under `result`, and there is no handshake or session to keep. `GET /v1/t3/tools` lists every tool with its input schema. `POST /mcp` offers the same tools to an MCP client. Both reach the T3 of the account your token maps to, under the same pins.",
     "license": {
@@ -233,6 +233,19 @@
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
+          },
+          "410": {
+            "description": "Your new sessions open in T3 Code, not tmux: use `POST /v1/t3/tools/t3_thread_launch`. Your existing conversations still take messages.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "new sessions for muse open in T3 Code, not tmux: POST /v1/t3/tools/t3_thread_launch with projectId, title and message (GET /v1/t3/tools lists every tool). Your existing conversations still take messages"
+                }
+              }
+            }
           }
         }
       }
@@ -1509,7 +1522,7 @@
         ],
         "operationId": "callT3Tool",
         "summary": "Run one T3 tool and get its answer.",
-        "description": "Runs the named T3 tool on the T3 of the account your token maps to and returns T3's answer under `result`. The body is the tool's arguments as one JSON object (its `inputSchema` in `GET /v1/t3/tools`); no body means no arguments. No `initialize` and no session: agent-api keeps the MCP session itself.\n\nThe common flow: `t3_project_list` to find a `projectId` by `workspaceRoot`; `t3_thread_launch` with `projectId`, `title` and `message` to start a thread (the answer has `threadId` and `runId`); `t3_thread_wait` with `threadId` to block until the run ends (held to 300 s, then `timedOut: true`, so wait again); `t3_thread_read` to read what it said; `t3_thread_send` for the next message; `t3_thread_list` with `allProjects: true` or `t3_thread_search` to find threads; `t3_pending_request` for a question the thread is waiting on.\n\nYour pins apply as on `/mcp`: a pinned model, effort and permission mode replace what you send to `t3_thread_launch`, `t3_thread_configure`, `delegate_task` and `create_threads`, and any `timeoutMs` is held to 300000. `rewritten` names what changed.\n\nT3's refusals keep T3's words: 422 with T3's `code` when the tool refused (a thread that does not exist, an argument T3 rejects), 404 for a tool T3 does not have, 400 when T3's schema rejects the arguments.",
+        "description": "Runs the named T3 tool on the T3 of the account your token maps to and returns T3's answer under `result`. The body is the tool's arguments as one JSON object (its `inputSchema` in `GET /v1/t3/tools`); no body means no arguments. No `initialize` and no session: agent-api keeps the MCP session itself.\n\nThe common flow: `t3_project_list` to find a `projectId` by `workspaceRoot`; `t3_thread_launch` with `projectId`, `title` and `message` to start a thread (the answer has `threadId` and `runId`); `t3_thread_wait` with `threadId` and a `timeoutMs` up to 300000 to block until the run ends; `t3_thread_read` to read what it said; `t3_thread_send` for the next message; `t3_thread_list` with `allProjects: true` or `t3_thread_search` to find threads; `t3_pending_request` (`list`, `read`, `respond` with `answers`) for a question the thread asked you; `t3_thread_organize` with `action: archive` to put a finished thread away.\n\nThread ids: `threadId` is the id every tool takes. The `link` T3 returns opens the thread in T3's app; the UUID in its path is the environment's, not the thread's. `t3_thread_read` with `view: messages` (the default) returns the conversation only; `view: activity` returns every item, commands and checkpoints included, which is the full transcript. There is no delete tool.\n\nWaits: T3 accepts at most 45000 ms in one `t3_thread_wait`. This door takes up to 300000 and waits in 45-second steps until the run ends or your time is up, so one request covers a five-minute wait. With no `timeoutMs`, T3 waits its default 30 s. On `timedOut: true`, wait again.\n\nPins: this box may force a model, effort and permission mode on your threads. They replace what you send to `t3_thread_launch`, `t3_thread_configure`, `delegate_task` and `create_threads`; nothing is refused. `pinned` shows what you sent and what was used, and `note` says why. A thread pinned to bypassPermissions runs in T3's full-access mode, so it never stops for a permission prompt.\n\nT3's refusals keep T3's words: 422 with T3's `code` when the tool refused (a thread that does not exist, an argument T3 rejects), 404 for a tool T3 does not have, 400 when T3's schema rejects the arguments.",
         "parameters": [
           {
             "name": "name",
@@ -1542,7 +1555,7 @@
                   }
                 },
                 "wait": {
-                  "summary": "Wait for the thread's run to end (POST /v1/t3/tools/t3_thread_wait).",
+                  "summary": "Wait up to five minutes for the thread's run to end (POST /v1/t3/tools/t3_thread_wait).",
                   "value": {
                     "threadId": "0b7e4d52-6a2f-4c3e-8d1a-5f9b2c7e3a40",
                     "timeoutMs": 300000
@@ -1569,16 +1582,49 @@
                 },
                 "example": {
                   "result": {
-                    "threadId": "0b7e4d52-6a2f-4c3e-8d1a-5f9b2c7e3a40",
-                    "projectId": "6f1c2f9e-3c51-4b1e-9a43-1d2b9e7c0a11",
-                    "runId": "run-1",
-                    "status": "running"
+                    "threadId": "mcp:launch:c1d42fd5d8a0cf89c170443c3bea059b97e9e2398d756c8d40684388b2609537",
+                    "projectId": "ef58f128-6078-450f-9b0b-543fb5659046",
+                    "runId": "run:thread:mcp%3Alaunch%3Ac1d4:ordinal:1",
+                    "status": "preparing"
                   },
                   "rewritten": [
                     "modelSelection",
                     "runtimeMode",
                     "interactionMode"
-                  ]
+                  ],
+                  "pinned": {
+                    "modelSelection": {
+                      "sent": {
+                        "instanceId": "claudeAgent",
+                        "model": "claude-opus-5-5",
+                        "options": [
+                          {
+                            "id": "effort",
+                            "value": "max"
+                          }
+                        ]
+                      },
+                      "used": {
+                        "instanceId": "claudeAgent",
+                        "model": "claude-opus-5-5",
+                        "options": [
+                          {
+                            "id": "effort",
+                            "value": "high"
+                          }
+                        ]
+                      }
+                    },
+                    "runtimeMode": {
+                      "sent": null,
+                      "used": "full-access"
+                    },
+                    "interactionMode": {
+                      "sent": null,
+                      "used": "default"
+                    }
+                  },
+                  "note": "This box pins muse's threads to model claude-opus-5-5, effort high, permission mode bypassPermissions, the box defaults its owner chose. Values you send for these are replaced, not refused."
                 }
               }
             }
@@ -1665,7 +1711,7 @@
         ],
         "operationId": "mcpPost",
         "summary": "Send one MCP message to your own T3 Code server.",
-        "description": "MCP streamable HTTP pass-through to your T3 Code server: the T3 of the OS user your token maps to. The tools are T3's own (t3_thread_launch, t3_thread_send, t3_thread_wait, t3_thread_read, t3_thread_list, t3_pending_request, t3_thread_interrupt, t3_attachment_prepare_upload, and the rest `tools/list` returns). The bearer is your agent-api token; agent-api holds the T3 credential.\n\nPoint any MCP client at this URL. Send `initialize` first; the answer's `mcp-session-id` header is your session, to send on every later message with `mcp-protocol-version`. A session is yours alone and survives a T3 restart. One JSON-RPC message per request: batches are refused.\n\nTwo things are changed on the way. If this box pins your launch settings (the same pins `POST /v1/conversations` applies), `t3_thread_launch` gets them: the pinned model in `modelSelection`, the pinned effort as its `effort` option, and the pinned permission mode as `runtimeMode` and `interactionMode` (bypassPermissions is full-access, acceptEdits is auto-accept-edits, default is approval-required, plan is approval-required in plan mode). A pin of `inherit` is this box's default model and effort, whatever model you name. The same pins apply to `delegate_task` and `create_threads` (their `target`, `runtimeMode` and `interactionMode`), and the model and effort pins to a `modelSelection` sent to `t3_thread_configure`, so a pinned thread keeps its model. And a wait (`timeoutMs` on t3_thread_wait, t3_background_wait or any tool) is held to 300000 ms, the same 300-second ceiling `?wait=` has; when it runs out, T3 answers with `timedOut: true` and you wait again.\n\nT3's answers come back as T3 sent them: its status, its body, and its JSON-RPC and tool errors. agent-api's own failures (T3 unreachable, no T3 credential) are JSON-RPC errors with a 5xx status.",
+        "description": "MCP streamable HTTP pass-through to your T3 Code server: the T3 of the OS user your token maps to. The tools are T3's own (t3_thread_launch, t3_thread_send, t3_thread_wait, t3_thread_read, t3_thread_list, t3_pending_request, t3_thread_interrupt, t3_attachment_prepare_upload, and the rest `tools/list` returns). The bearer is your agent-api token; agent-api holds the T3 credential.\n\nPoint any MCP client at this URL. Send `initialize` first; the answer's `mcp-session-id` header is your session, to send on every later message with `mcp-protocol-version`. A session is yours alone and survives a T3 restart. One JSON-RPC message per request: batches are refused.\n\nTwo things are changed on the way. If this box pins your launch settings (the same pins `POST /v1/conversations` applies), `t3_thread_launch` gets them: the pinned model in `modelSelection`, the pinned effort as its `effort` option, and the pinned permission mode as `runtimeMode` and `interactionMode` (bypassPermissions is full-access, acceptEdits is auto-accept-edits, default is approval-required, plan is approval-required in plan mode). A pin of `inherit` is this box's default model and effort, whatever model you name. The same pins apply to `delegate_task` and `create_threads` (their `target`, `runtimeMode` and `interactionMode`), and the model and effort pins to a `modelSelection` sent to `t3_thread_configure`, so a pinned thread keeps its model. And a `timeoutMs` over 300000 ms, on any tool, is lowered to it, the same 300-second ceiling `?wait=` has. T3 itself accepts at most 45000 ms on t3_thread_wait and waits 30 s when you name none; when a wait runs out, T3 answers with `timedOut: true` and you wait again. `POST /v1/t3/tools/t3_thread_wait` takes up to 300000 in one request.\n\nT3's answers come back as T3 sent them: its status, its body, and its JSON-RPC and tool errors. agent-api's own failures (T3 unreachable, no T3 credential) are JSON-RPC errors with a 5xx status.",
         "parameters": [
           {
             "name": "mcp-session-id",
@@ -2785,7 +2831,27 @@
               "type": "string",
               "description": "One argument's name."
             },
-            "description": "The arguments agent-api changed before T3 saw them: your pinned `modelSelection`, `runtimeMode` or `interactionMode`, or a `timeoutMs` held to 300000. Absent when nothing changed."
+            "description": "The arguments agent-api changed before T3 saw them: your pinned `modelSelection`, `runtimeMode`, `interactionMode` or `target`, or a `timeoutMs` over 300000 lowered to it. Absent when nothing changed."
+          },
+          "pinned": {
+            "type": "object",
+            "description": "For each top-level argument a pin replaced: `sent`, what you sent (null when you sent nothing), and `used`, what T3 got. A value you asked for and lost shows here beside a default filled in. Absent when no pin changed anything.",
+            "additionalProperties": {
+              "type": "object",
+              "description": "One replaced argument.",
+              "properties": {
+                "sent": {
+                  "description": "What you sent, or null."
+                },
+                "used": {
+                  "description": "What T3 got."
+                }
+              }
+            }
+          },
+          "note": {
+            "type": "string",
+            "description": "Present with `pinned`: what this box forces on your threads and why, in words."
           }
         }
       },

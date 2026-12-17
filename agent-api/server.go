@@ -115,6 +115,9 @@ type Server struct {
 	// DelegationCreators names the Callers that may create a delegation, from
 	// TL_DELEGATION_CREATORS. Empty, nobody can, and the feature is off.
 	DelegationCreators map[string]bool
+	// T3OnlyCallers names the Callers whose new sessions open in T3, from
+	// TL_T3_ONLY_CALLERS: POST /v1/conversations refuses them with 410.
+	T3OnlyCallers map[string]bool
 	// CallerPins forces launch settings on named callers' new conversations,
 	// from TL_CALLER_PINS (pins.go). A caller with no entry chooses freely.
 	CallerPins map[string]callerPin

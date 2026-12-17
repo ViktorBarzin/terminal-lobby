@@ -186,6 +186,11 @@ type createRequest struct {
 
 // createConversation serves POST /v1/conversations.
 func (s *Server) createConversation(c *call) (any, error) {
+	if s.T3OnlyCallers[c.id.Header] {
+		return nil, gone("new sessions for %s open in T3 Code, not tmux: POST /v1/t3/tools/t3_thread_launch "+
+			"with projectId, title and message (GET /v1/t3/tools lists every tool). "+
+			"Your existing conversations still take messages", c.id.Header)
+	}
 	var req createRequest
 	if err := c.decode(&req); err != nil {
 		return nil, err

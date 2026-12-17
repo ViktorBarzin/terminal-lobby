@@ -45,7 +45,27 @@ type t3CallResult struct {
 	// Rewritten names the arguments agent-api changed before T3 saw them:
 	// a pinned model or mode, or a wait held to the ceiling.
 	Rewritten []string `json:"rewritten,omitempty"`
+	// Pinned shows, for each argument a pin replaced, what the caller sent
+	// (null when it sent nothing) and what T3 got, so a value the caller
+	// asked for and lost is told apart from a default filled in.
+	Pinned map[string]pinnedArg `json:"pinned,omitempty"`
+	// Note says in words why Pinned is there.
+	Note string `json:"note,omitempty"`
 }
+
+type pinnedArg struct {
+	Sent any `json:"sent"`
+	Used any `json:"used"`
+}
+
+// pinnableArgs are the top-level arguments a pin can replace
+// (rewriteToolArgs). Nested ones, create_threads' threads[i], are named in
+// Rewritten only.
+var pinnableArgs = []string{"modelSelection", "runtimeMode", "interactionMode", "target"}
+
+// t3WaitChunk is the longest t3_thread_wait T3 accepts (v0.1.16: "max
+// 45000"). A longer wait asked of this door is several of these.
+const t3WaitChunk = 45000
 
 func (s *Server) t3Ready(c *call) error {
 	switch {
@@ -96,11 +116,29 @@ func (s *Server) callT3Tool(c *call) (any, error) {
 		p = resolveMCPPin(p, s.Models)
 		pin = &p
 	}
+	sent := map[string]any{}
+	for _, k := range pinnableArgs {
+		sent[k] = args[k]
+	}
 	c.rewritten = rewriteToolArgs(name, args, pin, maxWaitSeconds*1000)
+	var pinned map[string]pinnedArg
+	for _, k := range c.rewritten {
+		if _, top := sent[k]; top {
+			if pinned == nil {
+				pinned = map[string]pinnedArg{}
+			}
+			pinned[k] = pinnedArg{Sent: sent[k], Used: args[k]}
+		}
+	}
 
 	ctx, cancel := context.WithTimeout(c.r.Context(), mcpForwardTimeout)
 	defer cancel()
-	out, err := s.T3.Call(ctx, c.id.OSUser, name, args)
+	var out json.RawMessage
+	if name == "t3_thread_wait" {
+		out, err = s.waitT3(ctx, c.id.OSUser, args)
+	} else {
+		out, err = s.T3.Call(ctx, c.id.OSUser, name, args)
+	}
 	if err != nil {
 		return nil, t3CallError(c, err)
 	}
@@ -116,7 +154,54 @@ func (s *Server) callT3Tool(c *call) (any, error) {
 	// A t3_thread_read page runs to megabytes, and it is the thread's
 	// words: the trace keeps the size, as /mcp's does.
 	c.traceResponse = map[string]any{"bytes": len(out), "rewritten": c.rewritten}
-	return t3CallResult{Result: out, Rewritten: c.rewritten}, nil
+	res := t3CallResult{Result: out, Rewritten: c.rewritten, Pinned: pinned}
+	if pinned != nil {
+		res.Note = pinNote(c.id.Header, *pin)
+	}
+	return res, nil
+}
+
+// pinNote says what this box forces on the caller.
+func pinNote(caller string, p callerPin) string {
+	var parts []string
+	if p.Model != "" {
+		parts = append(parts, "model "+p.Model)
+	}
+	if p.Effort != "" {
+		parts = append(parts, "effort "+p.Effort)
+	}
+	if p.PermissionMode != "" {
+		parts = append(parts, "permission mode "+p.PermissionMode)
+	}
+	return fmt.Sprintf("This box pins %s's threads to %s, the box defaults its owner chose. "+
+		"Values you send for these are replaced, not refused.", caller, strings.Join(parts, ", "))
+}
+
+// waitT3 runs t3_thread_wait for up to the caller's timeoutMs, which may be
+// longer than the 45 s T3 accepts in one call: it waits in chunks of at most
+// t3WaitChunk and stops at the first answer that has not timed out. With no
+// timeoutMs, or one T3 accepts, it is one call.
+func (s *Server) waitT3(ctx context.Context, user string, args map[string]any) (json.RawMessage, error) {
+	n, _ := args["timeoutMs"].(json.Number)
+	budget, err := n.Int64()
+	if err != nil || budget <= t3WaitChunk {
+		return s.T3.Call(ctx, user, "t3_thread_wait", args)
+	}
+	for {
+		chunk := min(budget, t3WaitChunk)
+		args["timeoutMs"] = chunk
+		out, err := s.T3.Call(ctx, user, "t3_thread_wait", args)
+		if err != nil {
+			return nil, err
+		}
+		budget -= chunk
+		var r struct {
+			TimedOut bool `json:"timedOut"`
+		}
+		if json.Unmarshal(out, &r) != nil || !r.TimedOut || budget <= 0 {
+			return out, nil
+		}
+	}
 }
 
 // toolArgs reads the body as the tool's arguments: one JSON object, or

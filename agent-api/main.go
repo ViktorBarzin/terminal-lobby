@@ -178,6 +178,10 @@ func main() {
 			name, p.Model, p.Effort, p.PermissionMode)
 	}
 	srv.CallerPins = pins
+	srv.T3OnlyCallers = t3OnlyCallers(os.Getenv)
+	for name := range srv.T3OnlyCallers {
+		log.Printf("agent-api: %s opens new sessions in T3; POST /v1/conversations refuses it", name)
+	}
 	go store.SweepEvery(delegationSweepInterval)
 	if len(srv.DelegationCreators) == 0 {
 		log.Printf("agent-api: delegations are off: TL_DELEGATION_CREATORS names no Caller (store %s)", delegationsPath)
