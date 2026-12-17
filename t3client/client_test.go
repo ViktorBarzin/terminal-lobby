@@ -237,3 +237,36 @@ func TestParseRPCEventStream(t *testing.T) {
 		t.Fatalf("result %s", msg.Result)
 	}
 }
+
+func TestListToolsReturnsT3sListAndPassesTheCursor(t *testing.T) {
+	f := newFakeT3(t)
+	c, _, m := newTestClient(t, f)
+	ctx := context.Background()
+	out, err := c.ListTools(ctx, "wizard", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		Tools []struct {
+			Name        string         `json:"name"`
+			InputSchema map[string]any `json:"inputSchema"`
+		} `json:"tools"`
+	}
+	if err := json.Unmarshal(out, &got); err != nil || len(got.Tools) != 1 || got.Tools[0].Name != "t3_thread_list" || got.Tools[0].InputSchema["type"] != "object" {
+		t.Fatalf("ListTools = %s, %v", out, err)
+	}
+	if _, err := c.ListTools(ctx, "wizard", "page-2"); err != nil {
+		t.Fatal(err)
+	}
+	f.mu.Lock()
+	cursors := append([]string(nil), f.listCursors...)
+	f.mu.Unlock()
+	if len(cursors) != 2 || cursors[0] != "" || cursors[1] != "page-2" {
+		t.Fatalf("cursors sent = %q, want [\"\" \"page-2\"]", cursors)
+	}
+	var buf bytes.Buffer
+	m.Render(&buf)
+	if !strings.Contains(buf.String(), `tl_t3_calls_total{result="ok",service="tmux-api",tool="tools/list",user="wizard"} 2`) {
+		t.Fatalf("no tools/list call counted:\n%s", buf.String())
+	}
+}

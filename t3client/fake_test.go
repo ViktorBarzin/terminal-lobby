@@ -37,6 +37,8 @@ type fakeT3 struct {
 	// lose404 forgets every session before each tools/call, so every
 	// tool call answers 404.
 	lose404 bool
+	// listCursors records the cursor each tools/list asked for.
+	listCursors []string
 }
 
 type fakeCall struct {
@@ -244,8 +246,21 @@ func (f *fakeT3) serveMCP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(202)
 		return
 	}
+	if msg.Method == "tools/list" {
+		var lp struct {
+			Cursor string `json:"cursor"`
+		}
+		json.Unmarshal(msg.Params, &lp)
+		f.mu.Lock()
+		f.listCursors = append(f.listCursors, lp.Cursor)
+		f.mu.Unlock()
+		writeJSON(w, 200, map[string]any{"jsonrpc": "2.0", "id": msg.ID, "result": map[string]any{
+			"tools": []any{map[string]any{"name": "t3_thread_list", "description": "List threads.",
+				"inputSchema": map[string]any{"type": "object"}}}}})
+		return
+	}
 	if msg.Method != "tools/call" {
-		writeJSON(w, 200, map[string]any{"jsonrpc": "2.0", "id": msg.ID, "result": map[string]any{"tools": []any{}}})
+		writeJSON(w, 200, map[string]any{"jsonrpc": "2.0", "id": msg.ID, "error": map[string]any{"code": -32601, "message": "Method not found"}})
 		return
 	}
 	var p struct {

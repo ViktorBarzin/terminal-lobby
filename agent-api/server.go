@@ -125,9 +125,9 @@ type Server struct {
 	// shrinks it so a cap is reached in three requests rather than twenty.
 	DelegationCaps delegationCaps
 
-	// T3 forwards /mcp to the caller's user's T3 (mcp.go). Nil, /mcp
-	// answers 503.
-	T3 mcpForwarder
+	// T3 is the caller's user's T3: /mcp forwards to it (mcp.go) and
+	// /v1/t3/tools calls it (t3tools.go). Nil, both answer 503.
+	T3 t3Client
 	// Metrics is the Prometheus surface GET /metrics serves; the T3 client
 	// writes its call counts to it. Nil serves an empty scrape.
 	Metrics *telemetry.Metrics
@@ -194,6 +194,9 @@ type apiError struct {
 	// RetryAfter, when set, is sent as a Retry-After header: the one refusal
 	// that comes with a time it stops applying.
 	RetryAfter time.Duration
+	// Code, when set, is sent beside the message as "code": T3's own
+	// failure code on a refused tool call, for a caller to branch on.
+	Code string
 }
 
 func (e *apiError) Error() string { return e.Msg }
@@ -265,6 +268,11 @@ type call struct {
 	event string
 	// reason travels with an undelivered event, so the alert can say why.
 	reason string
+	// The REST door's T3 fields (t3tools.go), the same ones /mcp records.
+	tool      string
+	threadID  string
+	result    string
+	rewritten []string
 	// traceResponse overrides what the trace records as the response. Set it
 	// where the response body is unbounded — a transcript, a session list —
 	// so one request cannot write a megabyte into trace.jsonl. Left nil, the
@@ -325,6 +333,8 @@ func (s *Server) Routes() http.Handler {
 	v1.Handle("POST /v1/delegations/{id}/sent", s.handle("POST /v1/delegations/{id}/sent", s.markDelegationSent))
 	v1.Handle("POST /v1/delegations/{id}/undelivered", s.handle("POST /v1/delegations/{id}/undelivered", s.markDelegationUndelivered))
 	v1.Handle("POST /v1/delegations/{id}/result", s.handle("POST /v1/delegations/{id}/result", s.postDelegationResult))
+	v1.Handle("GET /v1/t3/tools", s.handle("GET /v1/t3/tools", s.listT3Tools))
+	v1.Handle("POST /v1/t3/tools/{name}", s.handle("POST /v1/t3/tools/{name}", s.callT3Tool))
 
 	root := http.NewServeMux()
 	root.Handle("/v1/", s.requireAuth(v1))
@@ -477,7 +487,11 @@ func (s *Server) reply(w http.ResponseWriter, c *call, entry TraceEntry, start t
 		} else {
 			status = http.StatusInternalServerError
 		}
-		payload = map[string]string{"error": herr.Error()}
+		body := map[string]string{"error": herr.Error()}
+		if ae != nil && ae.Code != "" {
+			body["code"] = ae.Code
+		}
+		payload = body
 	} else {
 		payload = out
 	}
@@ -486,6 +500,7 @@ func (s *Server) reply(w http.ResponseWriter, c *call, entry TraceEntry, start t
 	entry.TaskID = c.taskID
 	entry.ConversationID = c.conversationID
 	entry.DelegationID = c.delegationID
+	entry.Tool, entry.ThreadID, entry.Result, entry.Rewritten = c.tool, c.threadID, c.result, c.rewritten
 	// An event names a change that happened, so a refused write has none.
 	if herr == nil {
 		entry.Event = c.event

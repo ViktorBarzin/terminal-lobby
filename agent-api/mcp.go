@@ -37,10 +37,14 @@ import (
 	"terminal-lobby/t3client"
 )
 
-// mcpForwarder is the part of *t3client.Client the pass-through uses.
-type mcpForwarder interface {
+// t3Client is the part of *t3client.Client agent-api uses: Forward and
+// EndForward for the /mcp pass-through, Call and ListTools for the REST door
+// (t3tools.go).
+type t3Client interface {
 	Forward(ctx context.Context, r t3client.ForwardRequest) (t3client.ForwardResponse, error)
 	EndForward(ctx context.Context, callerID, user, sessionID string)
+	Call(ctx context.Context, user, tool string, args any) (json.RawMessage, error)
+	ListTools(ctx context.Context, user, cursor string) (json.RawMessage, error)
 }
 
 // mcpForwardTimeout bounds one forwarded message. Waits are capped at

@@ -133,8 +133,14 @@ func (f *fakeT3MCP) serve(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(202)
 		return
 	}
+	if msg.Method == "tools/list" {
+		reply(map[string]any{"result": map[string]any{"tools": []any{map[string]any{
+			"name": "t3_thread_read", "description": "Read any thread by id.",
+			"inputSchema": map[string]any{"type": "object", "properties": map[string]any{"threadId": map[string]any{"type": "string"}}}}}}})
+		return
+	}
 	if msg.Method != "tools/call" {
-		reply(map[string]any{"result": map[string]any{"tools": []any{}}})
+		reply(map[string]any{"error": map[string]any{"code": -32601, "message": "Method not found"}})
 		return
 	}
 	f.mu.Lock()

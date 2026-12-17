@@ -329,20 +329,7 @@ func rewriteMCPBody(body []byte, pin *callerPin, capMs int64) ([]byte, []string)
 		a = decoded
 	}
 
-	var changed []string
-	if pin != nil {
-		switch name {
-		case "t3_thread_launch":
-			changed = append(changed, pinLaunchArgs(a, *pin)...)
-		case "t3_thread_configure":
-			changed = append(changed, pinConfigureArgs(a, *pin)...)
-		case "delegate_task":
-			changed = append(changed, pinTaskArgs(a, *pin)...)
-		case "create_threads":
-			changed = append(changed, pinCreateThreadsArgs(a, *pin)...)
-		}
-	}
-	changed = append(changed, capWaitArgs(name, a, capMs)...)
+	changed := rewriteToolArgs(name, a, pin, capMs)
 	if len(changed) == 0 {
 		return body, nil
 	}
@@ -359,6 +346,26 @@ func rewriteMCPBody(body []byte, pin *callerPin, capMs int64) ([]byte, []string)
 		return body, nil
 	}
 	return out, changed
+}
+
+// rewriteToolArgs applies the pin and the wait cap to one tool's arguments,
+// in place, and names what changed. /mcp and POST /v1/t3/tools/{name} both
+// go through it, so the two doors cannot pin differently.
+func rewriteToolArgs(name string, a map[string]any, pin *callerPin, capMs int64) []string {
+	var changed []string
+	if pin != nil {
+		switch name {
+		case "t3_thread_launch":
+			changed = append(changed, pinLaunchArgs(a, *pin)...)
+		case "t3_thread_configure":
+			changed = append(changed, pinConfigureArgs(a, *pin)...)
+		case "delegate_task":
+			changed = append(changed, pinTaskArgs(a, *pin)...)
+		case "create_threads":
+			changed = append(changed, pinCreateThreadsArgs(a, *pin)...)
+		}
+	}
+	return append(changed, capWaitArgs(name, a, capMs)...)
 }
 
 // decodeArgs reads a JSON object keeping numbers as written, so an id or a

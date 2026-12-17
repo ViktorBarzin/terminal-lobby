@@ -2,9 +2,9 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Terminal Lobby agent-api",
-    "version": "1.5.4",
+    "version": "1.6.0",
     "summary": "Start and drive Claude Code conversations on the devvm over HTTP.",
-    "description": "agent-api is Terminal Lobby's machine-facing interface. Terminal Lobby keeps Claude Code conversations alive in tmux on a developer workstation and serves them to a browser; this API serves the same conversations to a program.\n\nHow to use it, in the order a client needs to learn it:\n\n1. Authenticate every request with `Authorization: Bearer <token>`. The token names one caller and resolves to one operating-system account; every conversation you see and create belongs to that account.\n2. `POST /v1/conversations` starts a conversation. You choose the working directory, the model, the reasoning effort and the permission mode. The working directory must be inside that account's `code` directory.\n3. `POST /v1/conversations/{id}/messages` sends a message. To send images or files with it, post `multipart/form-data` with a `text` field and one `file` part per file; each file is stored on the workstation and its path is added to the message. It returns immediately with a task id, because a turn takes minutes and sometimes hours. Add `?wait=N` (up to 300 seconds) to hold the request until the turn settles: a short turn then comes back as the finished task in one request.\n4. `GET /v1/tasks/{id}` polls that task until its status is `done`, `failed` or `cancelled`. Add `?wait=N` to make it a long-poll that returns as soon as the status moves, so each poll you pay for reports a change. On `needs_input` the agent is blocked on a question, which the task carries with its kind and options; answer a permission prompt or a plan approval with `POST /v1/tasks/{id}/answer`, and relay anything else to a person.\n5. `GET /v1/conversations/{id}/transcript?after=<index>` reads only what was said since you last looked.\n\nTwo rules worth knowing before you write the client. A conversation processes one turn at a time: a second message to a busy conversation is queued, not interleaved, and different conversations run concurrently. And a conversation someone started at the keyboard is listable and readable but not writable — `POST .../messages` against one is refused with 403. A conversation you created stays yours until you delete it with `DELETE /v1/conversations/{id}`; if it goes 24 hours without a turn the workstation suspends it to free the memory, and your next message resumes it before the turn runs, which adds a few seconds.\n\nDelegations run the other way. A session on the workstation can hand a Caller work only that Caller can do, such as reaching a person on a channel it holds. The workstation sends the Caller a message carrying the task and a callback; the Caller does the work and answers with `POST /v1/delegations/{id}/result`, using the same bearer token as every other request. `GET /v1/delegations?status=sent` lists what is waiting on you. A result posted after the delegation's expiry is refused with 410: drop the work, nobody is waiting for it.",
+    "description": "agent-api is Terminal Lobby's machine-facing interface. Terminal Lobby keeps Claude Code conversations alive in tmux on a developer workstation and serves them to a browser; this API serves the same conversations to a program.\n\nHow to use it, in the order a client needs to learn it:\n\n1. Authenticate every request with `Authorization: Bearer <token>`. The token names one caller and resolves to one operating-system account; every conversation you see and create belongs to that account.\n2. `POST /v1/conversations` starts a conversation. You choose the working directory, the model, the reasoning effort and the permission mode. The working directory must be inside that account's `code` directory.\n3. `POST /v1/conversations/{id}/messages` sends a message. To send images or files with it, post `multipart/form-data` with a `text` field and one `file` part per file; each file is stored on the workstation and its path is added to the message. It returns immediately with a task id, because a turn takes minutes and sometimes hours. Add `?wait=N` (up to 300 seconds) to hold the request until the turn settles: a short turn then comes back as the finished task in one request.\n4. `GET /v1/tasks/{id}` polls that task until its status is `done`, `failed` or `cancelled`. Add `?wait=N` to make it a long-poll that returns as soon as the status moves, so each poll you pay for reports a change. On `needs_input` the agent is blocked on a question, which the task carries with its kind and options; answer a permission prompt or a plan approval with `POST /v1/tasks/{id}/answer`, and relay anything else to a person.\n5. `GET /v1/conversations/{id}/transcript?after=<index>` reads only what was said since you last looked.\n\nTwo rules worth knowing before you write the client. A conversation processes one turn at a time: a second message to a busy conversation is queued, not interleaved, and different conversations run concurrently. And a conversation someone started at the keyboard is listable and readable but not writable — `POST .../messages` against one is refused with 403. A conversation you created stays yours until you delete it with `DELETE /v1/conversations/{id}`; if it goes 24 hours without a turn the workstation suspends it to free the memory, and your next message resumes it before the turn runs, which adds a few seconds.\n\nDelegations run the other way. A session on the workstation can hand a Caller work only that Caller can do, such as reaching a person on a channel it holds. The workstation sends the Caller a message carrying the task and a callback; the Caller does the work and answers with `POST /v1/delegations/{id}/result`, using the same bearer token as every other request. `GET /v1/delegations?status=sent` lists what is waiting on you. A result posted after the delegation's expiry is refused with 410: drop the work, nobody is waiting for it.\n\nT3 Code threads have two doors. `POST /v1/t3/tools/{name}` runs one T3 tool per request: the tool's arguments are the JSON body, T3's answer comes back under `result`, and there is no handshake or session to keep. `GET /v1/t3/tools` lists every tool with its input schema. `POST /mcp` offers the same tools to an MCP client. Both reach the T3 of the account your token maps to, under the same pins.",
     "license": {
       "name": "AGPL-3.0-or-later"
     }
@@ -1414,6 +1414,250 @@
         }
       }
     },
+    "/v1/t3/tools": {
+      "get": {
+        "tags": [
+          "t3"
+        ],
+        "operationId": "listT3Tools",
+        "summary": "List the T3 tools you can call, with their input schemas.",
+        "description": "T3's own tool list from the T3 of the account your token maps to. Each tool's `inputSchema` is the JSON Schema of the body `POST /v1/t3/tools/{name}` takes. The list changes as T3 is upgraded, so read it rather than hard-coding it. Some tools act on \"this thread\" when you omit `threadId`; from outside a thread, name the thread. `delegate_task` and `create_threads` refuse a caller outside a thread (`thread_credential_required`): use `t3_thread_launch`.",
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "The `nextCursor` of the previous page.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The tools.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/T3ToolList"
+                },
+                "example": {
+                  "tools": [
+                    {
+                      "name": "t3_thread_read",
+                      "description": "Read any thread by id. View `messages` (default) or `activity` (all items).",
+                      "inputSchema": {
+                        "type": "object",
+                        "properties": {
+                          "threadId": {
+                            "type": "string"
+                          },
+                          "view": {
+                            "type": "string",
+                            "enum": [
+                              "messages",
+                              "activity"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "threadId"
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "502": {
+            "description": "agent-api could not reach your T3 or get a credential for it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "wizard's T3 could not be reached: connection refused"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "This box has no T3 pass-through.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "the T3 pass-through is not configured on this box"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/t3/tools/{name}": {
+      "post": {
+        "tags": [
+          "t3"
+        ],
+        "operationId": "callT3Tool",
+        "summary": "Run one T3 tool and get its answer.",
+        "description": "Runs the named T3 tool on the T3 of the account your token maps to and returns T3's answer under `result`. The body is the tool's arguments as one JSON object (its `inputSchema` in `GET /v1/t3/tools`); no body means no arguments. No `initialize` and no session: agent-api keeps the MCP session itself.\n\nThe common flow: `t3_project_list` to find a `projectId` by `workspaceRoot`; `t3_thread_launch` with `projectId`, `title` and `message` to start a thread (the answer has `threadId` and `runId`); `t3_thread_wait` with `threadId` to block until the run ends (held to 300 s, then `timedOut: true`, so wait again); `t3_thread_read` to read what it said; `t3_thread_send` for the next message; `t3_thread_list` with `allProjects: true` or `t3_thread_search` to find threads; `t3_pending_request` for a question the thread is waiting on.\n\nYour pins apply as on `/mcp`: a pinned model, effort and permission mode replace what you send to `t3_thread_launch`, `t3_thread_configure`, `delegate_task` and `create_threads`, and any `timeoutMs` is held to 300000. `rewritten` names what changed.\n\nT3's refusals keep T3's words: 422 with T3's `code` when the tool refused (a thread that does not exist, an argument T3 rejects), 404 for a tool T3 does not have, 400 when T3's schema rejects the arguments.",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "description": "The tool's name, as `GET /v1/t3/tools` lists it.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,63}$"
+            },
+            "example": "t3_thread_launch"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "The tool's arguments."
+              },
+              "examples": {
+                "launch": {
+                  "summary": "Start a thread in the infra project (POST /v1/t3/tools/t3_thread_launch).",
+                  "value": {
+                    "projectId": "6f1c2f9e-3c51-4b1e-9a43-1d2b9e7c0a11",
+                    "title": "Check the backups",
+                    "message": "Check last night's backups and tell me what failed.",
+                    "clientRequestId": "muse-2026-12-17-backups"
+                  }
+                },
+                "wait": {
+                  "summary": "Wait for the thread's run to end (POST /v1/t3/tools/t3_thread_wait).",
+                  "value": {
+                    "threadId": "0b7e4d52-6a2f-4c3e-8d1a-5f9b2c7e3a40",
+                    "timeoutMs": 300000
+                  }
+                },
+                "read": {
+                  "summary": "Read the thread's messages (POST /v1/t3/tools/t3_thread_read).",
+                  "value": {
+                    "threadId": "0b7e4d52-6a2f-4c3e-8d1a-5f9b2c7e3a40",
+                    "view": "messages"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "T3's answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/T3ToolResult"
+                },
+                "example": {
+                  "result": {
+                    "threadId": "0b7e4d52-6a2f-4c3e-8d1a-5f9b2c7e3a40",
+                    "projectId": "6f1c2f9e-3c51-4b1e-9a43-1d2b9e7c0a11",
+                    "runId": "run-1",
+                    "status": "running"
+                  },
+                  "rewritten": [
+                    "modelSelection",
+                    "runtimeMode",
+                    "interactionMode"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "T3 has no tool by that name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Tool 't3_thread_rede' not found (GET /v1/t3/tools lists the tools)"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "T3 refused the call; `code` is T3's failure code.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "no such thread",
+                  "code": "thread_not_found"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "agent-api could not reach your T3 or get a credential for it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "wizard's T3 could not be reached: connection refused"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "This box has no T3 pass-through.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "the T3 pass-through is not configured on this box"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "T3 did not answer in time.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "wizard's T3 did not answer in time"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/mcp": {
       "post": {
         "tags": [
@@ -1924,6 +2168,10 @@
           "error": {
             "type": "string",
             "description": "What was wrong, in words meant to be shown to a person."
+          },
+          "code": {
+            "type": "string",
+            "description": "T3's own failure code when T3 refused a tool call (`POST /v1/t3/tools/{name}` with 422), such as `thread_not_found`. Absent on every other refusal."
           }
         }
       },
@@ -2518,6 +2766,47 @@
             "items": {
               "$ref": "#/components/schemas/Delegation"
             }
+          }
+        }
+      },
+      "T3ToolResult": {
+        "type": "object",
+        "description": "The answer to one T3 tool call.",
+        "required": [
+          "result"
+        ],
+        "properties": {
+          "result": {
+            "description": "T3's structured answer, exactly as T3 sent it. Its shape is the tool's own; the tool's description in `GET /v1/t3/tools` says what it holds."
+          },
+          "rewritten": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "description": "One argument's name."
+            },
+            "description": "The arguments agent-api changed before T3 saw them: your pinned `modelSelection`, `runtimeMode` or `interactionMode`, or a `timeoutMs` held to 300000. Absent when nothing changed."
+          }
+        }
+      },
+      "T3ToolList": {
+        "type": "object",
+        "description": "T3's tools/list result, as T3 sent it.",
+        "required": [
+          "tools"
+        ],
+        "properties": {
+          "tools": {
+            "type": "array",
+            "description": "One entry per tool: `name`, `description` and `inputSchema` (a JSON Schema for the request body of `POST /v1/t3/tools/{name}`).",
+            "items": {
+              "type": "object",
+              "description": "One tool: `name`, `description`, `inputSchema`."
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "description": "Present when T3 has more tools; pass it back as `?cursor=`."
           }
         }
       }

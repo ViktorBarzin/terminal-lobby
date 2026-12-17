@@ -170,45 +170,76 @@ func (c *Client) call(ctx context.Context, user, tool string, args any) (json.Ra
 	if args == nil {
 		args = map[string]any{}
 	}
-	params, err := json.Marshal(map[string]any{"name": tool, "arguments": args})
+	msg, err := c.rpc(ctx, user, "tools/call", map[string]any{"name": tool, "arguments": args})
 	if err != nil {
 		return nil, err
 	}
+	return toolResult(tool, msg)
+}
+
+// ListTools returns T3's tools/list result for user as T3 sent it:
+// {"tools": [{name, description, inputSchema, ...}], "nextCursor"?}. A
+// non-empty cursor asks for the page after it.
+func (c *Client) ListTools(ctx context.Context, user, cursor string) (json.RawMessage, error) {
+	ctx, cancel := c.withTimeout(ctx)
+	defer cancel()
+	params := map[string]any{}
+	if cursor != "" {
+		params["cursor"] = cursor
+	}
+	msg, err := c.rpc(ctx, user, "tools/list", params)
+	if err == nil && msg.Error != nil {
+		err = msg.Error
+	}
+	c.record(user, "tools/list", err)
+	if err != nil {
+		return nil, err
+	}
+	return msg.Result, nil
+}
+
+// rpc sends one JSON-RPC request on user's session and returns T3's answer,
+// renewing the credential once on a 401 and re-initializing once on a 404.
+func (c *Client) rpc(ctx context.Context, user, method string, params any) (rpcMessage, error) {
+	raw, err := json.Marshal(params)
+	if err != nil {
+		return rpcMessage{}, err
+	}
 	id := c.nextID.Add(1)
-	body, _ := json.Marshal(rpcRequest{JSONRPC: "2.0", ID: id, Method: "tools/call", Params: params})
+	body, _ := json.Marshal(rpcRequest{JSONRPC: "2.0", ID: id, Method: method, Params: raw})
 
 	base, err := c.cfg.Locator.BaseURL(user)
 	if err != nil {
-		return nil, err
+		return rpcMessage{}, err
 	}
 	var renewed, reinit bool
 	for {
 		tok, err := c.cfg.Credentials.Token(ctx, user, base)
 		if err != nil {
-			return nil, &AuthError{err}
+			return rpcMessage{}, &AuthError{err}
 		}
 		sid, err := c.session(ctx, user, base, tok)
 		var he *HTTPError
 		if errors.As(err, &he) && he.Status == http.StatusUnauthorized && !renewed {
 			renewed = true
 			if _, err := c.cfg.Credentials.Renew(ctx, user, base, tok); err != nil {
-				return nil, &AuthError{err}
+				return rpcMessage{}, &AuthError{err}
 			}
 			continue
 		}
 		if err != nil {
-			return nil, err
+			return rpcMessage{}, err
 		}
 		resp, err := c.post(ctx, base, tok, sid, body)
 		if err != nil {
-			return nil, err
+			return rpcMessage{}, err
 		}
 		switch {
 		case resp.status == http.StatusUnauthorized && !renewed:
 			renewed = true
 			c.dropSession(user, sid)
 			if _, err := c.cfg.Credentials.Renew(ctx, user, base, tok); err != nil {
-				return nil, &AuthError{err}
+				return rpcMessage{}, &AuthError{err}
 			}
 			continue
 		case resp.status == http.StatusNotFound && !reinit:
@@ -216,13 +247,9 @@ func (c *Client) call(ctx context.Context, user, tool string, args any) (json.Ra
 			c.dropSession(user, sid)
 			continue
 		case resp.status != http.StatusOK:
-			return nil, &HTTPError{resp.status, errorMessage(resp.body)}
+			return rpcMessage{}, &HTTPError{resp.status, errorMessage(resp.body)}
 		}
-		msg, err := parseRPC(resp.header.Get("content-type"), resp.body, id)
-		if err != nil {
-			return nil, err
-		}
-		return toolResult(tool, msg)
+		return parseRPC(resp.header.Get("content-type"), resp.body, id)
 	}
 }
 

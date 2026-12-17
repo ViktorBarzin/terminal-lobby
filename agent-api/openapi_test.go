@@ -74,6 +74,8 @@ func TestOpenAPIDescribesExactlyTheRealRoutes(t *testing.T) {
 		"POST /v1/delegations/{id}/undelivered": true,
 		"POST /v1/delegations/{id}/result":      true,
 		"GET /metrics":                          true,
+		"GET /v1/t3/tools":                      true,
+		"POST /v1/t3/tools/{name}":              true,
 		"POST /mcp":                             true,
 		"DELETE /mcp":                           true,
 		"GET /mcp":                              true,
@@ -181,9 +183,9 @@ func TestOpenAPIEveryRequestBodyHasAnExample(t *testing.T) {
 			}
 		}
 	}
-	if bodies != 7 {
-		t.Fatalf("%d request bodies found, want 7 (create, send, answer, a delegation's create, undelivered "+
-			"and result, and an MCP message) — the check may be looking in the wrong place", bodies)
+	if bodies != 8 {
+		t.Fatalf("%d request bodies found, want 8 (create, send, answer, a delegation's create, undelivered "+
+			"and result, an MCP message and a T3 tool call) — the check may be looking in the wrong place", bodies)
 	}
 }
 
