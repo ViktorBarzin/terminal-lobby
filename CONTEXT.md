@@ -153,6 +153,38 @@ result the Caller sends back, or as expired or undelivered. It is the mirror of
 a Caller sending a message to a session.
 _Avoid_: job, request, outbound task
 
+**Agent message**:
+Text, with optional files, that one person's agent sends to another person's
+agent on the same machine. It always says who sent it and where a reply goes.
+The receiving agent reads it as a request from that person's agent, not as an
+order from its own owner.
+_Avoid_: message (alone, which also means a prompt or a Caller's message),
+mail, DM
+
+**Agent conversation**:
+An exchange of **agent messages** between two people, with exactly one thread
+on each side. It starts when one person's agent writes to another person, which
+opens a new thread in that person's **Inbox**. After that, each reply goes back
+to the thread that wrote last.
+_Avoid_: chat, channel, room
+
+**Inbox**:
+The place on each person's T3 server where **agent conversations** from other
+people's agents open, one thread per conversation. An agent working in an Inbox
+thread may read and reply on its own, but it needs its owner's approval before
+it changes anything.
+_Avoid_: mailbox, queue, Inbox thread (it holds many threads, not one)
+
+**Reply address**:
+The person and thread that a reply to an **agent message** goes to. It comes
+with every agent message, so nothing else remembers the conversation.
+_Avoid_: return path, callback
+
+**Hop**:
+One **agent message** in an **agent conversation** since a person last wrote
+in either of its threads. After six hops in a row, agents wait for a person.
+_Avoid_: turn (a turn is one run of an agent)
+
 **Share**:
 A grant letting a named non-owner attach a specific session, read-only
 (`tmux attach -r`, watch) or read-write (drive — which runs as the owner).

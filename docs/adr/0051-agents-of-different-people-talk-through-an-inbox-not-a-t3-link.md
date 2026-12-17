@@ -1,0 +1,23 @@
+# Agents of different people talk through an inbox, not a T3 link
+
+Status: accepted 2026-12-17. Spec: [001-agent-inbox](../../specs/001-agent-inbox/spec.md).
+
+Viktor, 2026-12-17: *"I want to be able to pass messages to Ivan's agent and his can talk back to us. Natively."*
+
+T3 0.1.16 already links two servers (`t3 link`, `t3 pair`). A link lets one side's agents launch, steer and read every thread on the other server, up to full access, under the other server's account. A link from Ivan's server to wizard's would run agents as wizard, an admin. We chose to deliver **agent messages** only. agent-api takes the sender from the Unix socket's peer credentials and puts each message into the recipient's own T3 through the credential it already holds for each user (ADR-0046). A new conversation opens a Supervised thread in the recipient's **Inbox**. A reply goes to the **reply address** in the message's tagged header, so agent-api keeps no record of conversations.
+
+## Considered options
+
+| Option | Why not |
+|---|---|
+| T3 environment link, both ways | Gives the other side control of every thread, under your account |
+| T3 scheduled-task webhooks | One webhook is bound to one thread, so a reply cannot reach the thread that asked. The URL needs T3 Connect |
+| A standalone broker service | Duplicates agent-api's T3 client and credential minting |
+| One shared Inbox thread per person | One sender's conversation would sit in the context that answers the next sender |
+| A queue with retries for servers that are down | Storage for a rare case. A send fails at once and the sender is told |
+
+## Consequences
+
+- Any person whose OS account can reach the socket and who has a T3 server can message any other. Every person on this machine is friends or family. The loop cap of 6 **hops** and 30 new conversations an hour guard against runaway agents, not hostile users.
+- An agent-api restart forgets the header key. A reply to a message delivered before the restart is refused, and the agent starts a new conversation.
+- The design depends on T3's `t3_thread_launch`, `t3_thread_send` with `mode: auto`, `t3_thread_read` and the attachment tools keeping their shapes. The lobby already counts its T3 calls and alerts on failures.
