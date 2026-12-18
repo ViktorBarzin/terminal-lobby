@@ -88,7 +88,7 @@ import { trustDialogUp } from "../lib/first-prompt";
 import { installTextZoom, scaleFor, setTextSize, textSize } from "../mobile/textzoom";
 import { lsGet, lsSet } from "../lib/storage";
 import { track } from "../telemetry/track";
-import { adoptTerminalDraft, type TakenDraft } from "../lib/terminal-draft";
+import { adoptTerminalDraft, loadTaken, saveTaken, type TakenDraft } from "../lib/terminal-draft";
 import { Composer, type ComposerSinks } from "./Composer";
 import type { DraftAttachment, OpenQueuedEdit } from "../store/drafts";
 import { rememberSent, sentPictures } from "../store/sentPictures";
@@ -1212,7 +1212,11 @@ export const TextView: Component<{
    * (switch record 2026-12-15). Only read: a send empties the line, as it
    * always has, before it types.
    */
-  let takenDraft: TakenDraft | null = null;
+  let takenDraft: TakenDraft | null = props.session ? loadTaken(props.session) : null;
+  const keepTaken = (taken: TakenDraft | null): void => {
+    takenDraft = taken;
+    if (props.session) saveTaken(props.session, taken);
+  };
   let noticedDraft = "";
   let readingDraft = false;
   const takeTerminalDraft = async (): Promise<void> => {
@@ -1227,6 +1231,8 @@ export const TextView: Component<{
     }
     if (box === null || !untrack(onScreen)) return;
     const plan = adoptTerminalDraft(box, sinks.text(), takenDraft);
+    // An empty line ends what the box took: words typed there later are new.
+    if (box.trim() === "" && takenDraft !== null) keepTaken(null);
     if (plan.kind === "none") return;
     if (plan.kind === "notice") {
       if (noticedDraft === box) return;
@@ -1237,10 +1243,9 @@ export const TextView: Component<{
       );
     } else if (plan.kind === "fill") {
       sinks.setText(plan.text);
-      takenDraft = { box: box.trim(), field: sinks.text() };
+      keepTaken({ box: box.trim(), field: sinks.text() });
     } else {
       sinks.setText("");
-      takenDraft = null;
     }
     track("text.terminal_draft", { "tl.kind": plan.kind, "tl.count": box.length });
   };
@@ -1636,11 +1641,12 @@ export const TextView: Component<{
     }
     // Words taken from Claude's input line go with the send, so the line is
     // emptied once the prompt is in: Claude takes a prompt through its mod
-    // and leaves the line as it was (live check, 2026-12-15).
+    // and leaves the line as it was (live check, 2026-12-15). They go even
+    // when the reader replaced them, and stay remembered after the send, so
+    // a line the server left is not offered again; the next read of an
+    // empty line forgets them.
     const box = takenDraft?.box;
-    const ok = await (box ? props.onSend(text, { box }) : props.onSend(text));
-    if (ok) takenDraft = null;
-    return ok;
+    return box ? props.onSend(text, { box }) : props.onSend(text);
   };
 
   // ---- The plan approval ----

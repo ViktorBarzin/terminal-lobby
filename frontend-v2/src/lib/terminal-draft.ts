@@ -23,6 +23,45 @@ export type DraftAdoption =
   | { kind: "none" };
 
 import { STORE_ROOT } from "./attachments";
+import { lsGet, lsSet } from "./storage";
+
+/** Where each session's TakenDraft is kept, per browser. A phone reloads on
+ *  each update and whenever iOS evicts the tab, and a TakenDraft lost to that
+ *  put words the reader had cleared back into the box. */
+const TAKEN_KEY = "tl:terminal-draft-taken:v1";
+/** Sessions remembered at most; the oldest go first. */
+const TAKEN_MAX = 40;
+
+function isTaken(v: unknown): v is TakenDraft {
+  if (typeof v !== "object" || v === null) return false;
+  const r = v as Record<string, unknown>;
+  return typeof r.box === "string" && typeof r.field === "string";
+}
+
+function readAllTaken(): Record<string, unknown> {
+  try {
+    const all: unknown = JSON.parse(lsGet(TAKEN_KEY) ?? "{}");
+    return typeof all === "object" && all !== null ? (all as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
+/** What the box last took from this session's Terminal, or null. */
+export function loadTaken(session: string): TakenDraft | null {
+  const t = readAllTaken()[session];
+  return isTaken(t) ? t : null;
+}
+
+/** Remember what the box took from this session's Terminal; null forgets. */
+export function saveTaken(session: string, taken: TakenDraft | null): void {
+  const all = readAllTaken();
+  delete all[session];
+  if (taken !== null) all[session] = taken;
+  const names = Object.keys(all);
+  for (const name of names.slice(0, Math.max(0, names.length - TAKEN_MAX))) delete all[name];
+  lsSet(TAKEN_KEY, names.length === 0 ? null : JSON.stringify(all));
+}
 
 /** A dropped file's path, typed onto the line straight after the word before
  *  it ("work:/var/lib/clipboard-store/..."), which is how emo's photo reached
@@ -43,7 +82,10 @@ export function adoptTerminalDraft(
   const ours = taken !== null && field === taken.field;
   if (line === "") return ours && field !== "" ? { kind: "clear" } : { kind: "none" };
   if (PLACEHOLDER.test(line)) return { kind: "notice" };
-  if (ours && taken.box === line) return { kind: "none" };
+  // The box offers a line once. Words the reader took out of the field stay
+  // out, even though the Terminal still holds them (switch record
+  // 2026-12-18); the next send empties the line instead.
+  if (taken !== null && taken.box === line) return { kind: "none" };
   if (field.trim() === "" || ours) {
     return { kind: "fill", text: line.replace(GLUED_PATH, "$1 $2") };
   }

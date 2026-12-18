@@ -1135,7 +1135,9 @@ _Avoid_: switch log, screen capture (a capture is the Copy key's)
 Words typed on Claude's input line in the Terminal and not yet sent. The
 **Text view** reads them (GET /pane?draft=1, the dim suggestion left out) each
 time it comes on screen and puts them in its own box while that box is empty,
-a stored file's path as a chip. A send from Text names them, and session-events
+a stored file's path as a chip. It offers the same words once: cleared from
+the box, they stay out, remembered per session in the browser. A send from
+Text names them, even when the reader replaced them, and session-events
 empties the line once the prompt is in, only while it still holds just them.
 _Avoid_: queued message (Claude's queue holds sent prompts), input box text
 
