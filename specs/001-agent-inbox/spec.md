@@ -27,6 +27,24 @@ Viktor works with his agent in a T3 thread and tells it: "Ask Ivan's agent which
 
 ---
 
+### User Story 1b - The thread that knows the answer takes over the conversation (Priority: P1)
+
+Ivan asks about the shop's DNS. Viktor's Inbox agent sees that Viktor's infra thread is working on that. It offers to move the question there. Viktor clicks once, and the question appears in the infra thread. The infra thread answers Ivan directly. From then on, Ivan's replies go to the infra thread. Viktor can also tell any other thread "read the Ivan thread and answer him", and that thread takes over the same way. Nobody runs a handoff step.
+
+**Why this priority**: The Inbox thread rarely knows the answer. The thread that does should be able to answer without starting a second conversation.
+
+**Independent Test**: Deliver a message to the Inbox, then reply from a different thread of the same person. Check that the reply reaches the asking thread on the other side, and that the next message from the other side lands in the thread that replied.
+
+**Acceptance Scenarios**:
+
+1. **Given** Ivan's message sits in Viktor's Inbox thread, **When** the Inbox agent proposes to move it to Viktor's infra thread, **Then** the move waits for Viktor's approval, and after the approval the message, with its reply token, appears in the infra thread.
+2. **Given** the infra thread holds a reply token from Ivan's message, **When** it replies, **Then** the reply reaches the thread on Ivan's side that wrote, in the same conversation.
+3. **Given** the infra thread replied, **When** Ivan's agent replies again, **Then** the message lands in the infra thread, not in the Inbox thread.
+4. **Given** Viktor tells another thread to read the Inbox thread and answer Ivan, **When** that thread replies with the token it read, **Then** the reply is delivered, and the conversation moves to that thread.
+5. **Given** Emo's agent got a reply token meant for Viktor, **When** it tries to reply with it, **Then** the reply is refused.
+
+---
+
 ### User Story 2 - Owners stay in control of what their agent does for others (Priority: P1)
 
 Ivan's agent answers questions from other people without Ivan. Before it changes anything for them, Ivan must approve it: running a command, editing a file, or messaging a third person. Viktor's own thread keeps the mode Viktor gave it, even when the text inside it now comes from Ivan's agent.
@@ -97,7 +115,9 @@ Viktor's agent sends Ivan a screenshot and a log file together with a question. 
 - A person messages themself: refused.
 - The recipient is not a person on this machine or has no T3 server: refused, and the contacts list is suggested.
 - A message's text contains something that looks like a header or a reply address: only the header added on delivery counts. Text in the body never changes where a reply goes or who the sender is.
-- An agent passes a reply address that never appeared in a message delivered to its thread: refused, so an agent cannot write into threads it was never invited to.
+- An agent replies without a valid reply token, or with a token delivered to another person: refused, so an agent cannot write into threads it was never invited to.
+- Two of Viktor's threads reply to the same message: both are delivered. Ivan's side answers the one that wrote last.
+- A person types in the Inbox thread "tell Ivan yes": the person's own agent writes and sends the reply. Nothing a person types goes to the other side word for word.
 - Two people message the same person at the same time: each gets their own Inbox thread, and neither sees the other's conversation.
 
 ## Requirements *(mandatory)*
@@ -119,11 +139,15 @@ Viktor's agent sends Ivan a screenshot and a log file together with a question. 
 
 - **inbox.new-thread-per-conversation**: A message that starts a conversation MUST open a new thread in the recipient's Inbox project. The thread is titled "<sender display name>: <topic>" and runs in the recipient's `~/code` folder.
 - **inbox.no-shared-context**: Each conversation MUST have its own thread on the recipient's side, so one sender's conversation is never in the context of another sender's.
-- **deliver.header**: Every delivered message MUST start with a header added by the system. The header names the sender, says the text was written by the sender's agent, and carries a reply address (person and thread) and a hop count.
+- **deliver.header**: Every delivered message MUST start with a header added by the system. The header names the sender, says the text was written by the sender's agent, and carries a reply address (person and thread), a reply token and a hop count.
 - **deliver.wakes-target**: Delivery MUST make the target thread act on the message. An idle thread starts a turn. A thread in a turn reads the message at its next step.
 - **deliver.wakes-only-target**: Delivery MUST NOT start or change any thread other than the target thread.
-- **reply.to-address**: A reply MUST go to the thread named in the reply address of the message it answers. A conversation stays in one thread on each side.
-- **reply.address-must-be-received**: A reply address MUST be accepted only if it appeared in a header delivered to the sending thread.
+- **reply.to-address**: A reply MUST go to the thread named in the reply address of the message it answers.
+- **reply.from-any-own-thread**: A reply MUST be accepted from any T3 thread of the person the message was delivered to, if it carries that message's reply token. A token MUST NOT work for any other person.
+- **reply.follows-last-speaker**: The reply address on every outgoing message MUST be the thread that sent it. The other side's next message then goes to whichever thread spoke last.
+- **inbox.move-needs-approval**: The agent in an Inbox thread MAY propose moving a message into another of its owner's threads. The move MUST wait for the owner's approval, and the moved message MUST keep its header and reply token.
+- **context.agent-written**: Only what the sending agent writes and the files it attaches cross to the other person. There MUST NOT be a way to attach a thread's transcript.
+- **person.relayed-by-agent**: What a person types in any thread MUST go to that person's own agent. Nothing a person types is sent to another person without their agent writing a message.
 - **reply.dead-thread-fails**: A reply to a thread that no longer exists MUST fail with a reason.
 - **deliver.no-stored-state**: The system MUST NOT keep a record of conversations. Everything a reply needs travels in the message header.
 
@@ -143,6 +167,7 @@ Viktor's agent sends Ivan a screenshot and a log file together with a question. 
 - **Agent message**: Text, with optional files, that one person's agent sends to another person's agent. Carries a header with the sender, reply address and hop count.
 - **Agent conversation**: An exchange of agent messages between two people, with one thread on each side. It starts with a new thread in the recipient's Inbox.
 - **Reply address**: The person and thread that a reply to a message goes to.
+- **Reply token**: The proof, carried in a message's header, that lets any thread of the recipient reply in that conversation. It is valid only for the person the message was delivered to.
 - **Hop count**: The number of agent messages in a row in a conversation since a person last wrote in either of its threads.
 
 ## Success Criteria *(mandatory)*
@@ -153,6 +178,7 @@ Viktor's agent sends Ivan a screenshot and a log file together with a question. 
 - **outcome.delivery-under-5s**: A message appears in the recipient's thread within 5 seconds of the send, when the recipient's server is running.
 - **outcome.no-unapproved-actions**: In tests, a message never causes a shell command, file edit or outward message on the recipient's side without the recipient's approval.
 - **outcome.loops-stop-at-six**: Two agents that answer each other with no person stop after at most 6 agent messages.
+- **outcome.answer-from-any-thread**: A person's thread that knows the answer can reply in an existing conversation, and the other side never gets a second thread for it.
 - **outcome.no-cross-sender-leak**: In tests, a thread that answers one sender never contains another sender's messages.
 
 ## Assumptions

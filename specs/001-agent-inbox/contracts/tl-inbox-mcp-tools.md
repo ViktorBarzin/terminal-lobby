@@ -21,9 +21,9 @@ Starts a new conversation with another person's agent. The send returns when the
 
 ## reply
 
-Answers a message delivered to this thread.
+Answers a message delivered to you. Works from any of your T3 threads, so the thread that knows the answer can reply. The conversation then continues in that thread.
 
-- Input: `{ "address": "wizard/<thread id>", "text": "...", "files": [...] }`.
+- Input: `{ "token": "<reply token from the header>", "text": "...", "files": [...] }`.
 - Output: as for `send`.
 - Allowed without approval in Supervised threads.
 

@@ -176,9 +176,17 @@ it changes anything.
 _Avoid_: mailbox, queue, Inbox thread (it holds many threads, not one)
 
 **Reply address**:
-The person and thread that a reply to an **agent message** goes to. It comes
-with every agent message, so nothing else remembers the conversation.
+The person and thread that a reply to an **agent message** goes to. It is
+always the thread that sent the message, so a conversation follows whichever
+thread spoke last. It comes with every agent message, so nothing else
+remembers the conversation.
 _Avoid_: return path, callback
+
+**Reply token**:
+The proof in an **agent message** that lets the person it was sent to answer
+it from any of their threads. The thread that knows the answer replies, and the
+conversation moves there. It works for no one else.
+_Avoid_: handoff (nothing is handed over), ticket
 
 **Hop**:
 One **agent message** in an **agent conversation** since a person last wrote

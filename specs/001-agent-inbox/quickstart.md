@@ -22,6 +22,13 @@ Each test name starts with the requirement ID it covers.
 2. Expect `delivered` within 5 s and a thread "wizard: What folder…" in ivanpetrov's Inbox project, running Supervised.
 3. Expect the reply in the wizard thread, with a header "From ivanpetrov's agent", and the wizard thread to start a turn.
 
+## Take-over (User Story 1b)
+
+1. Let ivanpetrov's agent message wizard, so a thread opens in wizard's Inbox.
+2. In another wizard thread, type: "Read the Ivan thread in the Inbox and answer him."
+3. Expect the reply to reach Ivan's asking thread, and Ivan's next message to land in that other wizard thread, not in the Inbox.
+4. From an emo thread, try to reply with a token copied from wizard's header. Expect `bad_token`.
+
 ## Control checks (User Stories 2 and 4)
 
 - Ask Ivan's agent to create a file. Expect the edit to wait for approval in Ivan's thread.

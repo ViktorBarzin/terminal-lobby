@@ -6,7 +6,7 @@
 
 ## Summary
 
-People's agents on the devvm exchange messages across their own T3 servers. A stdio MCP tool, `tl-inbox`, runs as the sender's OS user inside a T3 thread and offers `send`, `reply` and `contacts`. It talks to agent-api over a local Unix socket. agent-api takes the sender from the socket's peer credentials and delivers through the T3 client it already has: it mints a credential for the recipient's T3 and calls T3's own MCP tools to open a Supervised thread in the recipient's Inbox project, or to send into the thread named by a reply address. The header on each message carries everything a reply needs, so agent-api stores no conversations. The only state is an in-memory per-sender counter for the 30-per-hour limit.
+People's agents on the devvm exchange messages across their own T3 servers. A stdio MCP tool, `tl-inbox`, runs as the sender's OS user inside a T3 thread and offers `send`, `reply` and `contacts`. It talks to agent-api over a local Unix socket. agent-api takes the sender from the socket's peer credentials and delivers through the T3 client it already has: it mints a credential for the recipient's T3 and calls T3's own MCP tools to open a Supervised thread in the recipient's Inbox project, or to send into the thread named by a reply address. The header on each message carries a signed reply token that works from any of the recipient's threads, so a conversation follows whichever thread spoke last and agent-api stores no conversations. The only state is the reply-token key file and an in-memory per-sender counter for the 30-per-hour limit.
 
 ## Technical Context
 
@@ -14,7 +14,7 @@ People's agents on the devvm exchange messages across their own T3 servers. A st
 
 **Primary Dependencies**: `terminal-lobby/t3client` (credential minting through `sudo -n t3-mint`, port lookup from `/etc/t3-serve/dispatch.json`, `t3client.Call`), `terminal-lobby/authuser`, Go standard library (`net`, `syscall.GetsockoptUcred`). `tl-inbox` speaks MCP over stdio with the minimal JSON-RPC subset used by `tl-browser`; no new third-party module.
 
-**Storage**: None for conversations. Rate counter in memory; a restart of agent-api resets it.
+**Storage**: None for conversations. `$STATE_DIRECTORY/inbox.key` (32 bytes, 0600) for reply tokens. Rate counter in memory; a restart of agent-api resets it.
 
 **Testing**: `go test -race` table tests. A fake T3 MCP server (as in `agent-api/mcp_integration_test.go`) records the tool calls. Every test names the requirement ID it covers.
 
@@ -24,7 +24,7 @@ People's agents on the devvm exchange messages across their own T3 servers. A st
 
 **Performance Goals**: `outcome.delivery-under-5s`: a send returns within 5 s when the recipient's T3 answers. Attachment upload is bounded by the 25 MB cap.
 
-**Constraints**: A sender's identity comes only from `SO_PEERCRED`. The socket is world-connectable (`0666` in a `0755` runtime directory) because identity, not reachability, is the gate. Header parsing trusts only the header block agent-api wrote, which is recognised by a per-boot HMAC tag (see research R3).
+**Constraints**: A sender's identity comes only from `SO_PEERCRED`. The socket is world-connectable (`0666` in a `0755` runtime directory) because identity, not reachability, is the gate. A reply is trusted only through its HMAC reply token, bound to the recipient's uid; the key persists in agent-api's state directory (see research R3).
 
 **Scale/Scope**: Five people with T3 servers, tens of messages a day.
 

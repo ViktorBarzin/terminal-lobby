@@ -14,17 +14,22 @@ Facts checked on the devvm on 2026-12-17 against T3 0.1.16 (`~/.t3/runtime/versi
 - **Rationale**: agent-api already mints a credential per user (`sudo -n /usr/local/bin/t3-mint <user>`) and finds ports from `/etc/t3-serve/dispatch.json` (`agent-api/t3wire.go`). `mode: auto` starts an idle thread, steers a running turn or queues, which is `deliver.wakes-target`. No polling anywhere.
 - **Alternatives considered**: T3 scheduled-task webhooks (`/api/hooks/:hookId/:token`). They are native, but a webhook is bound to one task and thread, so replies cannot reach the asking thread, and the URL is returned only with T3 Connect. A new standalone broker would duplicate the T3 client and minting.
 
-## R3. Trusting the header
+## R3. Reply tokens
 
-- **Decision**: agent-api writes the header as a fenced block with a tag `HMAC-SHA256(boot key, recipient user | thread id | sender | reply address | hop)`. The boot key is random per agent-api start and is kept in memory. A reply address is accepted only if `t3_thread_read` of the sending thread shows a header block with a valid tag that names that address (`reply.address-must-be-received`). Text outside a tagged block is never read as a header.
-- **Rationale**: A message body can contain a fake header. The tag makes forgery impossible without the key. A restart loses the key, so a reply to a message delivered before the restart fails with "start a new conversation". That is rare, because agent-api restarts only on package upgrades.
-- **Alternatives considered**: A persisted key, which would need a secret file and rotation for little gain. Storing conversations, which the spec forbids (`deliver.no-stored-state`).
+- **Decision**: Every header carries a reply token: `base64url(payload) "." base64url(HMAC-SHA256(key, payload))`, where the payload is the recipient user, the reply address (sender user and thread) and the hop. agent-api accepts a reply when the token's MAC is valid and the token's recipient user is the caller's peer uid. The sending thread does not matter (`reply.from-any-own-thread`). The reply address on the outgoing header is always the sending thread (`reply.follows-last-speaker`). The key is 32 random bytes in agent-api's state directory (`inbox.key`, mode 0600), created on first start and kept across restarts.
+- **Rationale**: Body text can contain a fake header, but it cannot contain a valid MAC. Binding the token to the recipient's uid stops a token that leaks to a third person from working. Because the token is valid from any thread of the recipient, moving a conversation needs no handoff step and no stored state. A persisted key keeps open conversations working across package upgrades.
+- **Alternatives considered**: Accept an address only if it was delivered to the sending thread. That was the first draft, and it made a second thread on the other side whenever another of the recipient's threads answered. An explicit handoff tool adds a step for the agent and the person. A per-boot key breaks every open conversation on each upgrade.
 
 ## R4. Hop count and the person reset
 
-- **Decision**: On a send, agent-api reads the sending thread. If a user-role message without a tagged header comes after the newest tagged header, a person wrote, and the outgoing hop is 1. Otherwise the outgoing hop is that header's hop + 1. A send whose outgoing hop would be 7 is refused (`loop.cap-six`, `loop.person-resets`).
-- **Rationale**: This needs no stored state. A person who writes in the other thread resets that side's next send, so the conversation continues from either side.
-- **Alternatives considered**: A per-conversation counter in agent-api, which is state the spec forbids.
+- **Decision**: On a reply, agent-api reads the sending thread with `t3_thread_read`. If the newest user-role message holds a tl-inbox header, an agent is continuing, and the outgoing hop is the token's hop + 1. Otherwise a person wrote last, for example "read the Ivan thread and answer him", and the outgoing hop is 1. A reply whose hop would be 7 is refused (`loop.cap-six`, `loop.person-resets`). A new conversation starts at hop 1.
+- **Rationale**: This needs no stored state, and it works in a thread that took over a conversation without holding any earlier header. A person who writes in any thread of either side resets that side's next reply.
+- **Known limit**: A message that another of the person's own agents puts into the thread with `t3_thread_send` counts as a person's message. Only the person's own agents can do that, so it cannot be used from the other side.
+
+## R4b. Moving a message to another thread
+
+- **Decision**: No new tool. The Inbox agent uses T3's own `t3_thread_send` to put the delivered message, header included, into the owner's chosen thread. In a Supervised thread that call waits for the owner's approval (`inbox.move-needs-approval`). The target thread then replies with the token from the header.
+- **Rationale**: T3 already offers the move, and Supervised mode already gives the one click.
 
 ## R5. Sender identity and thread
 

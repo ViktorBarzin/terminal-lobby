@@ -21,3 +21,12 @@ T3 0.1.16 already links two servers (`t3 link`, `t3 pair`). A link lets one side
 - Any person whose OS account can reach the socket and who has a T3 server can message any other. Every person on this machine is friends or family. The loop cap of 6 **hops** and 30 new conversations an hour guard against runaway agents, not hostile users.
 - An agent-api restart forgets the header key. A reply to a message delivered before the restart is refused, and the agent starts a new conversation.
 - The design depends on T3's `t3_thread_launch`, `t3_thread_send` with `mode: auto`, `t3_thread_read` and the attachment tools keeping their shapes. The lobby already counts its T3 calls and alerts on failures.
+
+## Amendment 2026-12-18: any of the recipient's threads may reply
+
+Viktor asked for the exchange to be more seamless: the thread that knows the answer should reply, not only the Inbox thread. A reply is now accepted from any T3 thread of the person the message was sent to, if it carries the message's signed reply token. The token is bound to that person's account and works for no one else. Each outgoing message's reply address is the thread that sent it, so the conversation follows whichever thread spoke last. The token key is kept in agent-api's state directory, so a restart no longer breaks open conversations, and the restart consequence above no longer applies. Moving a message from the Inbox to another thread uses T3's own `t3_thread_send`, which waits for the owner's click in a Supervised thread. A transcript cannot be attached, and what a person types always goes to their own agent.
+
+| Option | Why not |
+|---|---|
+| Reply only from the thread the message was delivered to | Another thread that answered had to open a second conversation |
+| An explicit handoff tool | A step for the agent and the person, for what a reply token does without one |

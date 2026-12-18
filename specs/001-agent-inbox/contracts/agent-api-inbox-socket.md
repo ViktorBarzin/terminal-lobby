@@ -23,7 +23,7 @@
 
 1. Peer is a member, and `thread` exists on the sender's own T3 (`send.from-t3-thread-only`).
 2. `new`: `to` is a member and not the sender (`send.no-self`), and the rate window has room (`rate.new-conversations`).
-3. `reply`: the address is in a tagged header in the sending thread (`reply.address-must-be-received`).
+3. `reply`: the token's MAC is valid and its recipient is the caller (`reply.from-any-own-thread`). The target is the token's reply address.
 4. Hop from the sending thread is ≤ 6 (`loop.cap-six`).
 5. The recipient's T3 answers (`send.fail-fast-offline`).
 6. `new`: ensure the Inbox project at the recipient's `~/code`, then launch a thread titled `<display>: <topic>` with `runtimeMode: approval-required`. `reply`: the target thread exists (`reply.dead-thread-fails`).
