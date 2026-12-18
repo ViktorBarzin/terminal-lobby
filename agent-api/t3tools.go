@@ -22,6 +22,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strings"
 	"time"
@@ -133,6 +134,9 @@ func (s *Server) callT3Tool(c *call) (any, error) {
 
 	ctx, cancel := context.WithTimeout(c.r.Context(), mcpForwardTimeout)
 	defer cancel()
+	if name == "t3_pending_request" && s.resolvePendingRequest(ctx, c.id.OSUser, args) {
+		c.rewritten = append(c.rewritten, "requestId")
+	}
 	var out json.RawMessage
 	if name == "t3_thread_wait" {
 		out, err = s.waitT3(ctx, c.id.OSUser, args)
@@ -159,6 +163,62 @@ func (s *Server) callT3Tool(c *call) (any, error) {
 		res.Note = pinNote(c.id.Header, *pin)
 	}
 	return res, nil
+}
+
+// resolvePendingRequest gives t3_pending_request's read and respond the id
+// T3 means when the caller's is not one T3 has. A question's id is long and
+// percent-escaped twice over, and Muse's client decoded it once on the way
+// back (2026-12-18), which T3 answers "not found". So an id that is not in
+// the thread's pending list is matched against it: the same id once every
+// escape is decoded, or a piece of it at least 8 long (the toolu_ id, the
+// trailing UUID), or none at all. Exactly one match replaces the caller's
+// id, and the call reports true; otherwise the call goes to T3 unchanged and
+// T3 says what is wrong.
+func (s *Server) resolvePendingRequest(ctx context.Context, user string, args map[string]any) bool {
+	action, _ := args["action"].(string)
+	threadID, _ := args["threadId"].(string)
+	if (action != "read" && action != "respond") || threadID == "" {
+		return false
+	}
+	given, _ := args["requestId"].(string)
+	out, err := s.T3.Call(ctx, user, "t3_pending_request", map[string]any{"threadId": threadID, "action": "list"})
+	if err != nil {
+		return false
+	}
+	var list struct {
+		RequestIDs []string `json:"requestIds"`
+	}
+	if json.Unmarshal(out, &list) != nil {
+		return false
+	}
+	var match []string
+	for _, id := range list.RequestIDs {
+		switch {
+		case id == given:
+			return false
+		case given == "",
+			unescapeAll(id) == unescapeAll(given),
+			len(given) >= 8 && strings.Contains(id, given):
+			match = append(match, id)
+		}
+	}
+	if len(match) != 1 {
+		return false
+	}
+	args["requestId"] = match[0]
+	return true
+}
+
+// unescapeAll decodes percent-escapes until nothing changes.
+func unescapeAll(v string) string {
+	for range 8 {
+		d, err := url.PathUnescape(v)
+		if err != nil || d == v {
+			return v
+		}
+		v = d
+	}
+	return v
 }
 
 // pinNote says what this box forces on the caller.

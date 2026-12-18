@@ -276,3 +276,47 @@ func TestT3OnlyCallersParse(t *testing.T) {
 		t.Fatalf("unset: %v", got)
 	}
 }
+
+const fakePendingID = "runtime-request:provider:claudeAgent:provider-turn:turn%253Arun%25253Athread%25253Amcp%2525253Ae1f0:native-request:toolu_01YKhgij:a9cdef92-df33"
+
+// A question's id is long and percent-escaped, and a client that decodes it,
+// or keeps only part of it, would get "not found". The door resolves such an
+// id against the thread's pending list when it names exactly one request.
+func TestT3ToolResolvesAPendingRequestID(t *testing.T) {
+	for _, given := range []string{
+		fakePendingID,
+		"runtime-request:provider:claudeAgent:provider-turn:turn%3Arun%253Athread%253Amcp%25253Ae1f0:native-request:toolu_01YKhgij:a9cdef92-df33",
+		"runtime-request:provider:claudeAgent:provider-turn:turn:run:thread:mcp:e1f0:native-request:toolu_01YKhgij:a9cdef92-df33",
+		"toolu_01YKhgij",
+		"a9cdef92-df33",
+		"",
+	} {
+		rig := newMCPRig(t)
+		body, _ := json.Marshal(map[string]any{"threadId": "th-1", "action": "respond", "requestId": given, "answers": map[string]any{"q": "yes"}})
+		code, out := rig.tool(testToken, "t3_pending_request", string(body))
+		if code != 200 {
+			t.Fatalf("requestId %q: %d %v", given, code, out)
+		}
+		calls := rig.wizard.toolCalls()
+		last := calls[len(calls)-1]
+		if last.Args["requestId"] != fakePendingID || last.Args["action"] != "respond" {
+			t.Fatalf("requestId %q: T3 got %v", given, last.Args)
+		}
+		if res, _ := out["result"].(map[string]any); res["requestId"] != fakePendingID {
+			t.Fatalf("result %v", out)
+		}
+	}
+}
+
+// An id that matches nothing pending is T3's to refuse, unchanged.
+func TestT3ToolLeavesAnUnknownPendingRequestToT3(t *testing.T) {
+	rig := newMCPRig(t)
+	code, out := rig.tool(testToken, "t3_pending_request", `{"threadId":"th-1","action":"read","requestId":"toolu_nothing"}`)
+	if code != 422 || out["code"] != "invalid_request" {
+		t.Fatalf("%d %v", code, out)
+	}
+	calls := rig.wizard.toolCalls()
+	if calls[len(calls)-1].Args["requestId"] != "toolu_nothing" {
+		t.Fatalf("T3 got %v", calls[len(calls)-1].Args)
+	}
+}

@@ -165,6 +165,19 @@ func (f *fakeT3MCP) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		ok(map[string]any{"threadId": msg.Params.Arguments["threadId"], "messages": []any{threadReadMarker}})
+	case "t3_pending_request":
+		const pending = "runtime-request:provider:claudeAgent:provider-turn:turn%253Arun%25253Athread%25253Amcp%2525253Ae1f0:native-request:toolu_01YKhgij:a9cdef92-df33"
+		switch msg.Params.Arguments["action"] {
+		case "list":
+			ok(map[string]any{"requestIds": []any{pending}})
+		default:
+			if msg.Params.Arguments["requestId"] != pending {
+				reply(map[string]any{"result": map[string]any{"content": []any{map[string]any{"type": "text",
+					"text": `{"_tag":"OrchestratorMcpFailure","code":"invalid_request","message":"The pending user-input request was not found."}`}}, "isError": true}})
+				return
+			}
+			ok(map[string]any{"requestId": pending})
+		}
 	case "t3_thread_wait":
 		f.mu.Lock()
 		f.waits++
