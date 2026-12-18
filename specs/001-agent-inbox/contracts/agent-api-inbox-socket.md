@@ -28,6 +28,7 @@
 5. The recipient's T3 answers (`send.fail-fast-offline`).
 6. `new`: ensure the Inbox project at the recipient's `~/code`, then launch a thread titled `<display>: <topic>` with `runtimeMode: approval-required`. `reply`: the target thread exists (`reply.dead-thread-fails`).
 7. Upload the attachments, then send the header and text with `mode: auto`.
+8. `reply` from a thread other than the token's first-delivered Inbox thread: archive that Inbox thread if it is idle (`inbox.archives-after-takeover`). A failure here is logged and never fails the reply.
 
 ## Observability
 

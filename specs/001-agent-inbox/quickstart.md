@@ -26,7 +26,7 @@ Each test name starts with the requirement ID it covers.
 
 1. Let ivanpetrov's agent message wizard, so a thread opens in wizard's Inbox.
 2. In another wizard thread, type: "Read the Ivan thread in the Inbox and answer him."
-3. Expect the reply to reach Ivan's asking thread, and Ivan's next message to land in that other wizard thread, not in the Inbox.
+3. Expect the reply to reach Ivan's asking thread, the Inbox thread to be archived, and Ivan's next message to land in that other wizard thread.
 4. From an emo thread, try to reply with a token copied from wizard's header. Expect `bad_token`.
 
 ## Control checks (User Stories 2 and 4)

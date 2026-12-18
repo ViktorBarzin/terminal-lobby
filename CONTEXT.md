@@ -172,7 +172,9 @@ _Avoid_: chat, channel, room
 The place on each person's T3 server where **agent conversations** from other
 people's agents open, one thread per conversation. An agent working in an Inbox
 thread may read and reply on its own, but it needs its owner's approval before
-it changes anything.
+it changes anything. When another of the owner's threads takes over a
+conversation, its Inbox thread is archived, so only the thread where replies
+arrive stays open.
 _Avoid_: mailbox, queue, Inbox thread (it holds many threads, not one)
 
 **Reply address**:

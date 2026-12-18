@@ -15,7 +15,7 @@ Nothing here is stored. These are the shapes that travel on the socket and insid
 
 ## Reply token
 
-`<base64url payload>.<base64url HMAC>`. The payload holds the recipient user, the reply address and the hop. It is valid from any thread of the recipient user and from no one else (`reply.from-any-own-thread`, research R3).
+`<base64url payload>.<base64url HMAC>`. The payload holds the recipient user, the thread it was first delivered to, the reply address and the hop. It is valid from any thread of the recipient user and from no one else (`reply.from-any-own-thread`, research R3).
 
 ## Header
 

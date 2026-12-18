@@ -30,3 +30,7 @@ Viktor asked for the exchange to be more seamless: the thread that knows the ans
 |---|---|
 | Reply only from the thread the message was delivered to | Another thread that answered had to open a second conversation |
 | An explicit handoff tool | A step for the agent and the person, for what a reply token does without one |
+
+## Amendment 2026-12-18: the Inbox thread is archived after a take-over
+
+Viktor asked that once another thread replies, the Inbox thread is archived, so only the thread where replies arrive stays open. The reply token now names the thread the message was first delivered to. When a reply comes from a different thread and that first thread is an idle Inbox thread, agent-api archives it through T3's `t3_thread_organize`. A busy Inbox thread stays open, because it may still be working or waiting for its owner.

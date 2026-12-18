@@ -16,7 +16,7 @@ Facts checked on the devvm on 2026-12-17 against T3 0.1.16 (`~/.t3/runtime/versi
 
 ## R3. Reply tokens
 
-- **Decision**: Every header carries a reply token: `base64url(payload) "." base64url(HMAC-SHA256(key, payload))`, where the payload is the recipient user, the reply address (sender user and thread) and the hop. agent-api accepts a reply when the token's MAC is valid and the token's recipient user is the caller's peer uid. The sending thread does not matter (`reply.from-any-own-thread`). The reply address on the outgoing header is always the sending thread (`reply.follows-last-speaker`). The key is 32 random bytes in agent-api's state directory (`inbox.key`, mode 0600), created on first start and kept across restarts.
+- **Decision**: Every header carries a reply token: `base64url(payload) "." base64url(HMAC-SHA256(key, payload))`, where the payload is the recipient user, the thread it was first delivered to, the reply address (sender user and thread) and the hop. agent-api accepts a reply when the token's MAC is valid and the token's recipient user is the caller's peer uid. The sending thread does not matter (`reply.from-any-own-thread`). The reply address on the outgoing header is always the sending thread (`reply.follows-last-speaker`). The key is 32 random bytes in agent-api's state directory (`inbox.key`, mode 0600), created on first start and kept across restarts.
 - **Rationale**: Body text can contain a fake header, but it cannot contain a valid MAC. Binding the token to the recipient's uid stops a token that leaks to a third person from working. Because the token is valid from any thread of the recipient, moving a conversation needs no handoff step and no stored state. A persisted key keeps open conversations working across package upgrades.
 - **Alternatives considered**: Accept an address only if it was delivered to the sending thread. That was the first draft, and it made a second thread on the other side whenever another of the recipient's threads answered. An explicit handoff tool adds a step for the agent and the person. A per-boot key breaks every open conversation on each upgrade.
 
@@ -25,6 +25,11 @@ Facts checked on the devvm on 2026-12-17 against T3 0.1.16 (`~/.t3/runtime/versi
 - **Decision**: On a reply, agent-api reads the sending thread with `t3_thread_read`. If the newest user-role message holds a tl-inbox header, an agent is continuing, and the outgoing hop is the token's hop + 1. Otherwise a person wrote last, for example "read the Ivan thread and answer him", and the outgoing hop is 1. A reply whose hop would be 7 is refused (`loop.cap-six`, `loop.person-resets`). A new conversation starts at hop 1.
 - **Rationale**: This needs no stored state, and it works in a thread that took over a conversation without holding any earlier header. A person who writes in any thread of either side resets that side's next reply.
 - **Known limit**: A message that another of the person's own agents puts into the thread with `t3_thread_send` counts as a person's message. Only the person's own agents can do that, so it cannot be used from the other side.
+
+## R4c. Archiving the Inbox thread after a take-over
+
+- **Decision**: After a reply is delivered, agent-api compares the sending thread with the token's first-delivered thread. If they differ, and the first-delivered thread is in the recipient's Inbox project, agent-api reads it with `t3_thread_read`. If it is idle, with no running turn, pending approval or queued message, agent-api calls `t3_thread_organize` with `action: archive` on the recipient's own T3. Otherwise it leaves the thread open and adds `inbox_left_open: busy` to the reply result.
+- **Rationale**: Only the thread where replies arrive stays in the sidebar. A busy Inbox thread may still be doing work or waiting for its owner, so archiving it would hide that. An archived thread can be restored in T3. A failed archive never fails the reply, which is already delivered.
 
 ## R4b. Moving a message to another thread
 

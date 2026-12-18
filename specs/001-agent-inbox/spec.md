@@ -42,6 +42,8 @@ Ivan asks about the shop's DNS. Viktor's Inbox agent sees that Viktor's infra th
 3. **Given** the infra thread replied, **When** Ivan's agent replies again, **Then** the message lands in the infra thread, not in the Inbox thread.
 4. **Given** Viktor tells another thread to read the Inbox thread and answer Ivan, **When** that thread replies with the token it read, **Then** the reply is delivered, and the conversation moves to that thread.
 5. **Given** Emo's agent got a reply token meant for Viktor, **When** it tries to reply with it, **Then** the reply is refused.
+6. **Given** the infra thread replied to a message that was first delivered to an idle Inbox thread, **When** the reply is delivered, **Then** that Inbox thread is archived, so only the infra thread stays open for the conversation.
+7. **Given** the Inbox thread is still in a turn or waits for Viktor's approval, **When** another thread replies, **Then** the Inbox thread is left open, and the reply's result says so.
 
 ---
 
@@ -145,6 +147,7 @@ Viktor's agent sends Ivan a screenshot and a log file together with a question. 
 - **reply.to-address**: A reply MUST go to the thread named in the reply address of the message it answers.
 - **reply.from-any-own-thread**: A reply MUST be accepted from any T3 thread of the person the message was delivered to, if it carries that message's reply token. A token MUST NOT work for any other person.
 - **reply.follows-last-speaker**: The reply address on every outgoing message MUST be the thread that sent it. The other side's next message then goes to whichever thread spoke last.
+- **inbox.archives-after-takeover**: When a reply comes from a thread other than the Inbox thread the message was first delivered to, and that Inbox thread is idle, the system MUST archive the Inbox thread. A thread outside the Inbox project is never archived, and a busy Inbox thread is left open.
 - **inbox.move-needs-approval**: The agent in an Inbox thread MAY propose moving a message into another of its owner's threads. The move MUST wait for the owner's approval, and the moved message MUST keep its header and reply token.
 - **context.agent-written**: Only what the sending agent writes and the files it attaches cross to the other person. There MUST NOT be a way to attach a thread's transcript.
 - **person.relayed-by-agent**: What a person types in any thread MUST go to that person's own agent. Nothing a person types is sent to another person without their agent writing a message.
