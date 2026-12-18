@@ -19,7 +19,7 @@ Each test name starts with the requirement ID it covers.
 ## Live round trip (User Story 1)
 
 1. In a wizard T3 thread, type: "Use tl-inbox to ask ivanpetrov's agent what folder the shop's code lives in."
-2. Expect `delivered` within 5 s and a thread "wizard: What folder…" in ivanpetrov's Inbox project, running Supervised.
+2. Expect `delivered` within 5 s and a thread "wizard: What folder…" in ivanpetrov's `~/code` project, under the thread group "Inbox", running Supervised.
 3. Expect the reply in the wizard thread, with a header "From ivanpetrov's agent", and the wizard thread to start a turn.
 
 ## Take-over (User Story 1b)

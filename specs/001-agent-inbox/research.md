@@ -24,17 +24,37 @@ Facts checked on the devvm on 2026-12-17 against T3 0.1.16 (`~/.t3/runtime/versi
 
 - **Decision**: On a reply, agent-api reads the sending thread with `t3_thread_read`. If the newest user-role message holds a tl-inbox header, an agent is continuing, and the outgoing hop is the token's hop + 1. Otherwise a person wrote last, for example "read the Ivan thread and answer him", and the outgoing hop is 1. A reply whose hop would be 7 is refused (`loop.cap-six`, `loop.person-resets`). A new conversation starts at hop 1.
 - **Rationale**: This needs no stored state, and it works in a thread that took over a conversation without holding any earlier header. A person who writes in any thread of either side resets that side's next reply.
-- **Known limit**: A message that another of the person's own agents puts into the thread with `t3_thread_send` counts as a person's message. Only the person's own agents can do that, so it cannot be used from the other side.
+- **Agents' own T3 sends**: A message another agent put into the thread with `t3_thread_send` carries a sender thread id and does not count as a person's message.
 
 ## R4c. Archiving the Inbox thread after a take-over
 
 - **Decision**: After a reply is delivered, agent-api compares the sending thread with the token's first-delivered thread. If they differ, and the first-delivered thread is in the recipient's Inbox project, agent-api reads it with `t3_thread_read`. If it is idle, with no running turn, pending approval or queued message, agent-api calls `t3_thread_organize` with `action: archive` on the recipient's own T3. Otherwise it leaves the thread open and adds `inbox_left_open: busy` to the reply result.
 - **Rationale**: Only the thread where replies arrive stays in the sidebar. A busy Inbox thread may still be doing work or waiting for its owner, so archiving it would hide that. An archived thread can be restored in T3. A failed archive never fails the reply, which is already delivered.
 
-## R4b. Moving a message to another thread
+## R4d. Repeated replies and the in-memory count
 
-- **Decision**: No new tool. The Inbox agent uses T3's own `t3_thread_send` to put the delivered message, header included, into the owner's chosen thread. In a Supervised thread that call waits for the owner's approval (`inbox.move-needs-approval`). The target thread then replies with the token from the header.
-- **Rationale**: T3 already offers the move, and Supervised mode already gives the one click.
+- **Decision**: agent-api keeps, per sending thread and token, a count of agent replies for 24 hours. Each repeated reply adds a hop on top of R4's rule. A restart clears the count (`loop.repeat-replies-count`).
+- **Rationale**: R4 alone gives every reply with the same token the same hop, so one side could repeat replies past the cap. Viktor chose on 2026-12-18 to keep this small counter and accept that it is state.
+
+## R4e. Where Inbox threads live
+
+- **Decision**: Threads open in the recipient's `~/code` project, reused if it exists, and join the T3 thread group "Inbox" with `t3_thread_group` (`inbox.new-thread-per-conversation`).
+- **Rationale**: T3 0.1.16 refuses a second active project on the same folder (ProjectWorkspaceConflictError), and wizard's `~/code` project already exists as "code". A group gives one visible Inbox heading, and the agent keeps `~/code` as its folder. Viktor chose this on 2026-12-18.
+
+## R4f. Reply attachments from Supervised threads
+
+- **Decision**: When the sending thread runs Supervised (approval-required), a reply may attach only files that resolve under the replier's `~/code` (`reply.files-under-code-when-supervised`). Other threads attach anything the replier can read.
+- **Rationale**: A Supervised reply runs without a click, so a tricked agent could otherwise attach `~/.ssh` keys. A person's own full-access thread needs no such limit. Viktor chose this on 2026-12-18.
+
+## R4b. No move tool
+
+- **Decision**: There is no move. Another thread takes over by reading the Inbox thread and replying with the token (`inbox.no-move`).
+- **Rationale**: The first design used T3's `t3_thread_send` with Supervised mode as the one click. On the installed T3 that tool runs with no approval, and it refuses targets in a broader mode than the sender, so a move into a full-access thread fails. A tl-inbox `move` tool was offered. On 2026-12-18 Viktor chose to drop the move, because reading and replying already work and archive the Inbox thread.
+
+## R4g. No new conversations from Supervised threads
+
+- **Decision**: agent-api refuses a `new` send when the sending thread runs Supervised (`inbox.no-new-from-supervised`, reason `supervised_no_new`).
+- **Rationale**: Claude's prompt for an unlisted tool is bypassed once the owner saves "don't ask again" anywhere the Inbox project reads settings. A refusal in agent-api cannot be bypassed. Viktor chose this on 2026-12-18.
 
 ## R5. Sender identity and thread
 
@@ -44,9 +64,9 @@ Facts checked on the devvm on 2026-12-17 against T3 0.1.16 (`~/.t3/runtime/versi
 
 ## R6. Shipping the tool to every user
 
-- **Decision**: Ship `/usr/local/bin/tl-inbox` in the Debian package. infra's `t3-provision-users.sh` runs `claude mcp add --scope user tl-inbox -- /usr/local/bin/tl-inbox` as each user, if absent, the same way it registers `tl-browser`. infra's devvm playbook adds `mcp__tl-inbox__reply` and `mcp__tl-inbox__contacts` to managed-settings `permissions.allow`, so a Supervised Inbox thread can reply without a click. `send` stays unlisted, so a new conversation from an Inbox thread waits for approval (`inbox.supervised`).
+- **Decision**: Ship `/usr/local/bin/tl-inbox` in the Debian package. infra's `t3-provision-users.sh` runs `claude mcp add --scope user tl-inbox -- /usr/local/bin/tl-inbox` as each user, if absent, the same way it registers `tl-browser`. infra's devvm playbook adds `mcp__tl-inbox__reply` and `mcp__tl-inbox__contacts` to managed-settings `permissions.allow`, so a Supervised Inbox thread can reply without a click. `send` stays unlisted, and agent-api refuses a new conversation from a Supervised thread in any case (R4g).
 - **Rationale**: User-scope MCP servers load in T3 sessions (wizard's `playwright` entry runs `tl-browser` there today). `/etc/claude-code/managed-mcp.json` would take exclusive control and stop users' own servers. Whether the terminal-lobby plugin loads in T3's Agent SDK sessions is not documented.
-- **Check during build**: T3 Supervised maps to Claude's `default` permission mode with a permission callback. The build confirms on the installed T3 that the managed allow rule lets `reply` run without approval. If it does not, the Inbox thread is launched with T3's allowed-tools option for the same two tools.
+- **Check at rollout**: T3 Supervised maps to Claude's `default` permission mode with a permission callback. The first live round trip after the package installs confirms that the managed allow rule lets `reply` run without approval (quickstart). If it does not, the Inbox thread is launched with T3's allowed-tools option for the same two tools.
 
 ## R7. Members and display names
 

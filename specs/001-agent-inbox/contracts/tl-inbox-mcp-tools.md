@@ -17,7 +17,7 @@ Starts a new conversation with another person's agent. The send returns when the
 - Input: `{ "to": "ivanpetrov", "text": "...", "files": ["/abs/path", ...] }`. `files` is optional.
 - Output on success: `{ "status": "delivered", "thread": "ivanpetrov/<thread id>" }`. The reply arrives later in this thread as a new message.
 - Output on refusal: `{ "status": "refused", "reason": "<code>", "message": "<sentence>" }`. The codes are listed in [data-model.md](../data-model.md).
-- Not on the allow list: a Supervised Inbox thread asks its owner before it starts a conversation with a third person.
+- From a Supervised thread, `send` is refused with `supervised_no_new` (`inbox.no-new-from-supervised`). People start new conversations from their own threads.
 
 ## reply
 
@@ -25,7 +25,7 @@ Answers a message delivered to you. Works from any of your T3 threads, so the th
 
 - Input: `{ "token": "<reply token from the header>", "text": "...", "files": [...] }`.
 - Output: as for `send`.
-- Allowed without approval in Supervised threads.
+- Allowed without approval in Supervised threads. From a Supervised thread, files must resolve under `~/code` (`reply.files-under-code-when-supervised`). At most 8 files and 25 MB per message.
 
 ## Errors common to all tools
 

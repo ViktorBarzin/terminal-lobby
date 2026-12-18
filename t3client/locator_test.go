@@ -2,6 +2,7 @@ package t3client
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -39,6 +40,14 @@ func TestPortFromFiles(t *testing.T) {
 		if (err == nil) != c.ok || got != c.want {
 			t.Errorf("port(%q) = %d, %v; want %d ok=%v", c.user, got, err, c.want, c.ok)
 		}
+	}
+	// send.fail-fast-offline: a user dispatch.json does not route is
+	// ErrNoServer, which the inbox tells apart from other failures.
+	if _, err := ports("nobody"); !errors.Is(err, ErrNoServer) {
+		t.Errorf("port(nobody) = %v, want ErrNoServer", err)
+	}
+	if _, err := ports("bad"); errors.Is(err, ErrNoServer) {
+		t.Errorf("port(bad) = %v: a bad env file is not ErrNoServer", err)
 	}
 }
 

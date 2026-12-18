@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -18,6 +19,10 @@ import (
 
 // DefaultConfigDir holds t3-serve's per-user env files and dispatch.json.
 const DefaultConfigDir = "/etc/t3-serve"
+
+// ErrNoServer is the error a PortLookup wraps when dispatch.json routes no
+// T3 server to the user.
+var ErrNoServer = errors.New("has no T3 server")
 
 // PortLookup returns the loopback port of a user's t3 serve.
 type PortLookup func(user string) (int, error)
@@ -52,8 +57,36 @@ func PortFromFiles(dir string) PortLookup {
 				return r.Port, nil
 			}
 		}
-		return 0, fmt.Errorf("t3client: user %s has no T3 server", user)
+		return 0, fmt.Errorf("t3client: user %s: %w", user, ErrNoServer)
 	}
+}
+
+// ServerUsers lists the OS users <dir>/dispatch.json routes to a T3 port,
+// sorted and unique: the people who have a T3 server on this machine. The
+// file's keys are host labels, not users, and its guests are ignored.
+func ServerUsers(dir string) ([]string, error) {
+	b, err := os.ReadFile(filepath.Join(dir, "dispatch.json"))
+	if err != nil {
+		return nil, fmt.Errorf("t3client: read dispatch.json: %w", err)
+	}
+	var routes map[string]struct {
+		OSUser string `json:"os_user"`
+		Port   int    `json:"port"`
+	}
+	if err := json.Unmarshal(b, &routes); err != nil {
+		return nil, fmt.Errorf("t3client: parse dispatch.json: %w", err)
+	}
+	seen := map[string]bool{}
+	users := []string{}
+	for _, r := range routes {
+		if r.Port <= 0 || r.Port >= 65536 || validUser(r.OSUser) != nil || seen[r.OSUser] {
+			continue
+		}
+		seen[r.OSUser] = true
+		users = append(users, r.OSUser)
+	}
+	sort.Strings(users)
+	return users, nil
 }
 
 func portFromEnv(b []byte, user string) (int, error) {

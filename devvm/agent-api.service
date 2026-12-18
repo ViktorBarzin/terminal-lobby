@@ -121,8 +121,24 @@ LogsDirectoryMode=0700
 # /usr/local/bin/t3-mint <user>`, which needs this account's t3-mint grant;
 # without it /mcp answers 502 and /v1 is unaffected. TL_T3_HOSTS and
 # TL_T3_DOMAIN, from the conf files above, name each user's public T3 host.
+#
+# And inbox.key, the 32-byte key that signs the reply token in every agent
+# inbox message (specs/001-agent-inbox, research R3). The service creates it
+# once at mode 0600 and keeps it across restarts and upgrades, so open
+# conversations keep working; replacing it breaks every reply token in flight.
 StateDirectory=agent-api
 StateDirectoryMode=0700
+
+# /run/agent-api, for the agent inbox socket, inbox.sock, that tl-inbox
+# connects to from inside a person's T3 thread. systemd creates the directory
+# as User= on every start and passes it as $RUNTIME_DIRECTORY; the service
+# cannot create a directory under /run itself, and without it the inbox is off
+# while /v1 keeps serving. The socket is 0666 inside this 0755 directory on
+# purpose: every person with a T3 server must reach it, and the sender is the
+# connection's SO_PEERCRED uid, not whoever can reach the path.
+# inboxwire.SocketPath names the same directory.
+RuntimeDirectory=agent-api
+RuntimeDirectoryMode=0755
 
 [Install]
 WantedBy=multi-user.target

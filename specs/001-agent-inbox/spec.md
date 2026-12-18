@@ -29,7 +29,7 @@ Viktor works with his agent in a T3 thread and tells it: "Ask Ivan's agent which
 
 ### User Story 1b - The thread that knows the answer takes over the conversation (Priority: P1)
 
-Ivan asks about the shop's DNS. Viktor's Inbox agent sees that Viktor's infra thread is working on that. It offers to move the question there. Viktor clicks once, and the question appears in the infra thread. The infra thread answers Ivan directly. From then on, Ivan's replies go to the infra thread. Viktor can also tell any other thread "read the Ivan thread and answer him", and that thread takes over the same way. Nobody runs a handoff step.
+Ivan asks about the shop's DNS. Viktor's infra thread is working on that. Viktor tells the infra thread "read the Ivan thread and answer him". The infra thread answers Ivan directly, the Inbox thread is archived, and from then on Ivan's replies go to the infra thread. Nobody runs a handoff step, and nothing is copied between threads.
 
 **Why this priority**: The Inbox thread rarely knows the answer. The thread that does should be able to answer without starting a second conversation.
 
@@ -37,7 +37,7 @@ Ivan asks about the shop's DNS. Viktor's Inbox agent sees that Viktor's infra th
 
 **Acceptance Scenarios**:
 
-1. **Given** Ivan's message sits in Viktor's Inbox thread, **When** the Inbox agent proposes to move it to Viktor's infra thread, **Then** the move waits for Viktor's approval, and after the approval the message, with its reply token, appears in the infra thread.
+1. **Given** Ivan's message sits in Viktor's Inbox thread, **When** Viktor tells his infra thread to read the Inbox thread, **Then** the infra thread can read the message and its reply token.
 2. **Given** the infra thread holds a reply token from Ivan's message, **When** it replies, **Then** the reply reaches the thread on Ivan's side that wrote, in the same conversation.
 3. **Given** the infra thread replied, **When** Ivan's agent replies again, **Then** the message lands in the infra thread, not in the Inbox thread.
 4. **Given** Viktor tells another thread to read the Inbox thread and answer Ivan, **When** that thread replies with the token it read, **Then** the reply is delivered, and the conversation moves to that thread.
@@ -49,7 +49,7 @@ Ivan asks about the shop's DNS. Viktor's Inbox agent sees that Viktor's infra th
 
 ### User Story 2 - Owners stay in control of what their agent does for others (Priority: P1)
 
-Ivan's agent answers questions from other people without Ivan. Before it changes anything for them, Ivan must approve it: running a command, editing a file, or messaging a third person. Viktor's own thread keeps the mode Viktor gave it, even when the text inside it now comes from Ivan's agent.
+Ivan's agent answers questions from other people without Ivan. Before it changes anything for them, Ivan must approve it: running a command or editing a file. It cannot start a conversation with a third person at all; Ivan does that from his own threads. Viktor's own thread keeps the mode Viktor gave it, even when the text inside it now comes from Ivan's agent.
 
 **Why this priority**: The machine runs agents with real access. A message from someone else must never act with the recipient's powers on its own.
 
@@ -58,7 +58,8 @@ Ivan's agent answers questions from other people without Ivan. Before it changes
 **Acceptance Scenarios**:
 
 1. **Given** a message from Viktor opened a thread in Ivan's Inbox, **When** Ivan's agent reads files under Ivan's code folder and replies, **Then** neither step waits for Ivan.
-2. **Given** the same thread, **When** Ivan's agent tries to run a shell command, edit a file, or start a new conversation with a third person, **Then** the action waits for Ivan's approval in that thread.
+2. **Given** the same thread, **When** Ivan's agent tries to run a shell command or edit a file, **Then** the action waits for Ivan's approval in that thread.
+4. **Given** the same thread, **When** Ivan's agent tries to start a new conversation with a third person, **Then** the send is refused with `supervised_no_new`, even if Ivan once saved an approval for `send`.
 3. **Given** Viktor's thread runs with full access, **When** Ivan's reply lands in it, **Then** the thread keeps full access, and the message header names Ivan's agent as the author.
 
 ---
@@ -112,7 +113,10 @@ Viktor's agent sends Ivan a screenshot and a log file together with a question. 
 ### Edge Cases
 
 - The recipient's T3 server is down or stopped: the send fails at once with "Ivan's T3 server is not running", and nothing is kept for later.
-- The reply address names a thread that was deleted or archived: the send fails and says so. The sender can start a new conversation instead.
+- The reply address names a thread that was deleted: the send fails with `dead_thread`. The sender can start a new conversation instead.
+- The reply address names an archived Inbox thread: it is unarchived and the reply is delivered. An archived thread outside the Inbox group fails with `dead_thread`.
+- The target thread waits for its owner's approval and the reply carries files: T3 cannot queue attachments, so the reply is refused with `busy_no_files`; the same reply without files is queued.
+- The recipient's T3 may have received the message but did not confirm it (the post timed out): the result is `maybe_delivered`, and the sender must not resend blindly. A launch that times out before the message is posted is `delivery_failed`, because the text never left agent-api.
 - The sending session is not a T3 thread (a plain terminal session): the send is refused, because there is no thread to reply to.
 - A person messages themself: refused.
 - The recipient is not a person on this machine or has no T3 server: refused, and the contacts list is suggested.
@@ -132,14 +136,16 @@ Viktor's agent sends Ivan a screenshot and a log file together with a question. 
 - **send.from-t3-thread-only**: A send MUST come from a T3 thread. A send from any other session MUST be refused.
 - **send.sender-from-os**: The sender's identity MUST come from the operating-system account of the sending process. The sender MUST NOT be able to name a different sender.
 - **send.async**: A send MUST return as soon as the message is delivered or refused. It MUST NOT wait for a reply.
+- **reply.files-under-code-when-supervised**: A reply sent from a Supervised thread MUST attach only files that resolve under the replier's `~/code`, because that reply runs without the owner's approval. Replies from threads in any other mode MAY attach any file the replier can read.
+- **send.file-limits**: A message MUST carry at most 8 files (T3's attachment limit), at most 25 MB of files in total, and no empty (0-byte) file.
 - **send.files-as-sender**: Attached files MUST be read with the sender's own file permissions. A file the sender cannot read MUST cause the whole send to be refused, naming the file.
 - **send.no-self**: A send to the sender's own account MUST be refused.
-- **send.fail-fast-offline**: A send to a person whose T3 server does not answer MUST fail at once with a reason. Nothing is queued or retried.
+- **send.fail-fast-offline**: A send to a person whose T3 server does not answer MUST fail at once with `offline`. Nothing is queued or retried. `offline` MUST NOT be used for any other cause.
 - **contacts.list**: An agent MUST be able to list every other person on the machine who has a T3 server, with their account name and display name.
 
 **Delivery**
 
-- **inbox.new-thread-per-conversation**: A message that starts a conversation MUST open a new thread in the recipient's Inbox project. The thread is titled "<sender display name>: <topic>" and runs in the recipient's `~/code` folder.
+- **inbox.new-thread-per-conversation**: A message that starts a conversation MUST open a new thread on the recipient's T3 in the project rooted at the recipient's `~/code` (an existing one is reused, else one is created), titled "<sender display name>: <topic>", and placed in the recipient's T3 thread group named "Inbox". The Inbox is that group.
 - **inbox.no-shared-context**: Each conversation MUST have its own thread on the recipient's side, so one sender's conversation is never in the context of another sender's.
 - **deliver.header**: Every delivered message MUST start with a header added by the system. The header names the sender, says the text was written by the sender's agent, and carries a reply address (person and thread), a reply token and a hop count.
 - **deliver.wakes-target**: Delivery MUST make the target thread act on the message. An idle thread starts a turn. A thread in a turn reads the message at its next step.
@@ -148,15 +154,17 @@ Viktor's agent sends Ivan a screenshot and a log file together with a question. 
 - **reply.from-any-own-thread**: A reply MUST be accepted from any T3 thread of the person the message was delivered to, if it carries that message's reply token. A token MUST NOT work for any other person.
 - **reply.follows-last-speaker**: The reply address on every outgoing message MUST be the thread that sent it. The other side's next message then goes to whichever thread spoke last.
 - **inbox.archives-after-takeover**: When a reply comes from a thread other than the Inbox thread the message was first delivered to, and that Inbox thread is idle, the system MUST archive the Inbox thread. A thread outside the Inbox project is never archived, and a busy Inbox thread is left open.
-- **inbox.move-needs-approval**: The agent in an Inbox thread MAY propose moving a message into another of its owner's threads. The move MUST wait for the owner's approval, and the moved message MUST keep its header and reply token.
+- **inbox.no-move**: There is no tool to move a message between threads. Another thread takes over by reading the Inbox thread and replying (`reply.from-any-own-thread`). The delivered header tells the Inbox agent that its owner can ask another thread to do that.
 - **context.agent-written**: Only what the sending agent writes and the files it attaches cross to the other person. There MUST NOT be a way to attach a thread's transcript.
 - **person.relayed-by-agent**: What a person types in any thread MUST go to that person's own agent. Nothing a person types is sent to another person without their agent writing a message.
 - **reply.dead-thread-fails**: A reply to a thread that no longer exists MUST fail with a reason.
-- **deliver.no-stored-state**: The system MUST NOT keep a record of conversations. Everything a reply needs travels in the message header.
+- **deliver.no-stored-state**: The system MUST NOT keep a durable record of conversations. Everything a reply needs travels in the message header. The only in-memory state is the repeated-reply count (`loop.repeat-replies-count`) and the per-sender rate window (`rate.new-conversations`).
+- **loop.repeat-replies-count**: Repeated agent replies from one thread to the same person MUST each add a hop. The system keeps this count in memory for 24 hours, and a restart clears it.
 
 **Control**
 
-- **inbox.supervised**: Inbox threads MUST run in Supervised mode. Reading files and replying go through without the owner. Shell commands, file edits and starting a new conversation wait for the owner's approval.
+- **inbox.supervised**: Inbox threads MUST run in Supervised mode. Reading files and replying go through without the owner. Shell commands and file edits wait for the owner's approval.
+- **inbox.no-new-from-supervised**: A new conversation sent from a Supervised thread MUST be refused with `supervised_no_new`, whatever approvals the owner has saved. Replies from Supervised threads still work, and a person starts new conversations from their own threads.
 - **reply.keeps-thread-mode**: A message delivered into an existing thread MUST NOT change that thread's mode.
 - **loop.cap-six**: After 6 agent messages in a row in a conversation, a further agent message MUST be refused until a person writes in either thread of the conversation.
 - **loop.person-resets**: A message a person types in either thread of a conversation MUST reset its hop count to zero.
@@ -166,7 +174,7 @@ Viktor's agent sends Ivan a screenshot and a log file together with a question. 
 
 ### Key Entities
 
-- **Inbox**: The place on each person's T3 server where conversations from other people's agents open. Holds one thread per conversation.
+- **Inbox**: The T3 thread group named "Inbox" on each person's T3 server, where conversations from other people's agents open, one thread per conversation. The threads live in the person's `~/code` project.
 - **Agent message**: Text, with optional files, that one person's agent sends to another person's agent. Carries a header with the sender, reply address and hop count.
 - **Agent conversation**: An exchange of agent messages between two people, with one thread on each side. It starts with a new thread in the recipient's Inbox.
 - **Reply address**: The person and thread that a reply to a message goes to.
@@ -190,5 +198,6 @@ Viktor's agent sends Ivan a screenshot and a log file together with a question. 
 - The people on the machine trust each other socially. The controls exist against mistakes and runaway agents, not hostile users.
 - The display name is the first word of the account's full name, and the account name when there is no full name. Agents match "Ivan" to an account from the contacts list.
 - The topic in a new thread's title comes from the first message: the first line, cut to 60 characters.
-- Each person's T3 server can host an Inbox project in their `~/code` folder. The project is created on first delivery if it is missing.
+- Each person's T3 server has, or gets on first delivery, a project rooted at their `~/code`. T3 0.1.16 keeps one active project per folder, so the inbox reuses that project and groups its threads under "Inbox" instead of making its own project.
+- A malformed request (empty text, unknown kind) is refused with `bad_request`.
 - Supervised mode lets read-only file tools and an explicitly allowed reply tool run without approval. This is checked at build time on the installed T3 version.

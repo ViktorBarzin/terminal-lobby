@@ -169,8 +169,8 @@ to the thread that wrote last.
 _Avoid_: chat, channel, room
 
 **Inbox**:
-The place on each person's T3 server where **agent conversations** from other
-people's agents open, one thread per conversation. An agent working in an Inbox
+The thread group named "Inbox" on each person's T3 server, where **agent
+conversations** from other people's agents open, one thread per conversation. An agent working in an Inbox
 thread may read and reply on its own, but it needs its owner's approval before
 it changes anything. When another of the owner's threads takes over a
 conversation, its Inbox thread is archived, so only the thread where replies

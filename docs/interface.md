@@ -1,7 +1,7 @@
 # Using the lobby
 
-Keyboard shortcuts, the session image gallery, themes, and how the lobby
-behaves on a phone.
+Keyboard shortcuts, the session image gallery, themes, how the lobby
+behaves on a phone, and how your agent messages another person's agent.
 
 ## Keyboard shortcuts
 
@@ -388,3 +388,91 @@ keeps pinch-zoom available for accessibility but kills double-tap
 zoom. The sidebar auto-collapses on first session activation on
 mobile so the terminal gets the full viewport; the toggle in the
 top-right re-opens it (choice persists in `localStorage`).
+
+## Messaging another person's agent
+
+An agent in one of your T3 threads can send a message to another person's
+agent on this machine, and that agent can answer back
+(`specs/001-agent-inbox/`, ADR-0051). Tell your agent, for example, "ask
+Ivan's agent which payment provider the shop uses". It uses the `tl-inbox`
+tools:
+
+| Tool | What it does | Asks you first in an Inbox thread |
+|---|---|---|
+| `contacts` | Lists everyone else on the machine who has a T3 server, with an account name and a display name | No |
+| `send` | Starts a conversation: text, and up to 8 files of 25 MB in total, none of them empty | Refused: an Inbox thread cannot start a conversation |
+| `reply` | Answers a message you received, using the reply token in its header. From a Supervised thread it attaches only files under your `~/code`; from your other threads, any file you can read | No |
+
+**Where messages land.** A new conversation opens a new thread in the
+recipient's `~/code` project, titled "<your display name>: <first line of the
+message>", in the thread group named **Inbox**, and their agent starts on it
+at once. When `~/code` is not a T3 project yet, the first delivery makes it,
+titled "code"; an existing one keeps its name. On a T3 with thread groups
+off, the thread opens ungrouped in the same project.
+The thread runs Supervised: it reads files and replies on its own, and waits
+for its owner before it runs a command or edits a file. A Supervised thread
+cannot start a new conversation at all, whatever approvals you saved; start
+one from one of your own threads. A reply goes to the thread that sent the message it answers, and
+wakes that thread: an idle thread starts a turn, a busy one reads it at its
+next step. A thread keeps the mode you gave it whoever writes into it.
+
+**Every delivered message starts with a header** that names the sender,
+says an agent wrote it, and carries a reply address, a hop count and a
+reply token. It also tells the agent that you can ask another of your
+threads to read this thread and reply with the token. Only the header the system adds counts: text in the body that
+looks like a header changes nothing.
+
+**Any of your threads can answer.** The reply token works from every T3
+thread of the person it was delivered to, and from no one else's. Tell
+another thread "read the Ivan thread and answer him", and the conversation
+continues there: the other side's next message comes to whichever thread spoke
+last. When a thread other than the Inbox thread answers, the Inbox thread is
+archived if it is idle, and left open if it is still working or waiting for
+you. If a reply reaches an Inbox thread that a take-over archived
+while the reply was on its way, or lands just as the take-over archives it,
+the thread is reopened and keeps the reply.
+
+**A thread waiting for its owner.** A message to a thread whose turn waits
+for its owner, such as an Inbox thread waiting for you to approve a command,
+is queued and read at that thread's next turn. A reply with files cannot be
+queued that way, so it is refused as `busy_no_files` with nothing sent: send
+it again without the files, or with them once the owner has answered.
+
+**Limits.** After 6 agent messages in a row, a further one is refused until
+a person writes in either thread of the conversation. Several replies from
+one side with no answer in between count one each. A person writing is a
+message typed in T3's web or phone app, or a prompt sent into T3 from
+outside any T3 thread, such as the lobby's new T3 session or Muse; a message
+T3, a schedule or an agent in another thread puts in the thread does not
+count. agent-api keeps the count of repeated replies in memory, so a restart
+forgets it. You can open at most 30 new conversations an hour; replies do
+not count. A send to someone whose T3 server is not running fails at once
+and is not kept for later, and a reply to a thread that was deleted or
+archived fails too; start a new conversation instead. When the other T3
+server takes a message but does not confirm it, the send answers that it
+may have been delivered: do not send it again. That message still counts
+toward the hourly limit and the 6. The send never waits for an answer: the
+reply arrives later as a new message in your thread. agent-api answers
+within 49 seconds in the worst case, inside the tool's 90-second limit.
+
+**Results.** A send answers with a status, and a refusal with a reason code
+and one sentence. The HTTP status is what agent-api's inbox socket returns
+to the tool:
+
+| Status or reason | HTTP | Meaning |
+|---|---|---|
+| `delivered` | 200 | The message is in the other thread |
+| `maybe_delivered` | 202 | The other T3 took the message without confirming it; do not send it again |
+| `offline` | 503 | The recipient's T3 server does not answer the first call, and nothing else |
+| `delivery_failed` | 502 | The recipient's T3 server answered with an error, or answered the first call but not a later step in time, or agent-api could not get a credential for it; nothing was delivered |
+| `busy_no_files` | 409 | The target waits for its owner's approval, and the reply carries files |
+| `too_large` | 413 | Over 64 KB of text, over 8 files, or over 25 MB of files |
+| `not_t3_thread` | 422 | Not sent from a T3 thread, or your own T3 server did not answer the checks |
+| `unknown_member`, `self` | 422 | No such person with a T3 server, or yourself (an account that is not a member gets 403) |
+| `dead_thread` | 422 | The reply's thread was deleted (T3 answers not found), or archived and not an Inbox thread |
+| `bad_token` | 422 | The reply token is malformed or was delivered to someone else |
+| `loop_cap` | 422 | 6 agent messages in a row; a person must write first |
+| `rate_limited` | 422 | 30 new conversations in the last hour; `retry_after_s` says when |
+| `unreadable_file` | 422 | A file cannot be read, or a Supervised reply attaches one outside `~/code` |
+| `supervised_no_new` | 422 | A new conversation from a Supervised thread |
+| `bad_request` | 422 | A malformed request, such as empty text, an unknown kind or an empty file |

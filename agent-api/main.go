@@ -141,8 +141,12 @@ func main() {
 
 	// The /mcp pass-through (mcp.go) and the T3 call counts /metrics serves.
 	srv.Metrics = telemetry.NewMetrics()
-	srv.T3 = newT3Client(os.Getenv, srv.Metrics)
+	t3 := newT3Client(os.Getenv, srv.Metrics)
+	srv.T3 = t3
 	log.Printf("agent-api: /mcp forwards to each caller's T3; T3 tokens in %s", t3TokenDir(os.Getenv))
+	// The agent inbox: a local socket tl-inbox sends through (inbox.go). A
+	// failure there is logged and costs the inbox alone.
+	startInbox(os.Getenv, t3, modelList, trace, srv.Metrics, srv.IDs)
 
 	// The agent rules live beside the delegations, in a directory only this
 	// account can write. Written once now as well as on every create, so a
