@@ -40,6 +40,10 @@ type fakeT3MCP struct {
 	// finds the run completed; before it, and when unset, waits time out.
 	waitDoneAfter int
 	waits         int
+	// asks puts a question in the thread's pending list, from the
+	// askAtWait-th t3_thread_wait on (from the start when 0).
+	asks      bool
+	askAtWait int
 }
 
 type fakeT3Call struct {
@@ -70,6 +74,17 @@ func (f *fakeT3MCP) toolCalls() []fakeT3Call {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return append([]fakeT3Call(nil), f.calls...)
+}
+
+// callsTo is toolCalls for one tool.
+func (f *fakeT3MCP) callsTo(name string) []fakeT3Call {
+	var out []fakeT3Call
+	for _, c := range f.toolCalls() {
+		if c.Name == name {
+			out = append(out, c)
+		}
+	}
+	return out
 }
 
 func (f *fakeT3MCP) serve(w http.ResponseWriter, r *http.Request) {
@@ -169,6 +184,13 @@ func (f *fakeT3MCP) serve(w http.ResponseWriter, r *http.Request) {
 		const pending = "runtime-request:provider:claudeAgent:provider-turn:turn%253Arun%25253Athread%25253Amcp%2525253Ae1f0:native-request:toolu_01YKhgij:a9cdef92-df33"
 		switch msg.Params.Arguments["action"] {
 		case "list":
+			f.mu.Lock()
+			asking := f.asks && f.waits >= f.askAtWait
+			f.mu.Unlock()
+			if !asking {
+				ok(map[string]any{"requestIds": []any{}})
+				return
+			}
 			ok(map[string]any{"requestIds": []any{pending}})
 		default:
 			if msg.Params.Arguments["requestId"] != pending {

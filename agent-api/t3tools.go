@@ -50,7 +50,10 @@ type t3CallResult struct {
 	// (null when it sent nothing) and what T3 got, so a value the caller
 	// asked for and lost is told apart from a default filled in.
 	Pinned map[string]pinnedArg `json:"pinned,omitempty"`
-	// Note says in words why Pinned is there.
+	// PendingRequestIDs, on a t3_thread_wait, are the questions the run
+	// stopped to ask: the wait ended on them, not on the run's end.
+	PendingRequestIDs []string `json:"pendingRequestIds,omitempty"`
+	// Note says in words why Pinned or PendingRequestIDs is there.
 	Note string `json:"note,omitempty"`
 }
 
@@ -64,9 +67,18 @@ type pinnedArg struct {
 // Rewritten only.
 var pinnableArgs = []string{"modelSelection", "runtimeMode", "interactionMode", "target"}
 
-// t3WaitChunk is the longest t3_thread_wait T3 accepts (v0.1.16: "max
-// 45000"). A longer wait asked of this door is several of these.
-const t3WaitChunk = 45000
+// t3DefaultWait is T3's own wait when the caller names none.
+const t3DefaultWait = 30000
+
+// t3WaitStep is one T3 wait inside a wait asked of this door, well under
+// the 45 s T3 accepts (v0.1.16: "max 45000"). Between steps the door looks
+// for a question, which T3's wait does not return on, so a question ends
+// the caller's wait at most this late.
+const t3WaitStep = 5000
+
+// t3PeekWait is the T3 wait that reads a thread's state when a question is
+// already up.
+const t3PeekWait = 100
 
 func (s *Server) t3Ready(c *call) error {
 	switch {
@@ -137,9 +149,12 @@ func (s *Server) callT3Tool(c *call) (any, error) {
 	if name == "t3_pending_request" && s.resolvePendingRequest(ctx, c.id.OSUser, args) {
 		c.rewritten = append(c.rewritten, "requestId")
 	}
-	var out json.RawMessage
+	var (
+		out     json.RawMessage
+		pending []string
+	)
 	if name == "t3_thread_wait" {
-		out, err = s.waitT3(ctx, c.id.OSUser, args)
+		out, pending, err = s.waitT3(ctx, c.id.OSUser, args)
 	} else {
 		out, err = s.T3.Call(ctx, c.id.OSUser, name, args)
 	}
@@ -158,9 +173,13 @@ func (s *Server) callT3Tool(c *call) (any, error) {
 	// A t3_thread_read page runs to megabytes, and it is the thread's
 	// words: the trace keeps the size, as /mcp's does.
 	c.traceResponse = map[string]any{"bytes": len(out), "rewritten": c.rewritten}
-	res := t3CallResult{Result: out, Rewritten: c.rewritten, Pinned: pinned}
+	res := t3CallResult{Result: out, Rewritten: c.rewritten, Pinned: pinned, PendingRequestIDs: pending}
 	if pinned != nil {
 		res.Note = pinNote(c.id.Header, *pin)
+	}
+	if pending != nil {
+		res.Note = "The run is waiting on a question, so the wait ended before the run did. " +
+			"Read it with t3_pending_request action read, answer it with action respond, then wait again."
 	}
 	return res, nil
 }
@@ -181,18 +200,8 @@ func (s *Server) resolvePendingRequest(ctx context.Context, user string, args ma
 		return false
 	}
 	given, _ := args["requestId"].(string)
-	out, err := s.T3.Call(ctx, user, "t3_pending_request", map[string]any{"threadId": threadID, "action": "list"})
-	if err != nil {
-		return false
-	}
-	var list struct {
-		RequestIDs []string `json:"requestIds"`
-	}
-	if json.Unmarshal(out, &list) != nil {
-		return false
-	}
 	var match []string
-	for _, id := range list.RequestIDs {
+	for _, id := range s.pendingRequests(ctx, user, threadID) {
 		switch {
 		case id == given:
 			return false
@@ -237,31 +246,71 @@ func pinNote(caller string, p callerPin) string {
 		"Values you send for these are replaced, not refused.", caller, strings.Join(parts, ", "))
 }
 
-// waitT3 runs t3_thread_wait for up to the caller's timeoutMs, which may be
-// longer than the 45 s T3 accepts in one call: it waits in chunks of at most
-// t3WaitChunk and stops at the first answer that has not timed out. With no
-// timeoutMs, or one T3 accepts, it is one call.
-func (s *Server) waitT3(ctx context.Context, user string, args map[string]any) (json.RawMessage, error) {
-	n, _ := args["timeoutMs"].(json.Number)
-	budget, err := n.Int64()
-	if err != nil || budget <= t3WaitChunk {
-		return s.T3.Call(ctx, user, "t3_thread_wait", args)
-	}
-	for {
-		chunk := min(budget, t3WaitChunk)
-		args["timeoutMs"] = chunk
-		out, err := s.T3.Call(ctx, user, "t3_thread_wait", args)
-		if err != nil {
-			return nil, err
+// waitT3 runs t3_thread_wait for the caller's timeoutMs (T3's 30 s when
+// none), which may be longer than the 45 s T3 accepts in one call. It waits
+// in steps of t3WaitStep and stops at the first answer that has not timed
+// out. Before each step it lists the thread's pending questions: T3's wait
+// sleeps through a run that stopped to ask one, so a question ends the wait
+// and is returned with T3's last answer.
+func (s *Server) waitT3(ctx context.Context, user string, args map[string]any) (json.RawMessage, []string, error) {
+	budget := int64(t3DefaultWait)
+	if n, ok := args["timeoutMs"].(json.Number); ok {
+		v, err := n.Int64()
+		if err != nil || v <= 0 {
+			// T3 says what is wrong with it.
+			out, err := s.T3.Call(ctx, user, "t3_thread_wait", args)
+			return out, nil, err
 		}
-		budget -= chunk
+		budget = v
+	}
+	threadID, _ := args["threadId"].(string)
+	var out json.RawMessage
+	for {
+		if pending := s.pendingRequests(ctx, user, threadID); len(pending) > 0 {
+			if out == nil {
+				args["timeoutMs"] = t3PeekWait
+				o, err := s.T3.Call(ctx, user, "t3_thread_wait", args)
+				if err != nil {
+					return nil, nil, err
+				}
+				out = o
+			}
+			return out, pending, nil
+		}
+		step := min(budget, t3WaitStep)
+		args["timeoutMs"] = step
+		o, err := s.T3.Call(ctx, user, "t3_thread_wait", args)
+		if err != nil {
+			return nil, nil, err
+		}
+		out = o
+		budget -= step
 		var r struct {
 			TimedOut bool `json:"timedOut"`
 		}
 		if json.Unmarshal(out, &r) != nil || !r.TimedOut || budget <= 0 {
-			return out, nil
+			return out, nil, nil
 		}
 	}
+}
+
+// pendingRequests lists a thread's open questions. A failed list is no
+// question: the wait goes on, and T3's wait reports a real fault.
+func (s *Server) pendingRequests(ctx context.Context, user, threadID string) []string {
+	if threadID == "" {
+		return nil
+	}
+	out, err := s.T3.Call(ctx, user, "t3_pending_request", map[string]any{"threadId": threadID, "action": "list"})
+	if err != nil {
+		return nil
+	}
+	var list struct {
+		RequestIDs []string `json:"requestIds"`
+	}
+	if json.Unmarshal(out, &list) != nil {
+		return nil
+	}
+	return list.RequestIDs
 }
 
 // toolArgs reads the body as the tool's arguments: one JSON object, or

@@ -132,55 +132,88 @@ func TestT3ToolWaitsPastT3sLimit(t *testing.T) {
 	if res, _ := out["result"].(map[string]any); res["timedOut"] != false || res["status"] != "completed" {
 		t.Fatalf("result %v", out)
 	}
-	calls := rig.wizard.toolCalls()
-	if len(calls) != 3 {
-		t.Fatalf("T3 saw %d waits, want 3", len(calls))
+	waits := rig.wizard.callsTo("t3_thread_wait")
+	if len(waits) != 3 {
+		t.Fatalf("T3 saw %d waits, want 3", len(waits))
 	}
-	for _, c := range calls {
-		if ms, _ := c.Args["timeoutMs"].(float64); ms <= 0 || ms > t3WaitChunk {
-			t.Fatalf("a wait asked T3 for %v ms, over its %d limit", c.Args["timeoutMs"], t3WaitChunk)
+	for _, c := range waits {
+		if ms, _ := c.Args["timeoutMs"].(float64); ms <= 0 || ms > t3WaitStep {
+			t.Fatalf("a wait asked T3 for %v ms, over the %d step", c.Args["timeoutMs"], t3WaitStep)
 		}
 	}
 	if _, ok := out["rewritten"]; ok {
 		t.Fatalf("splitting a wait is not a rewrite the caller needs to see: %v", out["rewritten"])
 	}
+	if _, ok := out["pendingRequestIds"]; ok {
+		t.Fatalf("a run that finished has no question: %v", out)
+	}
 }
 
 // A wait that runs out reports timedOut after the caller's whole budget, and
-// the budget is held to the 300 s ceiling.
+// the budget is held to the 300 s ceiling. An open wait has T3's own 30 s.
 func TestT3ToolWaitStopsAtTheBudget(t *testing.T) {
-	rig := newMCPRig(t)
-	code, out := rig.tool(testToken, "t3_thread_wait", `{"threadId":"th-1","timeoutMs":90000}`)
-	if res, _ := out["result"].(map[string]any); code != 200 || res["timedOut"] != true {
-		t.Fatalf("status %d: %v", code, out)
-	}
-	if n := len(rig.wizard.toolCalls()); n != 2 {
-		t.Fatalf("T3 saw %d waits for 90 s, want 2", n)
-	}
-	rig.tool(testToken, "t3_thread_wait", `{"threadId":"th-1","timeoutMs":3600000}`)
-	var total float64
-	for _, c := range rig.wizard.toolCalls()[2:] {
-		total += c.Args["timeoutMs"].(float64)
-	}
-	if total != float64(maxWaitSeconds*1000) {
-		t.Fatalf("an hour's wait asked T3 for %v ms in all, want the %d ceiling", total, maxWaitSeconds*1000)
+	for _, tc := range []struct {
+		body string
+		want float64
+	}{
+		{`{"threadId":"th-1","timeoutMs":90000}`, 90000},
+		{`{"threadId":"th-1","timeoutMs":3600000}`, maxWaitSeconds * 1000},
+		{`{"threadId":"th-1","timeoutMs":12000}`, 12000},
+		{`{"threadId":"th-1"}`, t3DefaultWait},
+	} {
+		rig := newMCPRig(t)
+		code, out := rig.tool(testToken, "t3_thread_wait", tc.body)
+		if res, _ := out["result"].(map[string]any); code != 200 || res["timedOut"] != true {
+			t.Fatalf("%s: status %d: %v", tc.body, code, out)
+		}
+		var total float64
+		for _, c := range rig.wizard.callsTo("t3_thread_wait") {
+			total += c.Args["timeoutMs"].(float64)
+		}
+		if total != tc.want {
+			t.Fatalf("%s asked T3 for %v ms in all, want %v", tc.body, total, tc.want)
+		}
 	}
 }
 
-// An open wait, or one T3 accepts, is one call with the caller's arguments.
-func TestT3ToolShortWaitIsOneCall(t *testing.T) {
+// A run that stops to ask the caller a question has not finished, so T3's
+// wait would sleep through it. The door looks at the pending list between
+// short waits and ends the wait there, naming the question.
+func TestT3ToolWaitWakesOnAQuestion(t *testing.T) {
 	rig := newMCPRig(t)
-	rig.tool(testToken, "t3_thread_wait", `{"threadId":"th-1"}`)
-	rig.tool(testToken, "t3_thread_wait", `{"threadId":"th-1","timeoutMs":20000}`)
-	calls := rig.wizard.toolCalls()
-	if len(calls) != 2 {
-		t.Fatalf("T3 saw %d calls", len(calls))
+	rig.wizard.asks = true
+	rig.wizard.askAtWait = 2
+	code, out := rig.tool(testToken, "t3_thread_wait", `{"threadId":"th-1","timeoutMs":300000}`)
+	if code != 200 {
+		t.Fatalf("status %d: %v", code, out)
 	}
-	if _, set := calls[0].Args["timeoutMs"]; set {
-		t.Fatalf("an open wait got a timeoutMs: %v", calls[0].Args)
+	if n := len(rig.wizard.callsTo("t3_thread_wait")); n != 2 {
+		t.Fatalf("T3 saw %d waits, want 2: the wait goes on after the question", n)
 	}
-	if calls[1].Args["timeoutMs"] != float64(20000) {
-		t.Fatalf("T3 got %v", calls[1].Args)
+	ids, _ := out["pendingRequestIds"].([]any)
+	if len(ids) != 1 || ids[0] != fakePendingID {
+		t.Fatalf("pendingRequestIds %v", out)
+	}
+	if note, _ := out["note"].(string); !strings.Contains(note, "t3_pending_request") {
+		t.Fatalf("note %q", out["note"])
+	}
+	for _, c := range rig.wizard.callsTo("t3_pending_request") {
+		if c.Args["threadId"] != "th-1" || c.Args["action"] != "list" {
+			t.Fatalf("pending check %v", c.Args)
+		}
+	}
+}
+
+// A question already up ends the wait before any T3 wait.
+func TestT3ToolWaitReturnsAtOnceOnAnOpenQuestion(t *testing.T) {
+	rig := newMCPRig(t)
+	rig.wizard.asks = true
+	code, out := rig.tool(testToken, "t3_thread_wait", `{"threadId":"th-1"}`)
+	if ids, _ := out["pendingRequestIds"].([]any); code != 200 || len(ids) != 1 {
+		t.Fatalf("status %d: %v", code, out)
+	}
+	if n := len(rig.wizard.callsTo("t3_thread_wait")); n != 1 {
+		t.Fatalf("T3 saw %d waits, want 1 short one for the thread's state", n)
 	}
 }
 
@@ -292,6 +325,7 @@ func TestT3ToolResolvesAPendingRequestID(t *testing.T) {
 		"",
 	} {
 		rig := newMCPRig(t)
+		rig.wizard.asks = true
 		body, _ := json.Marshal(map[string]any{"threadId": "th-1", "action": "respond", "requestId": given, "answers": map[string]any{"q": "yes"}})
 		code, out := rig.tool(testToken, "t3_pending_request", string(body))
 		if code != 200 {
@@ -311,6 +345,7 @@ func TestT3ToolResolvesAPendingRequestID(t *testing.T) {
 // An id that matches nothing pending is T3's to refuse, unchanged.
 func TestT3ToolLeavesAnUnknownPendingRequestToT3(t *testing.T) {
 	rig := newMCPRig(t)
+	rig.wizard.asks = true
 	code, out := rig.tool(testToken, "t3_pending_request", `{"threadId":"th-1","action":"read","requestId":"toolu_nothing"}`)
 	if code != 422 || out["code"] != "invalid_request" {
 		t.Fatalf("%d %v", code, out)
