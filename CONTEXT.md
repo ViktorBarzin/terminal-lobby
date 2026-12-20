@@ -1176,8 +1176,19 @@ group again. Claude Code writes a thought's text
 only with `showThinkingSummaries` on, which infra's
 `scripts/workstation/managed-settings.json` sets for every user. A thought
 appears as "Thinking" the moment Claude starts it, seconds before its words
-arrive: the mod reads the terminal spinner turning to thinking.
+arrive: the mod reads the terminal spinner turning to thinking. A
+**Narration** is not a thought: it shows as a reply and ends the group.
 _Avoid_: tool group, fold (the summary line folds a whole turn)
+
+**Narration**:
+A short note Opus 5.5 writes to the reader between its calls, in the reader's
+language ("The converter is found; checking its path next."). The transcript
+stores it as a thinking block whose signature names the kind `narration`.
+Claude's Terminal draws it as Claude's words with "· summary" after it, and
+the Text view shows it as a reply between work groups, not as a thought
+(2026-12-20, emo read these in the Terminal while Text buried them among the
+English reasoning).
+_Avoid_: summary
 
 **Working row**:
 The live row standing for a turn in flight: the tool currently running, an

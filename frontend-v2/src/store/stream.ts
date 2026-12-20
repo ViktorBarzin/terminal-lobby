@@ -66,7 +66,7 @@ export function afterEvent(s: StreamState, e: Event): StreamState {
   if (e.agentId || e.sidechain) return s;
   switch (e.kind) {
     case "text":
-      return withoutBegunThoughts(without(s, "text"));
+      return withoutThoughtsSaying(withoutBegunThoughts(without(s, "text")), e.body ?? "");
     case "thinking":
       return without(s, e.kind);
     case "tool_use":
@@ -85,6 +85,18 @@ export function afterEvent(s: StreamState, e: Event): StreamState {
 function withoutBegunThoughts(s: StreamState): StreamState {
   if (!s.blocks.some((b) => b.stream === "thinking" && !b.body)) return s;
   return { turnId: s.turnId, blocks: s.blocks.filter((b) => b.stream !== "thinking" || b.body) };
+}
+
+/**
+ * Opus 5.5 streams a note to the reader as thinking, and the server stores it
+ * as text (sessionio isNarration): the stored text supersedes the thought
+ * that streamed the same words.
+ */
+function withoutThoughtsSaying(s: StreamState, body: string): StreamState {
+  const words = body.trim();
+  const same = (b: StreamBlock) => b.stream === "thinking" && words !== "" && b.body.trim() === words;
+  if (!s.blocks.some(same)) return s;
+  return { turnId: s.turnId, blocks: s.blocks.filter((b) => !same(b)) };
 }
 
 function without(s: StreamState, stream: StreamBlock["stream"]): StreamState {

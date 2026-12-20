@@ -117,6 +117,18 @@ describe("afterEvent", () => {
     expect(afterEvent(begun, event("text")).blocks).toEqual([]);
   });
 
+  it("drops the streamed thinking a narration was, once it lands as text", () => {
+    // Opus 5.5 streams its notes to the reader as thinking; the server stores
+    // them as Claude's words (sessionio isNarration).
+    const s = fold(
+      delta("Weighing the port.", { stream: "thinking", block: 0 }),
+      delta("The converter is found.", { stream: "thinking", block: 1 }),
+    );
+    expect(afterEvent(s, event("text", { body: "The converter is found.\n" })).blocks).toEqual([
+      { stream: "thinking", block: 0, body: "Weighing the port." },
+    ]);
+  });
+
   it("drops everything on a tool call: the response's blocks are over", () => {
     expect(afterEvent(both, event("tool_use")).blocks).toEqual([]);
   });

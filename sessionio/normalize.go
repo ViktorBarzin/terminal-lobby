@@ -477,7 +477,13 @@ func (n *Normalizer) said(rec Record, role string, blocks []Block, at int64) []E
 			if strings.TrimSpace(bl.Thinking) == "" {
 				break
 			}
-			e := n.emit(KindThinking, at)
+			// Narration is Claude's words to the reader, drawn as text the
+			// way Claude's Terminal draws it (see isNarration).
+			k := KindThinking
+			if isNarration(bl.Signature) {
+				k = KindText
+			}
+			e := n.emit(k, at)
 			e.Body = plainText(bl.Thinking)
 			out = append(out, e)
 		case "tool_use":
