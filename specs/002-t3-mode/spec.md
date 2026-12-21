@@ -26,6 +26,7 @@ Emo opens the lobby. His sessions are on the left, grouped as he arranged them. 
 4. **Given** a tmux session is selected, **When** the user looks at the view switch, **Then** it offers Terminal and Text as today, and the T3 mode is not offered.
 5. **Given** a user's T3 server serves a newer T3 release, **When** the user next opens a T3 thread in the lobby, **Then** the pane shows the newer release, with no lobby release in between.
 6. **Given** the user's sign-in has expired, **When** the user selects a T3 thread, **Then** the sign-in happens inside the pane, and the thread opens after it.
+7. **Given** any feature T3 offers at its own address (every settings page, the command palette, the terminal drawer, the preview browser, diffs, git and pull-request actions, dictation, attachments, guest share, scheduled tasks, usage, theme), **When** the user uses it in the T3 pane, **Then** it behaves as it does at T3's own address.
 
 ---
 
@@ -121,6 +122,8 @@ Viktor's new sessions run in T3 and open in the T3 mode from the start. After a 
 - **mode.deep-link**: The pane MUST open the selected thread directly by T3's thread address on the owner's T3 host.
 - **mode.follows-selection**: Selecting another T3 thread MUST show that thread in the pane.
 - **mode.owner-only**: The lobby MUST frame a T3 host only for its owner. Guests, public-link viewers and other users MUST NOT be shown the owner's T3 host.
+- **mode.native-parity**: Every feature of T3's web client MUST work in the T3 pane as it does at the T3 host's own address. The T3 feature checklist (`specs/002-t3-mode/t3-features.md`) lists every route, command and browser capability of the T3 release in use, and each item MUST pass in the pane. An item that a browser forbids inside any frame MUST be named in the checklist with the browser's reason, and MUST be reachable through "Open in new tab".
+- **mode.frame-permissions**: The pane MUST pass to T3 every browser permission T3 asks for, so that T3 and the apps it frames itself can use the microphone, camera, screen capture, clipboard, fullscreen, passkeys and location as they can at T3's own address.
 - **mode.unreachable**: When the owner's T3 host does not answer, the pane MUST say so and offer a retry.
 - **mode.sign-in-in-pane**: When the browser's T3 sign-in has lapsed, signing in again MUST work inside the pane and MUST land on the selected thread.
 - **mode.open-elsewhere**: The T3 mode MUST always offer to open the thread in a new tab and in the T3 app.
@@ -166,6 +169,7 @@ Viktor's new sessions run in T3 and open in the T3 mode from the start. After a 
 - **outcome.zero-t3-patches**: The lobby ships no copy, fork or patch of T3. A T3 upgrade on the box needs zero lobby changes to reach the T3 mode, checked on the first upgrade after release.
 - **outcome.list-kept**: In the week after Emo moves, none of his T3 threads leave his lobby list unless he closed or archived them.
 - **outcome.emo-stays**: In Emo's first two weeks on T3, at least 80% of the sessions he starts are T3 threads, which shows he stays with it.
+- **outcome.native-parity-matrix**: Every item on the T3 feature checklist passes in the pane on desktop Chrome, and the items a phone offers pass on the real iPhone, at release and again on the first T3 upgrade after it.
 - **outcome.parity-share-guest**: Public links pass the same acceptance checks on a T3 thread as on a tmux session, and a guest drives a T3 thread through T3's own guest share with no sign-in.
 
 ## Assumptions
