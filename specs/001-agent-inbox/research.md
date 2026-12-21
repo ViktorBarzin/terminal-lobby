@@ -28,8 +28,8 @@ Facts gathered 2026-12-21 on the devvm. Claude Code 2.1.353, codex-cli 0.179.0, 
 
 ## R5 Person or agent
 
-- **Decision**: The CLI sets `person: true` when stdin and stdout are both terminals. agent-api uses it only for the hop count (`loop.person-is-terminal`).
-- **Rationale**: Agents' shell tools run commands without a terminal. The cap exists against runaway loops, not against a person's own agent (ADR-0052).
+- **Decision**: The CLI sets `person: true` when stdin and stdout are both terminals and none of the R4 session variables is set. agent-api uses it only for the hop count (`loop.person-is-terminal`).
+- **Rationale**: Agents' shell tools run commands without a terminal. The cap exists against runaway loops, not against a person's own agent (ADR-0052). A terminal check alone counts an agent that runs the command under a pty as a person, so the CLI also requires that no agent session variable is set.
 
 ## R6 No turn-start hook
 

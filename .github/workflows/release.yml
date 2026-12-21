@@ -31,6 +31,22 @@ jobs:
     # ci-route always sends runner=ubuntu-latest for GitHub's runners, so that
     # value is read as 24.04 here; "homelab" passes through unchanged.
     runs-on: ${{ (inputs.runner == '' || inputs.runner == 'ubuntu-latest') && 'ubuntu-24.04' || inputs.runner }}
+    # A throwaway Postgres for agent-api's inbox store tests
+    # (specs/001-agent-inbox): the test (go) step hands it to them as
+    # TL_TEST_DATABASE_URL, and each test makes and drops its own database.
+    # The password is this container's only and guards nothing.
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -65,8 +81,19 @@ jobs:
       # the frontend is where a regression is most likely and least visible, and
       # the backend HTTP probes on the box cannot see it.
       - name: test (go)
+        env:
+          PG_PORT: ${{ job.services.postgres.ports['5432'] }}
         run: |
           set -euo pipefail
+          # The service container publishes its port on whichever Docker
+          # daemon started it. On GitHub's runners that is this machine. On the
+          # homelab runner (infra .woodpecker/gha-runner.yml) it is the DinD
+          # sidecar named in DOCKER_HOST, so localhost there refuses.
+          pg_host=localhost
+          case "${DOCKER_HOST:-}" in
+            tcp://*) pg_host=${DOCKER_HOST#tcp://}; pg_host=${pg_host%%:*} ;;
+          esac
+          export TL_TEST_DATABASE_URL="postgres://postgres:test@${pg_host}:${PG_PORT}/postgres?sslmode=disable"
           # Derived, not typed. What this replaces was 14 hand-written names
           # guarded by `[ -f "$mod/go.mod" ] || continue`, which skips a name
           # with no module and says nothing about a module with no name. So the

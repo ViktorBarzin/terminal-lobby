@@ -144,9 +144,10 @@ func main() {
 	t3 := newT3Client(os.Getenv, srv.Metrics)
 	srv.T3 = t3
 	log.Printf("agent-api: /mcp forwards to each caller's T3; T3 tokens in %s", t3TokenDir(os.Getenv))
-	// The agent inbox: a local socket tl-inbox sends through (inbox.go). A
+	// The agent inbox: a stored inbox on a local socket the homelab CLI
+	// talks to (inbox.go), on when TL_INBOX_DATABASE_URL is set. A
 	// failure there is logged and costs the inbox alone.
-	startInbox(os.Getenv, t3, modelList, trace, srv.Metrics, srv.IDs)
+	startInbox(os.Getenv, trace, srv.Metrics, srv.IDs)
 
 	// The agent rules live beside the delegations, in a directory only this
 	// account can write. Written once now as well as on every create, so a

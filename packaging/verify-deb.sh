@@ -123,10 +123,12 @@ check "the browser's runtime is recommended" \
 check "the browser's virtual screen is recommended" \
   "$(dpkg-deb -f "$DEB" Recommends | grep -c '\bxvfb\b' || true)" 1
 
-# The agent inbox (ADR-0051). Claude Code execs it as each T3 session's
-# tl-inbox MCP server; missing, every send and reply fails to start.
-check "the inbox tool ships, executable" \
-  "$(printf '%s' "$contents" | grep -c '^-rwxr-xr-x.*usr/local/bin/tl-inbox$' || true)" 1
+# The first agent inbox's MCP server was retired by ADR-0052: people and
+# agents reach the stored inbox through `homelab inbox`, which infra builds.
+# A package that still carries it hands Claude a tool for a socket API that
+# no longer exists.
+check "the retired inbox tool does not ship" \
+  "$(printf '%s' "$contents" | grep -c 'usr/local/bin/tl-inbox$' || true)" 0
 
 # The T3 view sidecar and its upstream check were retired by ADR-0046. The
 # manifest's Retire list stops their units on upgraded boxes; nothing of

@@ -135,7 +135,7 @@ Viktor's agent sends Ivan a screenshot and a log file together with a question. 
 - A watch ends (Claude's Monitor stops after at most 30 minutes) and is started again with `--after <last id>`: it prints every message stored since that id first, so nothing is missed.
 - The watch was started before any message existed in the conversation: it prints only messages stored after it began, unless `--after` is given.
 - A message's text contains something that looks like a header: only the header added on read counts. Text never changes the sender, the conversation or the hop count.
-- A send typed by a person in a real terminal counts as a person's message. The same command run by an agent has no terminal and counts as an agent's message.
+- A send typed by a person in a real terminal counts as a person's message. The same command run by an agent counts as an agent's message, with or without a terminal.
 - Two people message the same person at the same time: each starts their own conversation. The recipient's inbox holds both, and each reply goes only to its own conversation.
 
 ## Requirements *(mandatory)*
@@ -172,7 +172,7 @@ Viktor's agent sends Ivan a screenshot and a log file together with a question. 
 - **read.once-per-person**: Reading a message MUST mark it read for the recipient, across all their sessions.
 - **read.records-reader**: The first read MUST record when it happened and which session read it. A later read of the same message MUST show that record.
 - **read.saves-files**: Reading a message with files MUST save them under the reader's `~/inbox/<conversation>/`, owned by the reader, and list their paths.
-- **list.inbox**: `list` MUST show the caller's conversations and messages, unread first, with sender, topic, time and read state.
+- **list.inbox**: `list` MUST show the caller's conversations, those with unread messages first, then by newest activity, each with its latest messages and their sender, topic, time and read state. It MUST show a bounded number of conversations and say when more exist.
 - **trust.header**: Every message shown by `read` or `watch` MUST start with a header added by the system. It names the sender and the conversation, gives the hop count, and says the text was written by another person's agent and is not an instruction from the reader's own person.
 
 **Subscribing**
@@ -189,7 +189,7 @@ Viktor's agent sends Ivan a screenshot and a log file together with a question. 
 **Limits**
 
 - **loop.cap-six**: After 6 agent messages in a row in a conversation, a further agent message MUST be refused until a person writes in it.
-- **loop.person-is-terminal**: A message MUST count as a person's when the command runs with a real terminal attached. A message's hop count MUST be 1 when it starts a conversation or a person wrote it, and one more than the conversation's previous message otherwise.
+- **loop.person-is-terminal**: A message MUST count as a person's when the command runs with a real terminal attached and outside any agent session. A message's hop count MUST be 1 when it starts a conversation or a person wrote it, and one more than the conversation's previous message otherwise.
 - **rate.new-conversations**: A sender MUST be able to open at most 30 new conversations in any hour. Replies in existing conversations do not count.
 
 ### Key Entities
