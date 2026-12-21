@@ -48,7 +48,7 @@ import { canShare } from "./links.logic";
 import { guestKill, guestRetitle, removeShare } from "../lib/shares-api";
 import { toasts } from "../store/toast";
 import { openShare } from "../store/share-dialog";
-import { openInApp, openInBrowser, openT3 } from "../lib/t3-open";
+import { openInApp, openInBrowser } from "../lib/t3-open";
 import { lastActiveAt } from "../logic/order.logic";
 import { T3Glyph } from "./Icons";
 import { phoneChip, phoneMeta } from "./phone-row.logic";
@@ -177,13 +177,14 @@ export const SessionCard: Component<{
   /** Drawing the phone's two-line row (see SidebarPhoneContext). */
   const phone = (): boolean => phoneCtx?.() ?? false;
   /**
-   * A thread in the user's own T3 rather than a tmux session (ADR-0046). It
-   * opens in T3, so everything about a terminal is off: no preload, no
-   * select, no watch mark, no right-swipe kill, and a menu of its own.
+   * A thread in the user's own T3 rather than a tmux session (ADR-0046). A
+   * click selects it like any row, and App shows it in the T3 pane
+   * (specs/002-t3-mode). Everything about a terminal is off: no preload, no
+   * watch mark, no right-swipe kill, and a menu of its own.
    */
   const t3 = () => isT3Session(s());
-  /** Its links, for the menu and the open. */
-  const t3Target = () => ({ url: s().url ?? "", appUrl: s().appUrl ?? "", title: label() });
+  /** Its links, for the menu's ways out: the deep link when the row has one. */
+  const t3Target = () => ({ url: s().t3?.url ?? s().url ?? "", appUrl: s().appUrl ?? "" });
   /**
    * Finished since you last looked at it. The card used to answer this with
    * `state === "done"`, so every finished session wore the unread treatment and
@@ -533,10 +534,6 @@ export const SessionCard: Component<{
    * to give.
    */
   const open = () => {
-    if (t3()) {
-      openT3(t3Target());
-      return;
-    }
     // THE RESUME GOES FIRST, and it is deliberately not awaited. A suspended
     // session has no live claude, so opening it means asking for one — but the
     // pane's frozen scrollback is already worth showing, and the view the
@@ -1339,10 +1336,11 @@ export const SessionCard: Component<{
           </Show>
         </div>
       </Show>
-      {/* A T3 row: the two ways to open it, Rename, and Archive, which is
-          what closing one means. Everything else in the tmux menu is about a
-          terminal it does not have. Archive asks nothing, as Kill does not:
-          the thread stays in T3's archive and comes back from there. */}
+      {/* A T3 row: the two ways to open it outside the lobby, Rename, Share
+          link and Archive, which is what closing one means. Everything else
+          in the tmux menu is about a terminal it does not have. Archive asks
+          first in the store, naming this row's thread (`mode.row-names-thread`),
+          because the pane may show another thread by now. */}
       <Show when={menu.open() && !killing() && !foreign() && t3()}>
         <div
           class="tl-menu tl-menu-placed"
@@ -1377,6 +1375,11 @@ export const SessionCard: Component<{
           <button class="tl-menu-item" role="menuitem" onClick={() => beginRename()}>
             Rename
           </button>
+          <Show when={shareable()}>
+            <button class="tl-menu-item" role="menuitem" onClick={share}>
+              Share link…
+            </button>
+          </Show>
           <button
             class="tl-menu-item tl-menu-danger"
             role="menuitem"

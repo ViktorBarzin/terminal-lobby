@@ -6,8 +6,8 @@ package main
 //   - POST /sessions/t3 starts a thread in the caller's T3 and returns the
 //     row's alias and links.
 //   - POST /sessions/{alias}/title renames the thread.
-//   - DELETE /sessions/{alias} archives it. MCP has no delete, so closing a
-//     T3 row means archiving it.
+//   - DELETE /sessions/{alias} archives it, then takes it off the user's T3
+//     list. MCP has no delete, so closing a T3 row means archiving it.
 //
 // Every other per-session verb is for tmux sessions, and a T3 alias is
 // refused before tmux is asked anything. sessionAccess refuses one too, so a
@@ -94,15 +94,14 @@ func archiveT3Session(w http.ResponseWriter, osUser, alias string) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), t3CallTimeout)
 	defer cancel()
+	// Archive first (list.close-archives): a T3 that refuses keeps the row
+	// on the list, and the caller sees why.
 	if err := t3PollerInstance.api.Archive(ctx, osUser, threadID); err != nil {
 		t3Failed(w, "archive", osUser, err)
 		return
 	}
 	t3PollerInstance.forget(osUser, threadID)
-	// An alias never comes back, so its layout place goes with it.
-	if err := layoutStoreInstance.removeSession(osUser, alias); err != nil {
-		log.Printf("t3: dropping archived %s from %s's layout: %v", alias, osUser, err)
-	}
+	t3PollerInstance.dropPlace(osUser, threadID)
 	t3Changed(osUser)
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -231,7 +230,7 @@ func handleT3Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	alias := t3client.Alias(launched.ThreadID)
-	t3PollerInstance.remember(osUser, launched.ThreadID)
+	t3PollerInstance.remember(osUser, launched.ThreadID, loc.EnvironmentID)
 	if p := strings.TrimSpace(body.Project); p != "" {
 		if _, err := layoutStoreInstance.placeSession(osUser, alias, p); err != nil {
 			log.Printf("t3: placing %s in %q for %s: %v", alias, p, osUser, err)

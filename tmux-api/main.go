@@ -437,6 +437,13 @@ func main() {
 	inboxT3 = t3Client
 	t3PollerInstance.changed = func(u string) { sessionsCacheInstance.invalidate(u) }
 	t3DefaultUsers = parseT3DefaultUsers(os.Getenv("TL_T3_DEFAULT_USERS"))
+	// The transcripts of each T3 thread, which session-events records from
+	// the mod's T3 hello, for public links on T3 threads (links_t3.go).
+	// TL_T3_THREADS_DIR is the scratch-build override, the same variable
+	// session-events reads.
+	if d := strings.TrimSpace(os.Getenv("TL_T3_THREADS_DIR")); d != "" {
+		t3ThreadStoreInstance = sessionio.NewT3ThreadStore(d, "")
+	}
 
 	registerRoutes(http.DefaultServeMux)
 

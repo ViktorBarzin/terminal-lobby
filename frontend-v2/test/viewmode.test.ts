@@ -3,23 +3,42 @@ import { createRoot, createSignal } from "solid-js";
 
 vi.mock("../src/telemetry/track", () => ({ track: () => {} }));
 
-import { carryViewMode, createViewMode, loadMode } from "../src/store/viewmode";
+import { carryViewMode, createViewMode, loadMode, viewModesFor } from "../src/store/viewmode";
+import type { Session } from "../src/types/lobby";
 
 /**
- * The framed T3 view was retired (ADR-0046), and a browser that used it still
- * holds "t3" under tl:viewmode:v1:<session>. Every stored value that is not
- * text or terminal reads as the default, so that session opens in the Text
- * view and its switch works as it does everywhere else.
+ * T3 mode (specs/002-t3-mode) is the only view of a T3 row and is never
+ * offered for a tmux session. A browser that used the framed view ADR-0046
+ * retired may still hold "t3" under tl:viewmode:v1:<session>; on a tmux
+ * session that, like any value that is not text or terminal, reads as the
+ * default, so the session opens in the Text view and its switch works as it
+ * does everywhere else.
  */
-describe("view mode: a value the lobby no longer offers", () => {
+describe("view mode: T3 rows and tmux sessions", () => {
   beforeEach(() => localStorage.clear());
 
-  it.each(["t3", "T3", "frame", ""])("reads a stored %j as the text default", (stored) => {
-    localStorage.setItem("tl:viewmode:v1:auth", stored);
-    expect(loadMode("auth")).toBe("text");
+  const row = (over: Partial<Session> = {}): Session => ({
+    name: "work",
+    attached: 0,
+    lastActivity: 0,
+    created: 0,
+    ...over,
   });
 
-  it("opens a session left in the T3 view in text, and the switch goes to the terminal", () => {
+  it("mode.t3-for-t3-rows-only: a tmux row offers Text and Terminal, a T3 row only T3", () => {
+    expect(viewModesFor(row())).toEqual(["text", "terminal"]);
+    expect(viewModesFor(row({ name: "t3_abcdefghijkl", backend: "t3" }))).toEqual(["t3"]);
+  });
+
+  it.each(["t3", "T3", "frame", ""])(
+    "mode.t3-for-t3-rows-only: reads a stored %j on a tmux session as the text default",
+    (stored) => {
+      localStorage.setItem("tl:viewmode:v1:auth", stored);
+      expect(loadMode("auth")).toBe("text");
+    },
+  );
+
+  it("mode.t3-for-t3-rows-only: opens a tmux session left in the T3 view in text, and the switch goes to the terminal", () => {
     localStorage.setItem("tl:viewmode:v1:auth", "t3");
     createRoot((dispose) => {
       const [mode, , toggle] = createViewMode(() => "auth");
@@ -31,7 +50,7 @@ describe("view mode: a value the lobby no longer offers", () => {
     });
   });
 
-  it("does not carry a stale t3 onto a renamed session", () => {
+  it("mode.t3-for-t3-rows-only: does not carry a stale t3 onto a renamed session", () => {
     localStorage.setItem("tl:viewmode:v1:824smya2cmz5", "t3");
     carryViewMode("824smya2cmz5", "beads");
     expect(localStorage.getItem("tl:viewmode:v1:beads")).toBeNull();

@@ -229,6 +229,7 @@ export function notifySnapshotOf(s: Session): TitleSession {
     // A T3 thread is quiet too: lobby notifications are for tmux sessions
     // (ADR-0046 decision 14), and T3 notifies about its own threads.
     quiet: isCallerSession(s) || isSystemSession(s) || isT3Session(s),
+    ...(isT3Session(s) ? { t3: true } : {}),
   };
 }
 

@@ -1092,13 +1092,55 @@ The third view the session bar switched between from ADR-0044 to ADR-0046:
 T3 Code's web client, iframed into the session pane and served by
 `tl-t3-view`. Retired with the sidecar; the session bar switches between the
 Text view and the Terminal view.
-_Avoid_: T3 mode, T3 bridge (the bridge was ADR-0009's, removed in ADR-0029)
+_Avoid_: T3 view for today's **T3 mode** (the T3 view framed the
+`tl-t3-view` sidecar; the T3 mode frames the owner's own T3), T3 bridge (the
+bridge was ADR-0009's, removed in ADR-0029)
+
+**T3 mode** (ADR-0053):
+The session pane's mode for a **T3 thread**: the owner's own T3 web client,
+unchanged, framed at the thread's deep link `/<environmentId>/<threadId>` on
+the owner's **T3 host**. Offered only for T3 threads and only when the user has
+a T3 host; it is their one mode, as Terminal and Text are for tmux sessions.
+_Avoid_: T3 view (that was the retired sidecar frame), T3 tab (a tab is what
+"Open in new tab" gives)
+
+**T3 thread**:
+A conversation a user's own `t3 serve` runs. It has a thread id, the T3
+environment it belongs to, a title, a status, and T3's settled and archived
+marks. The lobby lists it beside the user's tmux **Sessions**.
+_Avoid_: T3 session (a lobby **Session** is a tmux session)
+
+**T3 host**:
+The public address of one user's T3 server: `t3-<user>.<TL_T3_DOMAIN>`, or the
+user's entry in `TL_T3_HOSTS`. Only its owner's browser frames it.
+_Avoid_: T3 server (the process; the host is its address)
+
+**T3 list**:
+The per-user record `<user>.t3list.json`, beside the layout, of the **T3
+threads** on that user's lobby list. A thread stays on it until it is closed in
+the lobby or archived in T3; T3 settling a thread does not remove it.
+_Avoid_: T3 sidebar (T3's own list, which folds settled threads away)
+
+**T3 guest share**:
+T3's own guest link on a **T3 thread**: one named guest, an expiry, and the
+guest's waiting messages, served by T3 at `/guest`. It is how a guest drives a
+T3 thread. Distinct from the lobby's **Guest**, which drives a tmux session.
+_Avoid_: guest link (ambiguous with the lobby's own), share link (a public
+link is read-only)
+
+**Parity checklist**:
+`specs/002-t3-mode/t3-features.md`, the list of every T3 route, keybinding
+command, thread action and browser capability, with its results file
+`t3-features-results.md`. The `t3parity` harness regenerates the routes and
+commands from T3's bundle and runs each item natively and in the **T3 mode**.
+_Avoid_: feature matrix, test plan
 
 **T3 client**:
 Any of T3 Code's own apps: web, desktop or phone. Since ADR-0046 each connects
 to its user's own `t3 serve`, which hosts the Claude sessions started in T3.
 From ADR-0045 to ADR-0046 they connected to `tl-t3-view` and drove lobby
-**Sessions** instead.
+**Sessions** instead. Since ADR-0053 the web client also shows inside the lobby,
+in the **T3 mode**.
 
 **Paired device** (retired by ADR-0046):
 A **T3 client** that signed in with a pairing code the lobby showed (Settings →

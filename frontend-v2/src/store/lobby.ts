@@ -39,7 +39,7 @@ import {
   type T3Created,
   type T3CreateRequest,
 } from "../lib/lobby-api";
-import { openT3 } from "../lib/t3-open";
+import type { T3Target } from "../lib/t3-open";
 import {
   emptyLayout,
   NAME_RE,
@@ -251,16 +251,22 @@ export interface LobbyStore {
    * Archive a T3 row's thread (tmux-api/t3_routes.go). Closing a T3 row means
    * this, since T3 has no delete over MCP, and the thread stays in T3's
    * archive, which is why it takes no grace window and leaves no undo entry.
-   * TRUE when T3 archived it and the list has been refreshed; FALSE after a
-   * toast.
+   *
+   * It asks first, naming the ROW's title (`mode.row-names-thread`): the T3
+   * pane may show another thread by now, picked in T3's own sidebar, and the
+   * question says which one is about to go. TRUE when T3 archived it and the
+   * list has been refreshed; FALSE when the person declined, or after a toast.
    */
   archive(name: string): Promise<boolean>;
   /**
    * Start a Claude thread in the user's own T3 and resolve its links, or null
-   * after a toast. The row shows on a refresh shortly after; nothing is
-   * selected, because a T3 thread opens in T3.
+   * after a toast. The row shows on a refresh shortly after; until then its
+   * links wait in `pendingT3`, so selecting it frames it at once.
    */
   createT3(body: T3CreateRequest): Promise<T3Created | null>;
+  /** Threads created here that no poll has listed yet, by alias. The T3 pane
+   *  frames from this, and the keepalive keeps a terminal off the alias. */
+  pendingT3: Accessor<ReadonlyMap<string, T3Target>>;
   renameProjectAction(oldName: string, newName: string): Promise<boolean>;
   deleteProjectAction(name: string): Promise<void>;
   restore(sel?: RestoreSelection): Promise<void>;
@@ -435,6 +441,8 @@ export function createLobbyStore(opts: LobbyStoreOptions = {}): LobbyStore {
       ? { ...opts.initialSelected, id: opts.initialSelectedId }
       : undefined;
   const [pending, setPending] = createSignal<Session[]>([]);
+  /** T3 threads created here that no poll has listed yet (`pendingT3`). */
+  const [pendingT3, setPendingT3] = createSignal<ReadonlyMap<string, T3Target>>(new Map());
   const [loading, setLoading] = createSignal(true);
   const [loadError, setLoadError] = createSignal<string | null>(null);
   const [polls, setPolls] = createSignal(0);
@@ -960,6 +968,10 @@ export function createLobbyStore(opts: LobbyStoreOptions = {}): LobbyStore {
             .map((s) => s.bornAs!),
         );
         const stillPending = pending().filter((p) => !known.has(p.name) && !born.has(p.name));
+        // A created T3 thread is framed from its create answer until a poll
+        // lists the row, which carries the same links from then on.
+        if ([...pendingT3().keys()].some((n) => known.has(n)))
+          setPendingT3((m) => new Map([...m].filter(([n]) => !known.has(n))));
         // Pending names count as live. A create's session does not exist
         // server-side until the terminal's socket attaches and ttyd runs
         // tmux-user-attach, and GET /sessions is behind a 5-second cache, so the
@@ -1180,13 +1192,8 @@ export function createLobbyStore(opts: LobbyStoreOptions = {}): LobbyStore {
    * because nothing changed.
    */
   function select(name: string, owner?: string): void {
-    // A T3 row has no terminal to select: every way into one (a card, the
-    // palette, an Alt+N) opens the thread in T3 instead.
-    const t3 = owner ? undefined : t3Row(name);
-    if (t3) {
-      openT3({ url: t3.url ?? "", appUrl: t3.appUrl ?? "", title: sessionLabel(t3) });
-      return;
-    }
+    // A T3 row selects like any other (specs/002-t3-mode, `mode.in-pane`):
+    // App shows it in the T3 pane, never in a terminal and never in a tab.
     applySelection(name, owner);
     opts.onActivate?.({ name, ...(owner ? { owner } : {}) });
   }
@@ -1268,14 +1275,20 @@ export function createLobbyStore(opts: LobbyStoreOptions = {}): LobbyStore {
     const s = sessions.find((x) => x.name === name);
     return s && isT3Session(s) && (!s.owner || s.owner === me()) ? s : undefined;
   }
+  /** One of the caller's T3 threads: listed, or created here and not polled yet. */
+  function ownT3(name: string): boolean {
+    return t3Row(name) !== undefined || pendingT3().has(name);
+  }
 
   async function archive(name: string): Promise<boolean> {
     const found = sessions.find((s) => s.name === name);
-    const label = found ? sessionLabel(found) : name;
+    const label = found ? sessionLabel(found) : pendingT3().get(name)?.title || name;
     if (!api.archiveT3Session) {
       showToast("This server cannot archive T3 sessions", "error");
       return false;
     }
+    if (!window.confirm(`Archive “${label}”? It leaves your list and moves to T3's archive.`))
+      return false;
     try {
       await api.archiveT3Session(name);
     } catch (e) {
@@ -1288,6 +1301,9 @@ export function createLobbyStore(opts: LobbyStoreOptions = {}): LobbyStore {
       return false;
     }
     track("session.killed", { "tl.kind": "t3" });
+    if (pendingT3().has(name)) setPendingT3((m) => new Map([...m].filter(([n]) => n !== name)));
+    // The pane would say "gone" for a thread the person just closed on purpose.
+    if (selected()?.name === name && !selected()?.owner) deselect();
     await refresh();
     showToast(`Archived ${label}. It is in T3's archive.`, "success");
     return true;
@@ -1301,6 +1317,13 @@ export function createLobbyStore(opts: LobbyStoreOptions = {}): LobbyStore {
     try {
       const made = await api.createT3Session(body);
       track("session.created", { "tl.kind": "t3", "tl.to": body.project || "ungrouped" });
+      setPendingT3((m) =>
+        new Map(m).set(made.name, {
+          url: made.url,
+          appUrl: made.appUrl,
+          title: firstPromptLine(body.prompt),
+        }),
+      );
       // tmux-api reads T3 again on a create; the row lands within a poll.
       void refresh();
       quickRefreshBurst();
@@ -1645,8 +1668,9 @@ export function createLobbyStore(opts: LobbyStoreOptions = {}): LobbyStore {
    * scrollback and the process tree.
    */
   async function kill(name: string): Promise<void> {
-    // Closing a T3 row archives the thread, whichever way the kill came in.
-    if (t3Row(name)) {
+    // Closing a T3 row archives the thread, whichever way the kill came in, and
+    // so does closing one created here that no poll has listed yet.
+    if (ownT3(name)) {
       await archive(name);
       return;
     }
@@ -2338,6 +2362,7 @@ export function createLobbyStore(opts: LobbyStoreOptions = {}): LobbyStore {
     setState,
     archive,
     createT3,
+    pendingT3,
     renameProjectAction,
     deleteProjectAction,
     restore,

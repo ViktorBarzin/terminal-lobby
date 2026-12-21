@@ -1,6 +1,7 @@
 import { createEffect, createSignal, type Accessor } from "solid-js";
 import { track, type TlAttrs } from "../telemetry/track";
 import { lsGet, lsSet } from "../lib/storage";
+import { isT3Session, type Session } from "../types/lobby";
 
 /**
  * Per-session, per-device view mode (design pillar #2 switch): persist just
@@ -18,12 +19,24 @@ import { lsGet, lsSet } from "../lib/storage";
  * those sessions now open in text; a stored "text" still reads as text and is
  * pruned the next time the switch is pressed.
  *
- * A third view, "t3", framed T3 Code's web client until ADR-0046 retired it.
- * A browser that used it may still hold "t3"; like any other value that is not
- * a mode, it reads as the default.
+ * The T3 mode (specs/002-t3-mode) is the third view, and it belongs to T3 rows
+ * alone: a T3 thread shows only in it, and a tmux session never offers it
+ * (`mode.t3-for-t3-rows-only`). It is not stored, because a T3 row has no other
+ * view to remember. So `isMode` still accepts only text and terminal, and a
+ * "t3" a browser kept from the framed view ADR-0046 retired reads, on a tmux
+ * session, as the default.
  */
 
-export type ViewMode = "text" | "terminal";
+export type ViewMode = "text" | "terminal" | "t3";
+
+const TMUX_MODES: readonly ViewMode[] = ["text", "terminal"];
+const T3_MODES: readonly ViewMode[] = ["t3"];
+
+/** The views a session offers: T3 alone for a T3 row, Text and Terminal for
+ *  every tmux session. */
+export function viewModesFor(s: Pick<Session, "backend">): readonly ViewMode[] {
+  return isT3Session(s) ? T3_MODES : TMUX_MODES;
+}
 
 const isMode = (v: string | null): v is ViewMode => v === "text" || v === "terminal";
 

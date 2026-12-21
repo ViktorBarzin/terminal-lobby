@@ -3,8 +3,9 @@
  * "New, rename, archive", decisions 3 and 4).
  *
  * Where Claude starts is a per-user setting, defaulting to what the box says
- * for that user. Send in T3 goes to POST /sessions/t3 and opens the thread the
- * way a T3 row opens, with no tmux card, claim or attach. The strip always
+ * for that user. Send in T3 goes to POST /sessions/t3 and selects the new
+ * thread, which shows it in the lobby's T3 pane (specs/002-t3-mode), with no
+ * tmux card, claim or attach and no new tab. The strip always
  * offers the other place for one session. Codex, pi and shells are unchanged.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
@@ -20,7 +21,6 @@ import {
 } from "../src/lib/lobby-api";
 import { emptyLayout, type Layout, type Session, type Whoami } from "../src/types/lobby";
 import { createPrefsStore, type PrefsStore } from "../src/store/prefs";
-import { closeT3Sheet, t3Sheet } from "../src/lib/t3-open";
 import { toasts } from "../src/store/toast";
 import { resetPiModels } from "../src/lib/pi-models";
 
@@ -167,59 +167,46 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
-  closeT3Sheet();
   vi.unstubAllGlobals();
 });
 
 describe("<NewSessionComposer> — Claude in T3", () => {
-  it("starts the prompt in T3 when T3 is the user's default, and opens it in a tab", async () => {
-    const api = new FakeApi();
-    const opened = tabs();
-    const m = mount(api, "lobby");
-    await m.store.refresh();
+  it.each([true, false])(
+    "rollout.default-per-user: with a T3 default, Send starts the thread in T3 and selects it, with no tab (fine pointer: %s)",
+    async (fine) => {
+      pointer(fine);
+      const api = new FakeApi();
+      const opened = tabs();
+      const m = mount(api, "lobby");
+      await m.store.refresh();
 
-    send(m.container, "Fix the login page\nit 500s");
+      if (fine) send(m.container, "Fix the login page\nit 500s");
+      else {
+        // A phone's Enter is a newline; the round button sends.
+        type(field(m.container), "Fix the login page\nit 500s");
+        fireEvent.click(m.container.querySelector<HTMLButtonElement>(".tl-pill .tl-send")!);
+      }
 
-    await waitFor(() => expect(api.created).toHaveLength(1));
-    expect(api.created[0]).toEqual({
-      dir: "/home/wizard/code/lobby",
-      prompt: "Fix the login page\nit 500s",
-      model: "",
-      effort: "",
-      project: "lobby",
-    });
-    // The tab was opened blank on the press and sent to the thread after.
-    expect(opened).toHaveLength(1);
-    expect(opened[0]!.args[0]).toBe("about:blank");
-    await waitFor(() =>
-      expect(opened[0]!.tab.location.href).toBe("https://t3.example.test/env/mcp%3A9"),
-    );
-    // No tmux card, no claim, no first-prompt delivery, nothing selected.
-    expect(api.puts).toHaveLength(0);
-    expect(m.claims).toHaveLength(0);
-    expect(m.delivered).toHaveLength(0);
-    expect(m.store.selected()).toBeNull();
-    m.store.dispose();
-  });
-
-  it("offers the app or the browser on a touch screen instead of a tab", async () => {
-    pointer(false);
-    const api = new FakeApi();
-    const opened = tabs();
-    const m = mount(api);
-    await m.store.refresh();
-    // A phone's Enter is a newline; the round button sends.
-    type(field(m.container), "hello");
-    fireEvent.click(m.container.querySelector<HTMLButtonElement>(".tl-pill .tl-send")!);
-    await waitFor(() => expect(t3Sheet()).not.toBeNull());
-    expect(t3Sheet()).toMatchObject({
-      url: "https://t3.example.test/env/mcp%3A9",
-      appUrl: "t3code://threads/env/mcp:9",
-      title: "hello",
-    });
-    expect(opened).toHaveLength(0);
-    m.store.dispose();
-  });
+      await waitFor(() => expect(api.created).toHaveLength(1));
+      expect(api.created[0]).toEqual({
+        dir: "/home/wizard/code/lobby",
+        prompt: "Fix the login page\nit 500s",
+        model: "",
+        effort: "",
+        project: "lobby",
+      });
+      await waitFor(() => expect(m.store.selected()?.name).toBe("t3_abcdefghijkl"));
+      expect(m.store.pendingT3().get("t3_abcdefghijkl")?.url).toBe(
+        "https://t3.example.test/env/mcp%3A9",
+      );
+      expect(opened).toHaveLength(0);
+      // No tmux card, no claim, no first-prompt delivery.
+      expect(api.puts).toHaveLength(0);
+      expect(m.claims).toHaveLength(0);
+      expect(m.delivered).toHaveLength(0);
+      m.store.dispose();
+    },
+  );
 
   it("sends the chosen model and effort, ultracode as xhigh", async () => {
     const api = new FakeApi();
@@ -233,15 +220,17 @@ describe("<NewSessionComposer> — Claude in T3", () => {
     m.store.dispose();
   });
 
-  it("closes the reserved tab and keeps the prompt when T3 refuses", async () => {
+  it("rollout.default-per-user: keeps the prompt, selects nothing and opens no tab when T3 refuses", async () => {
     const api = new FakeApi();
     api.refuse = new ApiError(502, "T3 did not answer: connection refused");
     const opened = tabs();
     const m = mount(api);
     await m.store.refresh();
     send(m.container, "keep me");
-    await waitFor(() => expect(opened[0]?.tab.close).toHaveBeenCalled());
+    await waitFor(() => expect(m.store.toast()).toContain("connection refused"));
     expect(field(m.container).value).toBe("keep me");
+    expect(m.store.selected()).toBeNull();
+    expect(opened).toHaveLength(0);
     m.store.dispose();
   });
 

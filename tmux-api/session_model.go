@@ -216,6 +216,19 @@ type Session struct {
 	T3ThreadID string `json:"t3ThreadId,omitempty"`
 	URL        string `json:"url,omitempty"`
 	AppURL     string `json:"appUrl,omitempty"`
+	// T3 is what the T3 mode frames (specs/002-t3-mode): set only on the
+	// caller's own T3 rows, which are the only T3 rows a list ever carries,
+	// so a shared or foreign row never names a T3 host (mode.owner-only).
+	T3 *T3Row `json:"t3,omitempty"`
+}
+
+// T3Row is a T3 row's frame for the T3 mode.
+type T3Row struct {
+	// URL is the thread's deep link on the owner's T3 host (mode.deep-link).
+	URL string `json:"url,omitempty"`
+	// Stale is set while the owner's T3 does not answer, and the row is the
+	// last state it gave (list.kept-while-t3-down).
+	Stale bool `json:"stale"`
 }
 
 // Background counts what a session is waiting on, by kind, so the sidebar can

@@ -180,6 +180,14 @@ var knownEvents = map[string]bool{
 	// carries tl_workspaces and tl_workspace_tiles as gauges beside it.
 	"workspace.arranged": true, // tl.count, tl.tiles, tl.max, tl.client
 
+	// -- T3 mode (specs/002-t3-mode) ----------------------------------------
+	// A T3 thread the T3 pane could not show (browser-emitted). tl.cause says
+	// why: timeout (T3 did not load in time) or error (anything else). A row
+	// whose MCP poll failed is not a failed open. tmux-api counts each into
+	// tl_t3_open_failures_total{user,cause} for the alert
+	// (observe.t3-open-failures); an unknown cause counts as error.
+	"t3.open_failed": true,
+
 	// -- sharing ------------------------------------------------------------
 	"share.granted": true, // (tl.kind = ro|rw)
 	"share.revoked": true,

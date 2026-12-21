@@ -38,7 +38,13 @@ What it does, in short:
 - Asks haiku for a short title on the first prompt the lobby sends into a fresh
   conversation, and sends it as a `summary` event. Claude Code titles only
   prompts somebody typed.
-- Stays inert in a non-interactive session (`claude -p`) and outside tmux.
+- In a Claude that T3 started (`T3CODE_THREAD_ID` set, no tmux pane), sends
+  only a hello naming the thread and the transcript, once per conversation
+  as its transcript appears (`hooks/lib/t3hello.ts`), so a public link to the
+  thread can be built from the transcript. A Claude started from a T3
+  thread's shell carries `CLAUDECODE` or `CLAUDE_PID` and does not.
+- Stays inert in any other non-interactive session (`claude -p`) and outside
+  tmux.
 
 ## Layout
 
@@ -48,6 +54,7 @@ What it does, in short:
 | `hooks/state.d.ts` | the types contract: what the mod keeps in `$.state` |
 | `hooks/lib/wire.ts` | the wire's event types, mirroring Go's json tags; `MOD_VERSION` |
 | `hooks/lib/link.ts` | hello, the events sender and the command poll, with injected I/O |
+| `hooks/lib/t3hello.ts` | the one-way hello of a Claude that T3 started: which thread, which transcript |
 | `hooks/lib/queue.ts` | the outgoing queue: delta merging, one level, and the cap |
 | `hooks/lib/level.ts` | the main turn, tool, compaction, open dialogs and workflow runs, as the `level` event sends them |
 | `hooks/lib/dialogs.ts` | the terminal-versus-web races for questions, plans and permissions; one hold per tool call |

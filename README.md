@@ -52,6 +52,8 @@ Everything lives in `/etc/terminal-lobby.conf`. Your own settings go in
 | `TL_PROXY_SECRET` | unset | a shared secret the proxy must also send, in `X-TL-Proxy-Secret`; covers the five HTTP services, not ttyd |
 | `TL_MULTI_USER` | `auto` | `auto` (multi-user when `/etc/ttyd-user-map` exists), `on`, `off` |
 | `TL_BIND` | `127.0.0.1`, from the shipped conffile and compiled in | listen address for the services and ttyd; widen to `0.0.0.0` when the proxy is on another host, and set the secret in the same change. `ttyd.service` marks both `EnvironmentFile` lines optional, so a box with no conffile falls to the same loopback default |
+| `TL_T3_DOMAIN` | `viktorbarzin.me` | the parent of each user's T3 host, `t3-<user>.<domain>`; the T3 mode frames that host and "Open in T3" links to it |
+| `TL_T3_HOSTS` | `wizard=t3.viktorbarzin.me` in the shipped conffile | the users whose T3 host does not follow that pattern, as `user=host` pairs separated by commas |
 
 Product analytics and error reports are off unless configured:
 `TELEMETRY_WRITE_KEY`, `TELEMETRY_HOST`, `TELEMETRY_ENVIRONMENT=production`
@@ -113,6 +115,41 @@ picker is hidden because there is nobody else to be.
 Multi-user turns on when `/etc/ttyd-user-map` exists. Several people then get
 kernel-isolated sessions on one box, and can share sessions read-only or
 read-write. See [docs/multi-user.md](docs/multi-user.md).
+
+## T3 mode
+
+A user who runs their own T3 Code server sees their T3 threads in the lobby
+list beside their tmux sessions. Selecting one opens it in the **T3 mode**: the
+session pane frames the user's own T3 web client at the thread's address,
+`/<environmentId>/<threadId>`. T3
+is not patched, so each T3 release reaches the pane with no lobby release. A
+thread stays on the list until it is closed in the lobby or archived in T3.
+The pane always offers "Open in new tab" and "Open in T3 app".
+
+The lobby offers the T3 mode only for T3 threads, and only when the user has a
+T3 host (`TL_T3_DOMAIN`, `TL_T3_HOSTS`). The T3 host must:
+
+- send `Content-Security-Policy: frame-ancestors <the lobby's origin>` and no
+  `X-Frame-Options`;
+- be on the same parent domain as the lobby, so that the browser sends T3's
+  cookies to the framed page;
+- pass the `Host` header to T3 unchanged, so that T3's WebSocket connects.
+
+The [parity checklist](specs/002-t3-mode/t3-features.md) lists every T3 route,
+keybinding command, thread action and browser capability, and
+[its results](specs/002-t3-mode/t3-features-results.md) show each one run
+natively and in the pane. After a T3 upgrade, regenerate the checklist and run
+it again with [`t3parity`](t3parity/README.md):
+
+```sh
+cd t3parity && npm ci
+npm run generate -- --t3-host http://127.0.0.1:3773
+homelab browser as <user> --reason "t3 parity run" --format json \
+  | node src/run.ts --storage-state - --frame lobby --thread <environmentId>/<threadId>
+homelab browser as --end <user>
+```
+
+Why it works this way: [ADR-0053](docs/adr/0053-t3-mode-frames-the-owners-t3-in-the-pane.md).
 
 ## Screenshots
 
@@ -328,6 +365,7 @@ spells it out rather than showing a generic spinner. See
 | [docs/interface.md](docs/interface.md) | keyboard shortcuts, image gallery, themes, mobile |
 | [docs/development.md](docs/development.md) | running and testing locally |
 | [docs/adr/](docs/adr/) | why things are the way they are |
+| [docs/adr/0053-t3-mode-frames-the-owners-t3-in-the-pane.md](docs/adr/0053-t3-mode-frames-the-owners-t3-in-the-pane.md) | why the T3 mode frames T3 unchanged |
 
 ## Licence
 

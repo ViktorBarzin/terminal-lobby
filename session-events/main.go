@@ -420,6 +420,15 @@ func main() {
 	// for the same user can arrive together; two stores would each hold their
 	// own lock and the later write would drop the earlier one's change.
 	spend := spendstore.New(spendDir)
+	// The transcripts each T3 thread's Claude wrote, from the mod's T3 hello
+	// (mod.go t3Hello). tmux-api reads the same files to build public links
+	// on T3 threads. TL_T3_THREADS_DIR is the scratch-build override, as
+	// TL_SPEND_DIR is.
+	t3Dir := sessionio.T3ThreadsDir
+	if d := strings.TrimSpace(os.Getenv("TL_T3_THREADS_DIR")); d != "" {
+		t3Dir = d
+	}
+	rg.mods.t3 = sessionio.NewT3ThreadStore(t3Dir, rg.homeBase)
 	root.HandleFunc("POST /hooks/usage", localhostOnly(peerOwnsClaim(handleUsage(spend))))
 	// What a pi conversation has spent, posted by the lobby's pi extension when a
 	// turn settles (piusage.go). The same two gates as its neighbour, and the

@@ -144,7 +144,9 @@ func annotateViewers(owner string, sessions []Session) {
 			continue
 		}
 		for i := range sessions {
-			if sessions[i].ID == l.SessionID && sessions[i].Created == l.SessionCreated {
+			t3 := l.T3Thread != "" && sessions[i].T3ThreadID == l.T3Thread
+			tmux := l.T3Thread == "" && sessions[i].ID == l.SessionID && sessions[i].Created == l.SessionCreated
+			if t3 || tmux {
 				sessions[i].Viewers += n
 			}
 		}
@@ -208,7 +210,7 @@ func noteLinkTranscripts(owner string, live []liveSession) {
 		changed := false
 		for i := range ls.Links {
 			l := &ls.Links[i]
-			if l.Owner != owner || l.EndedAt != 0 {
+			if l.Owner != owner || l.EndedAt != 0 || l.T3Thread != "" {
 				continue
 			}
 			s, ok := findLiveByID(live, l.SessionID, l.SessionCreated)
@@ -245,7 +247,7 @@ func noteLinkTranscriptsBeforeKill(owner string) {
 	}
 	has := false
 	for _, l := range ls.Links {
-		if l.Owner == owner && l.EndedAt == 0 {
+		if l.Owner == owner && l.EndedAt == 0 && l.T3Thread == "" {
 			has = true
 			break
 		}
@@ -434,6 +436,11 @@ func linkEvents(r transcriptReader, l Link) []sessionio.Event {
 			log.Printf("link %s: reading %s: %v", l.ID, path, err)
 			push(sessionio.Event{Kind: sessionio.KindSession, Body: "Part of this conversation could not be read."})
 			continue
+		}
+		if ended && i < len(l.Frozen) && len(lines) > l.Frozen[i] {
+			// What the file gained after the link ended is not the link's
+			// (share.t3-archived-frozen).
+			lines = lines[:l.Frozen[i]]
 		}
 		n := sessionio.NewNormalizer(l.ID)
 		prefix := "c" + strconv.Itoa(i+1) + "-"

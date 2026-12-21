@@ -2,6 +2,7 @@ package t3client
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -315,4 +316,118 @@ func TestGitToplevel(t *testing.T) {
 	if err != nil || got != filepath.Dir(cwd) {
 		t.Fatalf("inside the repo: %q, %v", got, err)
 	}
+}
+
+func TestKnownCreator(t *testing.T) {
+	t.Run("adapter.upgrade-free: KnownCreator knows user, agent and system and nothing else", func(t *testing.T) {
+		for _, c := range []struct {
+			v    string
+			want bool
+		}{{"user", true}, {"agent", true}, {"system", true}, {"human", false}, {"", false}, {"User", false}} {
+			if got := KnownCreator(c.v); got != c.want {
+				t.Errorf("KnownCreator(%q) = %v, want %v", c.v, got, c.want)
+			}
+		}
+	})
+}
+
+func TestAdmit(t *testing.T) {
+	t.Run("list.people-threads-only: Admit refuses agent-created, subagent and settled threads", func(t *testing.T) {
+		cases := []struct {
+			name string
+			th   Thread
+			want bool
+		}{
+			{"an open thread a person started", Thread{CreatedBy: "user"}, true},
+			{"a fork a person started", Thread{CreatedBy: "user", RelationshipToParent: "fork"}, true},
+			{"an agent's thread", Thread{CreatedBy: "agent"}, false},
+			{"a thread with no creator", Thread{}, false},
+			{"a subagent", Thread{CreatedBy: "user", RelationshipToParent: "subagent"}, false},
+			{"a settled thread", Thread{CreatedBy: "user", Settled: true}, false},
+		}
+		for _, c := range cases {
+			if got := Admit(c.th); got != c.want {
+				t.Errorf("%s: Admit = %v, want %v", c.name, got, c.want)
+			}
+		}
+	})
+	t.Run("list.cutover-open-only: AdmitAtCutover takes every open top-level thread, as the list showed before it", func(t *testing.T) {
+		cases := []struct {
+			name string
+			th   Thread
+			want bool
+		}{
+			{"an open thread a person started", Thread{CreatedBy: "user"}, true},
+			// T3 imports a Claude session a person ran elsewhere as "system"
+			// (measured 2026-12-21: import:claudeAgent:<uuid>).
+			{"an imported thread", Thread{CreatedBy: "system"}, true},
+			// T3 records a thread the lobby launched over MCP as an agent's
+			// (measured 2026-12-21), and an ungrouped launch is in no layout.
+			{"a thread the lobby launched", Thread{ThreadID: "mcp:launch:7f3a", CreatedBy: "agent"}, true},
+			{"a delegated child thread", Thread{ThreadID: "mcp:child", CreatedBy: "agent", ParentThreadID: "mcp:parent"}, false},
+			// A scheduled task's run thread is an agent's too, top-level and
+			// reused run after run (measured 2026-12-21: every one of 373
+			// starts "thread:"). Closing it here would archive the task's thread.
+			{"a scheduled task's thread", Thread{ThreadID: "thread:project:50a4:3dbe", CreatedBy: "agent"}, false},
+			{"a subagent", Thread{CreatedBy: "user", RelationshipToParent: "subagent"}, false},
+			{"a settled thread", Thread{CreatedBy: "user", Settled: true}, false},
+		}
+		for _, c := range cases {
+			if got := AdmitAtCutover(c.th); got != c.want {
+				t.Errorf("%s: AdmitAtCutover = %v, want %v", c.name, got, c.want)
+			}
+		}
+	})
+}
+
+// readAnswer is t3_thread_read's answer as measured on 2026-12-21, cut down.
+func readAnswer(id string, archived, settled bool) map[string]any {
+	return map[string]any{
+		"thread": map[string]any{"threadId": id, "projectId": "p1", "title": "Fix it", "createdBy": "user",
+			"status": "idle", "relationshipToParent": nil, "archived": archived, "settled": settled,
+			"settledAt": "2026-12-21T16:09:57.431Z", "createdAt": "2026-12-21T16:05:53.701Z", "updatedAt": "2026-12-21T16:09:57.431Z"},
+		"recentRuns": []any{}, "items": []any{map[string]any{"position": 74, "text": "P", "textTruncated": true}},
+		"nextPosition": 74, "hasMore": false,
+	}
+}
+
+func TestThreadInfo(t *testing.T) {
+	t.Run("list.kept-while-t3-down: ThreadInfo reports archived, and thread_not_found as ErrThreadGone", func(t *testing.T) {
+		f := newFakeT3(t)
+		f.tool = func(name string, args map[string]any) (any, *fakeToolErr) {
+			switch args["threadId"] {
+			case "mcp:settled":
+				return readAnswer("mcp:settled", false, true), nil
+			case "mcp:archived":
+				return readAnswer("mcp:archived", true, true), nil
+			case "mcp:gone":
+				return nil, &fakeToolErr{"thread_not_found", "Thread mcp:gone is no longer available."}
+			}
+			return nil, &fakeToolErr{"internal", "boom"}
+		}
+		c, _, _ := newTestClient(t, f)
+		ctx := context.Background()
+
+		got, err := c.ThreadInfo(ctx, "wizard", "mcp:settled")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Archived || !got.Settled || got.Title != "Fix it" || got.CreatedBy != "user" || got.ThreadID != "mcp:settled" || got.ProjectID != "p1" {
+			t.Fatalf("settled thread = %+v", got)
+		}
+		a := lastCall(t, f)
+		if a.Name != "t3_thread_read" || a.Args["limit"] != float64(1) || a.Args["maxCharsPerItem"] != float64(1) {
+			t.Fatalf("read call %+v", a)
+		}
+
+		if got, err := c.ThreadInfo(ctx, "wizard", "mcp:archived"); err != nil || !got.Archived {
+			t.Fatalf("archived thread = %+v, %v", got, err)
+		}
+		if _, err := c.ThreadInfo(ctx, "wizard", "mcp:gone"); !errors.Is(err, ErrThreadGone) {
+			t.Fatalf("a missing thread = %v, want ErrThreadGone", err)
+		}
+		if _, err := c.ThreadInfo(ctx, "wizard", "mcp:other"); err == nil || errors.Is(err, ErrThreadGone) {
+			t.Fatalf("another tool error = %v, want it passed through", err)
+		}
+	})
 }

@@ -19,8 +19,7 @@ import type { Catalogue } from "../store/catalogue";
 import type { LobbyStore } from "../store/lobby";
 import type { ClaudeBackend, SessionTool } from "../types/lobby";
 import { claudeBackendFor, type NewCommand, type PrefsStore } from "../store/prefs";
-import { openT3, reserveTab } from "../lib/t3-open";
-import { firstPromptLine, MAX_TITLE_RUNES } from "../lib/title";
+import { MAX_TITLE_RUNES } from "../lib/title";
 import {
   canRun,
   COMMAND_LABELS,
@@ -566,13 +565,13 @@ export const NewSessionComposer: Component<{
   };
 
   /**
-   * Start the prompt as a thread in the user's T3 (POST /sessions/t3) and open
-   * it the way a T3 row opens: a new tab with a mouse, the sheet on a phone.
+   * Start the prompt as a thread in the user's T3 (POST /sessions/t3) and
+   * select it, which shows it in the lobby's T3 pane (specs/002-t3-mode,
+   * `rollout.default-per-user`). No new tab.
    *
    * No tmux card, claim, attach or delivery: T3 runs the turn, and the row
-   * arrives on the next poll. The tab is reserved before the request, while
-   * the press still counts as a gesture, because a launch takes seconds and a
-   * browser blocks a tab opened that long after the click.
+   * arrives on the next poll. Until then the store frames it from the create's
+   * answer (`pendingT3`).
    *
    * Held files stay held. T3 takes attachments in its own composer, and
    * nothing here can carry them across, so the send is refused with the
@@ -583,9 +582,7 @@ export const NewSessionComposer: Component<{
       showToast("T3 sessions take files in T3. Remove them here, or attach them there.", "warning");
       return false;
     }
-    const tab = reserveTab();
     if (!(await props.store.ensureLayout())) {
-      tab?.cancel();
       showToast("The lobby is still loading. Try again in a moment.", "warning");
       return false;
     }
@@ -601,15 +598,10 @@ export const NewSessionComposer: Component<{
       effort,
       project,
     });
-    if (!made) {
-      tab?.cancel();
-      return false;
-    }
+    if (!made) return false;
     props.onProject(project);
     setOneOff(null);
-    const target = { url: made.url, appUrl: made.appUrl, title: firstPromptLine(text) };
-    if (tab) tab.go(target);
-    else openT3(target);
+    props.store.select(made.name);
     return true;
   };
 
@@ -961,7 +953,9 @@ export const NewSessionComposer: Component<{
                     <StripRow
                       value="claude:tmux"
                       name="Claude in Terminal"
-                      sub={canRun("claude", avail()) ? claudeSub("tmux") : "Not installed on this box"}
+                      sub={
+                        canRun("claude", avail()) ? claudeSub("tmux") : "Not installed on this box"
+                      }
                       disabled={!canRun("claude", avail())}
                       checked={cmd() === "claude" && !inT3()}
                       onPick={() => done(() => pickClaude("tmux"))}

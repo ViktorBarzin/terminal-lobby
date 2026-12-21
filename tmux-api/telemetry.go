@@ -364,6 +364,9 @@ func handleTelemetry(w http.ResponseWriter, r *http.Request) {
 		if ev.Name == "prompt.accepted" {
 			recordFirstPrompt(metrics, osUser, attrs)
 		}
+		if ev.Name == "t3.open_failed" {
+			recordT3OpenFailure(metrics, osUser, attrs)
+		}
 		accepted++
 	}
 	if dropped > 0 {

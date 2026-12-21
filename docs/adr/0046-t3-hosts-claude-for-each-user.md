@@ -3,6 +3,9 @@
 Status: accepted 2026-10-31. Supersedes
 [ADR-0045](0045-t3-apps-are-clients-of-lobby-sessions.md) and the framed view
 of [ADR-0044](0044-t3-code-renders-a-session-through-its-own-protocol.md).
+Extended by [ADR-0053](0053-t3-mode-frames-the-owners-t3-in-the-pane.md): T3
+threads open in the pane (the framed view returns, framing the owner's own
+T3), and gain share links and T3's guest share.
 
 Viktor, 2026-10-30: *"i think it'd be better to base my terminal lobby sessions
 on top of t3 and use t3 as the main client."* Then: *"i'd be happy to fully
