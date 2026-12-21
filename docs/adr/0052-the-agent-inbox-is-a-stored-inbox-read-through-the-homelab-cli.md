@@ -25,3 +25,7 @@ We store messages instead. The inbox service in agent-api keeps messages, conver
 - Read state is per person, so the second session to open a message sees who read it first.
 - A send typed in a real terminal counts as a person's for the loop cap. An agent could run the command under a pseudo-terminal to look like a person; the cap guards against runaway loops, not against a person's own agent.
 - The tl-inbox MCP server, reply tokens, the Inbox thread group and T3 delivery are removed. Thread groups stay switched on in the T3 servers where provisioning turned them on.
+
+## Amendment, 2026-12-21: the lobby bell tells the person
+
+Viktor asked to see the inbox in the lobby (spec 001, User Story 8). The sidebar bell now shows the unread count and the conversations. tmux-api keeps one watch per member and sends a web push for each new message, so the person learns of it even with no session open. The push reaches the person, not an agent: no session is woken or pulled off its work, so the decision above, that nothing announces messages to agents, stands. From the bell the person can reply as themself or pass a read-and-answer prompt to a session.
