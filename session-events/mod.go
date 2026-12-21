@@ -272,6 +272,10 @@ type modHub struct {
 	// greeted are the OS users some mod has said hello for, which is the
 	// evidence that a restarted Claude of theirs will load one.
 	greeted map[string]bool
+	// spoke are the conversations (user\x00sid) whose mod has said hello
+	// since this process started. Their Claude runs the mod even after its
+	// connection is dropped for silence, so the rollout leaves them alone.
+	spoke map[string]bool
 	// files keeps held prompts across a restart, and carry what an ended
 	// conversation held for the next one in its pane (held.go).
 	files heldFiles
@@ -283,7 +287,7 @@ func newModHub(rg *registry, stamp sessionio.Options) *modHub {
 		rg: rg, stamp: stamp, now: time.Now,
 		byToken: map[string]*modConn{}, bySID: map[string]*modConn{},
 		bySession: map[string]*modConn{}, waiting: map[string][]chan struct{}{},
-		greeted: map[string]bool{}, carry: map[string]heldCarry{},
+		greeted: map[string]bool{}, spoke: map[string]bool{}, carry: map[string]heldCarry{},
 	}
 }
 
@@ -293,6 +297,14 @@ func (h *modHub) hasGreeted(osUser string) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return h.greeted[osUser]
+}
+
+// hasSpoken reports whether a mod has said hello for the conversation since
+// this process started.
+func (h *modHub) hasSpoken(osUser, sid string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.spoke[hubKey(osUser, sid)]
 }
 
 func hubKey(a, b string) string { return a + "\x00" + b }
@@ -471,6 +483,7 @@ func (h *modHub) hello(osUser string, b modHello) (string, bool) {
 
 	h.mu.Lock()
 	h.greeted[osUser] = true
+	h.spoke[hubKey(osUser, b.SID)] = true
 	c := h.bySID[hubKey(osUser, b.SID)]
 	created := c == nil
 	var retired []*liveSource

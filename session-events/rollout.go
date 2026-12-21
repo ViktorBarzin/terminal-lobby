@@ -89,6 +89,11 @@ func (ro *rollout) once(ctx context.Context) {
 			if !ok {
 				continue
 			}
+			if ro.hub.hasSpoken(user, sid) {
+				// Its mod said hello and only went quiet, so this Claude
+				// already runs the mod.
+				continue
+			}
 			key := user + "\x00" + s.Name + "\x00" + sid
 			ro.mu.Lock()
 			_, tried := ro.tried[key]

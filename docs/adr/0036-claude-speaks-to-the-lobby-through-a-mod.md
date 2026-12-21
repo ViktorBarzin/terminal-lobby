@@ -143,6 +143,10 @@ before the mod existed has no event stream. session-events restarts it with
 `claude --resume <id>` once it is safe: Claude idle, no background work, an empty
 input line, and no dialog up. Busy sessions are restarted the next time they are
 safe.
+A conversation whose mod said hello is never restarted, even after its
+connection is dropped for silence: its Claude already runs the mod. Restarting
+such a Claude under a disk stall once read as a death (ClaudeSessionDied,
+2026-12-16).
 
 ## Facts this rests on
 
