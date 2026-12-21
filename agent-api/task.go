@@ -421,12 +421,22 @@ func (s *TaskStore) CancelOpen(osUser, conversationID string) []string {
 		}
 	}
 	s.mu.Unlock()
-	out := []string{}
-	for _, id := range ids {
+	// Newest first, so every queued task is cancelled before the running
+	// one. Cancelling the running turn lets the runner start the next queued
+	// task at once, and one still open then would be pasted into a session
+	// that is being deleted.
+	done := map[string]bool{}
+	for i := len(ids) - 1; i >= 0; i-- {
 		// Through Cancel, so the channel a runner watches is closed the one
 		// way it is everywhere else. A task that finished in between is
 		// simply not reported.
-		if ok, _ := s.Cancel(id); ok {
+		if ok, _ := s.Cancel(ids[i]); ok {
+			done[ids[i]] = true
+		}
+	}
+	out := []string{}
+	for _, id := range ids {
+		if done[id] {
 			out = append(out, id)
 		}
 	}

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"reflect"
 	"testing"
 	"time"
 )
@@ -328,4 +329,42 @@ func TestTaskStoreWait(t *testing.T) {
 			t.Fatal("an unknown task was found")
 		}
 	})
+}
+
+// CancelOpen cancels a conversation's queued tasks before its running one.
+// Cancelling the running turn lets the runner start the next queued task at
+// once, so a queued task still open at that moment passed runTurn's
+// cancellation check and was pasted into a session being deleted
+// (TestDeleteCancelsOpenTasks failed about once in 100 runs).
+func TestCancelOpenCancelsQueuedTasksBeforeTheRunningOne(t *testing.T) {
+	for i := 0; i < 200; i++ {
+		store := NewTaskStore(nil)
+		store.Add(&Task{ID: "running", OSUser: "u", ConversationID: "c1"})
+		store.Add(&Task{ID: "queued", OSUser: "u", ConversationID: "c1"})
+		store.Add(&Task{ID: "queued2", OSUser: "u", ConversationID: "c1"})
+		store.Update("running", StatusRunning, nil)
+
+		// What the runner does when the running turn ends: start the next.
+		openWhenRunningEnded := make(chan []string, 1)
+		go func() {
+			<-store.Cancelled("running")
+			var open []string
+			for _, id := range []string{"queued", "queued2"} {
+				select {
+				case <-store.Cancelled(id):
+				default:
+					open = append(open, id)
+				}
+			}
+			openWhenRunningEnded <- open
+		}()
+
+		got := store.CancelOpen("u", "c1")
+		if want := []string{"running", "queued", "queued2"}; !reflect.DeepEqual(got, want) {
+			t.Fatalf("CancelOpen = %v, want the ids in the order they were sent, %v", got, want)
+		}
+		if open := <-openWhenRunningEnded; len(open) != 0 {
+			t.Fatalf("run %d: the running turn was cancelled while %v were still open, so the runner could paste them", i, open)
+		}
+	}
 }
