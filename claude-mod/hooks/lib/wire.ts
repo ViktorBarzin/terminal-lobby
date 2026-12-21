@@ -12,7 +12,7 @@ import type {
 // run an old copy (fixed by restarting them). .claude-plugin/plugin.json says
 // the same; test/version.test.ts keeps them equal and asks for a bump when
 // hooks/ changed.
-export const MOD_VERSION = '0.7.0';
+export const MOD_VERSION = '0.8.0';
 
 export type AgentStatus = 'pending' | 'running' | 'waiting' | 'idle' | 'completed' | 'failed' | 'killed';
 
@@ -45,6 +45,9 @@ export type HelloBody = {
   ops: readonly string[];
   // Events the queue dropped since the module loaded (lib/queue.ts).
   dropped: number;
+  // T3CODE_THREAD_ID, on the hello of a Claude that T3 started; its pane,
+  // tmux and session are empty (lib/t3hello.ts, 0.8.0).
+  t3Thread?: string;
 };
 
 export type RowMessage = { type: string; name?: string; role?: string; isMeta?: boolean; content: unknown };

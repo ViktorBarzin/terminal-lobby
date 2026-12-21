@@ -19,6 +19,7 @@ import {
 import { type CommandDeps, OPS, runCommand } from './lib/commands.ts';
 import { endSession } from './lib/lifecycle.ts';
 import { portOf, trustedListener } from './lib/listener.ts';
+import { T3Hello, t3HelloBody, t3ThreadOf } from './lib/t3hello.ts';
 import { type EventBody, type LevelEvent, type ModEvent, MOD_VERSION, toAgents } from './lib/wire.ts';
 import {
   isOwnDialog, planApprovalContext, shapeDelta, shapeModel, shapePrompt, shapeResult, shapeRow, shapeTurnEnd,
@@ -39,6 +40,12 @@ const LEVEL_STATE = { plugin: 'terminal-lobby', key: 'level' } as const;
 // One set per module instance: a hot reload starts over with a fresh
 // session.start, and what must survive it is in `level`, saved to $.state.
 let link: Link | null = null;
+// In a Claude that T3 started: sends the hello for the conversation now, once
+// its transcript exists (lib/t3hello.ts). `link` stays null there, so every
+// other hook below is inert.
+let t3: (() => Promise<void>) | null = null;
+// The conversation the T3 hello last named, so a row costs a compare.
+let t3Sid = '';
 let lastModel = '';
 // The newest main-thread row stored in this conversation, named on the final
 // history chunk. Empty after a reload or a /clear until the next row, which
@@ -271,14 +278,69 @@ async function startLink($: EngineInterface, startCwd: string, pane: string): Pr
   });
 }
 
+// The T3 path: no Link, no token, a hello per conversation once its
+// transcript exists. The first one goes now for a resumed thread; a new
+// thread's first row, a /clear and a resume to a new conversation send theirs
+// from session.append.
+async function startT3($: EngineInterface, startCwd: string, thread: string): Promise<void> {
+  const override = await $.env.get('TL_MOD_URL');
+  const base = (override || DEFAULT_URL).replace(/\/+$/, '');
+  const home = (await $.env.get('HOME')) || '';
+  const configDir = (await $.env.get('CLAUDE_CONFIG_DIR')) || `${home}/.claude`;
+  const hello = new T3Hello({
+    post: async (path, body) => {
+      const r = await $.http.fetch(base + path, {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+      });
+      return { status: r.status, body: null };
+    },
+    now,
+    after: (ms, fn) => { $.clock.after(ms, fn); },
+    random: Math.random,
+    trusted: override ? undefined : () => trustedListener((path) => $.fs.read(path), portOf(base)),
+  });
+  t3 = async () => {
+    const sid = await $.session.id();
+    if (!sid || sid === t3Sid) return;
+    const transcript = await findTranscript($, configDir, startCwd, sid);
+    if (!transcript) return;
+    t3Sid = sid;
+    if (hello.has(sid, transcript)) return;
+    hello.report(t3HelloBody({
+      sid,
+      cwd: await $.session.cwd(),
+      transcript,
+      model: await $.session.model(),
+      version: (await $.session.version()).version,
+      instance: INSTANCE,
+      t3Thread: thread,
+    }));
+  };
+  await t3();
+}
+
 export const register: Register = (on) => {
   on('session.start', async ($, e, next) => {
     const r = await next(e);
     try {
-      if (!e.isInteractive || link) return r;
+      if (link) return r;
+      if (t3) {
+        await t3();
+        return r;
+      }
       const pane = await $.env.get('TMUX_PANE');
-      if (!pane) return r;
-      await startLink($, e.cwd, pane);
+      if (e.isInteractive && pane) {
+        await startLink($, e.cwd, pane);
+        return r;
+      }
+      const thread = t3ThreadOf({
+        T3CODE_THREAD_ID: await $.env.get('T3CODE_THREAD_ID'),
+        TMUX_PANE: pane,
+        CLAUDECODE: await $.env.get('CLAUDECODE'),
+        CLAUDE_PID: await $.env.get('CLAUDE_PID'),
+      });
+      // T3 runs Claude through the SDK (stream-json), never at a prompt.
+      if (thread && !e.isInteractive) await startT3($, e.cwd, thread);
     } catch {
       // A mod that cannot start stays quiet; Claude runs as usual.
     }
@@ -320,6 +382,12 @@ export const register: Register = (on) => {
 
   on('session.append', async ($, e, next) => {
     const r = await next(e);
+    if (t3) {
+      try {
+        await t3();
+      } catch { /* reporting only */ }
+      return r;
+    }
     if (link && r.message) {
       try {
         const t = now();

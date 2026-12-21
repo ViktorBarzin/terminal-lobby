@@ -66,10 +66,19 @@ test('hello: the body the mod sends has the golden file\'s fields', (t) => {
   }
   const body: Required<HelloBody> = {
     sid: 's', pane: '%1', tmux: '', session: 'x', cwd: '/', transcript: '/t', model: 'm', version: 'v', mod: MOD_VERSION,
-    instance: 'i', ops: [], dropped: 0,
+    instance: 'i', ops: [], dropped: 0, t3Thread: 'th',
   };
   assert.deepEqual(keys(body), keys(want));
   assert.equal(want.mod, MOD_VERSION, 'the golden hello names this mod version');
+});
+
+test('share.t3-from-agent-files: the hello golden carries t3Thread', (t) => {
+  const want = golden('hello');
+  if (!want) {
+    t.skip('testdata/mod-wire/hello.json does not exist yet');
+    return;
+  }
+  assert.equal(typeof want.t3Thread, 'string');
 });
 
 test('row and result shapers produce the golden fields', () => {
