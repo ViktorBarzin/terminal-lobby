@@ -75,6 +75,7 @@ terminal-lobby/
 
 infra/
 ├── cli/cmd_inbox.go, inbox_client.go, inbox_*_test.go   # homelab inbox
+├── cli/capabilities.go                                  # homelab how route to homelab inbox (discover.homelab-how)
 ├── stacks/dbaas/modules/dbaas/inbox_db.tf               # role + database (ha_london pattern)
 ├── playbooks/devvm.yml                                  # TL_INBOX_DATABASE_URL into /etc/terminal-lobby.local.conf
 ├── scripts/workstation/managed-settings.json            # allow Bash(homelab inbox:*)

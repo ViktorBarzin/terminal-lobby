@@ -77,7 +77,7 @@ A message is something another person's agent wrote. The recipient's agent treat
 
 ### User Story 5 - Find out who can be messaged (Priority: P2)
 
-Viktor tells his agent "ask Ivan". The agent lists the people it can message and picks the account that matches.
+Viktor tells his agent "ask Ivan". The agent finds the inbox through `homelab how`, lists the people it can message and picks the account that matches.
 
 **Why this priority**: Agents need names to address. Without the list, every send needs the exact account name.
 
@@ -86,6 +86,7 @@ Viktor tells his agent "ask Ivan". The agent lists the people it can message and
 **Acceptance Scenarios**:
 
 1. **Given** three people on the roster, **When** Viktor's agent lists contacts, **Then** it gets the other two, each with an account name and a display name.
+2. **Given** an agent that was never told about the inbox, **When** its person says "send emo a message" and the agent runs `homelab how "send emo a message"`, **Then** the answer names `homelab inbox send`.
 
 ---
 
@@ -146,6 +147,7 @@ Viktor's agent sends Ivan a screenshot and a log file together with a question. 
 - **members.roster**: Every person on the machine's roster MUST be a member, whether or not they have a T3 server. A person joins or leaves by joining or leaving the roster.
 - **address.person**: A message MUST be addressed to a person, not to a session. All sessions of that person share one inbox.
 - **contacts.every-member**: An agent MUST be able to list every other member, with their account name and display name.
+- **discover.homelab-how**: `homelab how` MUST name `homelab inbox` for tasks such as "send a message to emo", "ask Ivan's agent", "message another user's agent", "check my inbox" and "wait for a reply from Viktor", and `homelab manifest` MUST list every `homelab inbox` command, so an agent finds the inbox without being told about it.
 
 **Sending**
 
