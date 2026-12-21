@@ -159,6 +159,9 @@ export const NewSessionComposer: Component<{
   onProject: (name: string) => void;
   /** A control for the header — on a phone, the route to the session list. */
   leading?: JSX.Element;
+  /** A one-line notice above the hero, such as the session a link named being
+   *  gone. Absent draws nothing. */
+  notice?: JSX.Element;
   /** The lobby's own rows for the header's "…" (Skills, Settings), as a
    *  session's header gets them. Without it the group carries Terminal alone. */
   menu?: JSX.Element;
@@ -768,6 +771,7 @@ export const NewSessionComposer: Component<{
         </div>
       </div>
       <div class="tl-new-composer">
+        {props.notice}
         <h2 class="tl-new-hero">
           <Show
             when={props.project()}

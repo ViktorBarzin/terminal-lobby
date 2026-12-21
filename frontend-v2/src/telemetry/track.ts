@@ -46,6 +46,9 @@ export type TlEvent =
   | "session.created"
   | "session.selected"
   | "session.reopened"
+  // A link named a session the first list did not have; the lobby went home
+  // and said so. tl.kind own | foreign.
+  | "session.link_missing"
   | "session.attached"
   // Opening a transcript in Text mode: did this device already hold it, how
   // many events did it seed from, and how many did the server still send.

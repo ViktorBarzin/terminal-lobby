@@ -3329,6 +3329,38 @@ label.tl-set-row-label {
   padding: 16px var(--tl-gutter);
   overflow-y: auto;
 }
+/* The line a link to a gone session leaves on the home screen: small, above
+   the hero, closable. Centred in the column the box below uses. */
+.tl-new-notice {
+  align-self: center;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: var(--tl-col-w, 760px);
+  margin: 0 auto 18px;
+  padding: 6px 6px 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-card);
+  color: var(--text-muted);
+  font-size: calc(13px * var(--tl-text-scale, 1));
+  line-height: 1.35;
+}
+.tl-new-notice-close {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font-size: calc(16px * var(--tl-text-scale, 1));
+  line-height: 1;
+  cursor: pointer;
+}
+.tl-new-notice-close:hover {
+  color: var(--text-primary);
+}
 /* "What should we build in <project>?", 22px at 620, the project muted. */
 .tl-new-hero {
   margin: 0 0 22px;

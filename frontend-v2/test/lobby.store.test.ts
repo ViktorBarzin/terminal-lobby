@@ -1930,3 +1930,120 @@ describe("lobby store — resuming a suspended session", () => {
     );
   });
 });
+
+describe("lobby store — a link to a session that no longer exists", () => {
+  it("holds the link's session back until the first list answers", async () => {
+    const api = new FakeApi();
+    api.sessionsVal = [sess("alive")];
+    await withStore(
+      api,
+      async (store) => {
+        // Attaching to a name creates it, so nothing may mount before the list
+        // says whether the session is there.
+        expect(store.awaitingLink()).toBe(true);
+        await store.refresh();
+        expect(store.awaitingLink()).toBe(false);
+        expect(store.selected()).toEqual({ name: "alive" });
+        expect(store.missingLink()).toBeNull();
+      },
+      { initialSelected: { name: "alive" } },
+    );
+  });
+
+  it("goes home and names the missing session when the link's session is gone", async () => {
+    const api = new FakeApi();
+    api.sessionsVal = [sess("other")];
+    await withStore(
+      api,
+      async (store) => {
+        await store.refresh();
+        expect(store.selected()).toBeNull();
+        expect(store.missingLink()).toEqual({ name: "gone" });
+        expect(store.awaitingLink()).toBe(false);
+      },
+      { initialSelected: { name: "gone" } },
+    );
+  });
+
+  it("follows a link whose session was renamed since, and calls nothing missing", async () => {
+    const api = new FakeApi();
+    api.sessionsVal = [sess("pong-game", { bornAs: "s-1234" })];
+    await withStore(
+      api,
+      async (store) => {
+        await store.refresh();
+        expect(store.selected()).toEqual({ name: "pong-game" });
+        expect(store.missingLink()).toBeNull();
+      },
+      { initialSelected: { name: "s-1234" } },
+    );
+  });
+
+  it("goes home when a shared session the link named is gone", async () => {
+    const api = new FakeApi();
+    api.sessionsVal = [{ ...sess("other", { owner: "bob", access: "rw" }), id: "$4" }];
+    await withStore(
+      api,
+      async (store) => {
+        await store.refresh();
+        expect(store.selected()).toBeNull();
+        expect(store.missingLink()).toEqual({ name: "theirs", owner: "bob" });
+      },
+      { initialSelected: { name: "theirs", owner: "bob" }, initialSelectedId: "$3" },
+    );
+  });
+
+  it("keeps the link's session when the first list fails, as before", async () => {
+    const api = new FakeApi();
+    api.sessionsError = new ApiError(502, "down");
+    await withStore(
+      api,
+      async (store) => {
+        await store.refresh();
+        expect(store.awaitingLink()).toBe(false);
+        expect(store.selected()).toEqual({ name: "maybe" });
+        expect(store.missingLink()).toBeNull();
+      },
+      { initialSelected: { name: "maybe" } },
+    );
+  });
+
+  it("does not judge a session the user picked before the list answered", async () => {
+    const api = new FakeApi();
+    api.sessionsVal = [sess("other")];
+    await withStore(
+      api,
+      async (store) => {
+        store.select("fresh");
+        expect(store.awaitingLink()).toBe(false);
+        await store.refresh();
+        expect(store.missingLink()).toBeNull();
+      },
+      { initialSelected: { name: "gone" } },
+    );
+  });
+
+  it("drops the notice on dismiss and on the next session opened", async () => {
+    const api = new FakeApi();
+    api.sessionsVal = [sess("other")];
+    await withStore(
+      api,
+      async (store) => {
+        await store.refresh();
+        expect(store.missingLink()).not.toBeNull();
+        store.dismissMissingLink();
+        expect(store.missingLink()).toBeNull();
+      },
+      { initialSelected: { name: "gone" } },
+    );
+    await withStore(
+      api,
+      async (store) => {
+        await store.refresh();
+        store.select("other");
+        expect(store.missingLink()).toBeNull();
+      },
+      { initialSelected: { name: "gone" } },
+    );
+  });
+});

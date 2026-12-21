@@ -120,6 +120,21 @@ export interface LobbyStore {
    */
   pollHealth: Accessor<SessionsReport>;
   selected: Accessor<SelectedSession | null>;
+  /**
+   * The selection came from the URL and the first session list has not said
+   * yet whether it exists. Attaching to a name creates it, so nothing may
+   * mount the session while this holds: a link to a killed session would
+   * bring back an empty one under its name.
+   */
+  awaitingLink: Accessor<boolean>;
+  /**
+   * The session a link named that the first list did not have. The store has
+   * already gone home (nothing selected, hash cleared); this is what the home
+   * screen's notice names. Cleared by opening any session or by
+   * {@link LobbyStore.dismissMissingLink}.
+   */
+  missingLink: Accessor<SelectedSession | null>;
+  dismissMissingLink(): void;
   toast: Accessor<string | null>;
   collapse: CollapseStore;
   /**
@@ -431,6 +446,8 @@ export function createLobbyStore(opts: LobbyStoreOptions = {}): LobbyStore {
   const [selected, setSelected] = createSignal<SelectedSession | null>(
     opts.initialSelected ?? null,
   );
+  const [awaitingLink, setAwaitingLink] = createSignal(!!opts.initialSelected);
+  const [missingLink, setMissingLink] = createSignal<SelectedSession | null>(null);
   const [toast, setToast] = createSignal<string | null>(null);
 
   const me = () => whoami()?.osUser ?? "";
@@ -780,6 +797,31 @@ export function createLobbyStore(opts: LobbyStoreOptions = {}): LobbyStore {
     applySelection(moved[1], undefined);
   }
 
+  /**
+   * Judge the URL's selection against the first answer, once.
+   *
+   * Runs after the rename following, so a link to a session that was renamed
+   * since has already moved and is not judged here. A null list is a failed
+   * poll: the selection stands, as it did before this check existed, because
+   * an unreachable tmux-api says nothing about whether the session is there.
+   */
+  function settleLink(list: readonly Session[] | null): void {
+    if (!awaitingLink()) return;
+    setAwaitingLink(false);
+    const sel = selected();
+    if (!list || !sel) return;
+    const foreign = !!sel.owner && sel.owner !== me();
+    const listed = list.some((s) =>
+      foreign
+        ? s.owner === sel.owner && s.name === sel.name
+        : s.name === sel.name && (!s.owner || s.owner === me()),
+    );
+    if (listed) return;
+    track("session.link_missing", { "tl.kind": foreign ? "foreign" : "own" });
+    deselect();
+    setMissingLink(sel);
+  }
+
   /** Stamp state transitions and prune dead sessions (vanilla trackStateChanges). */
   function trackStates(next: Session[]): void {
     const live = new Set(next.map((s) => s.name));
@@ -859,6 +901,7 @@ export function createLobbyStore(opts: LobbyStoreOptions = {}): LobbyStore {
         if (seq < appliedSeq) return "failed";
         appliedSeq = seq;
         setLoadError(e instanceof ApiError ? `Access denied (HTTP ${e.status})` : "Failed to load");
+        settleLink(null);
         setLoading(false);
         return "failed";
       }
@@ -889,6 +932,7 @@ export function createLobbyStore(opts: LobbyStoreOptions = {}): LobbyStore {
         const moves = renamesWithSelection(sessions, sRes.value);
         carryRenamedRecords(moves);
         followRenamedSelection(moves, sRes.value);
+        settleLink(sRes.value);
         // This tab's own copy of the layout, which a create has just written and
         // which ignores the server's for LAYOUT_GRACE_MS. tmux-api renamed its
         // copy already; without this one the new name is unlisted here and files
@@ -927,6 +971,7 @@ export function createLobbyStore(opts: LobbyStoreOptions = {}): LobbyStore {
         setLoadError(null);
       } else {
         setLoadError("Failed to load sessions");
+        settleLink(null);
       }
       // A stale poll must not revert an in-flight local layout change.
       if (lRes.status === "fulfilled" && Date.now() >= graceUntil) {
@@ -1116,6 +1161,8 @@ export function createLobbyStore(opts: LobbyStoreOptions = {}): LobbyStore {
   function applySelection(name: string, owner?: string): void {
     track("session.selected", { "tl.session": name, "tl.kind": owner ? "foreign" : "own" });
     setSelected({ name, ...(owner ? { owner } : {}) });
+    setAwaitingLink(false);
+    setMissingLink(null);
     updateHash({ name, owner });
     // auto-expand the group containing this session
     const g = model().groups.find((grp) => grp.sessions.some((s) => s.name === name));
@@ -2256,6 +2303,9 @@ export function createLobbyStore(opts: LobbyStoreOptions = {}): LobbyStore {
       };
     },
     selected,
+    awaitingLink,
+    missingLink,
+    dismissMissingLink: () => setMissingLink(null),
     toast,
     collapse,
     undo: opts.undo,

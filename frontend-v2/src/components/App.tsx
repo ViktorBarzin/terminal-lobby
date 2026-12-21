@@ -91,7 +91,12 @@ import { createPaletteController, type PaletteAction } from "../keybindings/pale
 import { createRunAppCommand } from "../keybindings/commands";
 import { refocusTerminal } from "../keybindings/refocus";
 import { flatSessionOrder } from "../keybindings/navigation.logic";
-import { notifySnapshotOf, opensOnContent, sessionBarOnScreen } from "./lobby.logic";
+import {
+  missingLinkText,
+  notifySnapshotOf,
+  opensOnContent,
+  sessionBarOnScreen,
+} from "./lobby.logic";
 import { CommandPalette } from "./CommandPalette";
 import { ShortcutsHelp, createHelpController } from "./ShortcutsHelp";
 import { createNotificationSystem } from "../notify/notifications";
@@ -2064,6 +2069,10 @@ export const App: Component = () => {
 
   createEffect(() => {
     const sel = selectedSession();
+    // A session named by the URL mounts once the first list has said it
+    // exists. Mounting attaches, and attaching to a name creates it, so a link
+    // to a killed session would otherwise bring back an empty one.
+    if (store.awaitingLink()) return;
     // ENTERING A WORKSPACE ATTACHES EVERY MEMBER, which is what makes a
     // workspace show four terminals rather than one terminal and three gaps.
     // The members are kept the same way the selection is, so they are ordinary
@@ -2643,6 +2652,23 @@ export const App: Component = () => {
                 setPresetProject(name);
                 prefs.setPref({ session: { newProject: name } });
               }}
+              notice={
+                <Show when={store.missingLink()}>
+                  {(gone) => (
+                    <div class="tl-new-notice" role="status">
+                      <span>{missingLinkText(gone(), store.me())}</span>
+                      <button
+                        type="button"
+                        class="tl-new-notice-close"
+                        aria-label="Dismiss"
+                        onClick={() => store.dismissMissingLink()}
+                      >
+                        ×
+                      </button>
+                    </div>
+                  )}
+                </Show>
+              }
               leading={
                 <Show when={flip()}>
                   <button

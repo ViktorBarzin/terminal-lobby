@@ -28,6 +28,7 @@ import {
   WORKSPACE_HUES,
   workspaceHue,
   type SidebarModel,
+  missingLinkText,
 } from "../src/components/lobby.logic";
 import type { BackgroundWork, Layout, Session } from "../src/types/lobby";
 import { emptyLayout } from "../src/types/lobby";
@@ -845,5 +846,19 @@ describe("workspaceHue", () => {
     const counts = new Map<number, number>();
     for (const id of ids) counts.set(workspaceHue(id), (counts.get(workspaceHue(id)) ?? 0) + 1);
     for (const n of counts.values()) expect(n).toBeGreaterThan(200 / WORKSPACE_HUES / 3);
+  });
+});
+
+describe("missingLinkText", () => {
+  it("says an own session is gone", () => {
+    expect(missingLinkText({ name: "x" }, "wizard")).toBe("That session no longer exists.");
+    expect(missingLinkText({ name: "x", owner: "wizard" }, "wizard")).toBe(
+      "That session no longer exists.",
+    );
+  });
+  it("names the owner of a shared one, which may only be unshared", () => {
+    expect(missingLinkText({ name: "x", owner: "bob" }, "wizard")).toBe(
+      "bob's session no longer exists, or is no longer shared with you.",
+    );
   });
 });

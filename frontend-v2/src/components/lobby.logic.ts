@@ -972,3 +972,14 @@ export function opensOnContent(o: {
   if (o.flip) return o.hasSelection || !o.backedOut;
   return o.savedCollapse;
 }
+
+/**
+ * What the home screen says when a link named a session that is gone. A
+ * shared session can also be unshared, and the guest cannot tell the two
+ * apart, so its line names both.
+ */
+export function missingLinkText(gone: { name: string; owner?: string }, me: string): string {
+  return gone.owner && gone.owner !== me
+    ? `${gone.owner}'s session no longer exists, or is no longer shared with you.`
+    : "That session no longer exists.";
+}
