@@ -175,8 +175,8 @@ _Avoid_: mailbox, queue
 
 **Receiving session**:
 A session that watches a person's whole **Inbox** and answers messages on its
-own. It still asks its person before it acts on a message. Other sessions only
-mention new messages to their person.
+own. It still asks its person before it acts on a message. Other sessions see
+messages only when they check the inbox.
 _Avoid_: listener, bot, daemon
 
 **Hop**:

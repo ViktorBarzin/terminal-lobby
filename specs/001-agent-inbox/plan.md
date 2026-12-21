@@ -6,11 +6,11 @@
 
 ## Summary
 
-The inbox becomes a store. agent-api keeps messages, conversations, read state and files in an `inbox` Postgres database and serves them on its existing Unix socket, `/run/agent-api/inbox.sock`, which names the caller by `SO_PEERCRED`. The `homelab inbox` CLI in the infra repo is the client: it reads files to send as the sender, saves files it reads as the reader, resolves the calling session's id, and tells agent-api whether a person typed the command. `watch` is a streamed HTTP response from agent-api, fed by an in-process broadcaster, because agent-api is the database's only writer. A turn-start hook (`homelab inbox notice`) shows unread counts in Claude, Codex and Pi, and Pi's extension pushes replies into the session that sent. The first version's T3 delivery, reply tokens, `tl-inbox` MCP server and attachment upload are removed (ADR-0052).
+The inbox becomes a store. agent-api keeps messages, conversations, read state and files in an `inbox` Postgres database and serves them on its existing Unix socket, `/run/agent-api/inbox.sock`, which names the caller by `SO_PEERCRED`. The `homelab inbox` CLI in the infra repo is the client: it reads files to send as the sender, saves files it reads as the reader, resolves the calling session's id, and tells agent-api whether a person typed the command. `watch` is a streamed HTTP response from agent-api, fed by an in-process broadcaster, because agent-api is the database's only writer. There are no hooks: a session that wants to wait for messages runs `homelab inbox watch` itself, under Claude's Monitor tool or as any tool's background command. The first version's T3 delivery, reply tokens, `tl-inbox` MCP server and attachment upload are removed (ADR-0052).
 
 ## Technical Context
 
-**Language/Version**: Go 1.25 (agent-api), Go 1.26 (infra `cli/`), plain JavaScript (Pi extension).
+**Language/Version**: Go 1.25 (agent-api), Go 1.26 (infra `cli/`).
 
 **Primary Dependencies**: `github.com/jackc/pgx/v5` with `pgxpool` in agent-api, the first SQL driver in either repo (research R2). Existing: `inboxwire` peer credentials, `metrics`, `authuser`. The CLI uses only the Go standard library (`net` Unix dialing, `net/http`).
 
@@ -20,9 +20,9 @@ The inbox becomes a store. agent-api keeps messages, conversations, read state a
 
 **Target Platform**: The devvm (Linux): agent-api from the terminal-lobby Debian package, `homelab` built by `t3-provision-users` step 0b.
 
-**Project Type**: Service extension (agent-api) plus a CLI verb (infra `homelab`) plus agent hooks (infra `agent-hooks`).
+**Project Type**: Service extension (agent-api) plus a CLI verb (infra `homelab`).
 
-**Performance Goals**: `outcome.reply-under-5s-no-poll`: a watch line within 5 s of the insert, in practice under 100 ms from the broadcaster. `homelab inbox notice` answers within 300 ms or prints nothing, so a turn is never held up.
+**Performance Goals**: `outcome.reply-under-5s-no-poll`: a watch line within 5 s of the insert, in practice under 100 ms from the broadcaster.
 
 **Constraints**: The sender comes only from `SO_PEERCRED`. Only agent-api connects to the database (`store.one-client`). Files cross as bytes because a recipient cannot read the sender's `0750` home, and agent-api never writes into a person's home: the CLI saves them as the reader.
 
@@ -77,19 +77,18 @@ infra/
 ├── cli/cmd_inbox.go, inbox_client.go, inbox_*_test.go   # homelab inbox
 ├── stacks/dbaas/modules/dbaas/inbox_db.tf               # role + database (ha_london pattern)
 ├── playbooks/devvm.yml                                  # TL_INBOX_DATABASE_URL into /etc/terminal-lobby.local.conf
-├── scripts/workstation/agent-hooks/hooks.json + pi-extension.js   # notice hook, Pi push
 ├── scripts/workstation/managed-settings.json            # allow Bash(homelab inbox:*)
 └── stacks/monitoring/.../prometheus_chart_values.tpl    # TLInboxDown reworded, store alert
 ```
 
-**Structure Decision**: The store and its rules live in agent-api, next to the socket that already proves identity. Everything a person or agent runs lives in the `homelab` CLI and the shared agent hooks, which already reach every user and every tool.
+**Structure Decision**: The store and its rules live in agent-api, next to the socket that already proves identity. Everything a person or agent runs lives in the `homelab` CLI, which already reaches every user and every tool.
 
 ## Rollout order
 
 1. infra: database role and password (Vault KV), playbook renders `TL_INBOX_DATABASE_URL` (`--check --diff` first). agent-api ignores it until step 2.
 2. terminal-lobby: agent-api store and socket API, removals, release. The inbox starts on install.
-3. infra: `homelab inbox`, hooks, Pi extension, managed allow rule, alerts, docs. Provisioning rebuilds `homelab`.
-4. Live check: send, notice, read, watch and reply between wizard and a second member, with the member's consent.
+3. infra: `homelab inbox`, managed allow rule, alerts, docs. Provisioning rebuilds `homelab`.
+4. Live check: send, read, watch and reply between wizard and a second member, with the member's consent.
 
 ## Complexity Tracking
 

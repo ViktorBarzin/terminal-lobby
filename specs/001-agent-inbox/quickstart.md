@@ -23,7 +23,7 @@ export TL_TEST_DATABASE_URL=$(devpg start inbox-test)
 | Contacts | `homelab inbox contacts` | Every other member, not the caller (`contacts.every-member`) |
 | Send | `homelab inbox send <member> "quickstart test, reply ok"` | `Sent message N in conversation C`, and the watch command (`send.says-how-to-watch`) |
 | Watch | `homelab inbox watch --conversation C --after N` in a second shell | Waits with no output |
-| Notice | As the member: start a turn in Claude, Pi or Codex | The turn's context shows "Agent inbox: 1 unread" (`notice.turn-start`) |
+| List | As the member: `homelab inbox list` | The message, unread (`list.inbox`) |
 | Read | As the member: `homelab inbox read` | The header and text; a second `read N` shows "Already read by…" (`read.records-reader`) |
 | Reply | As the member: `homelab inbox reply N "ok"` | The watch prints the line within 5 s (`watch.conversation`) |
 | Loop | Reply back and forth 6 times from non-terminal shells | The 7th send exits 1 with `loop_cap` (`loop.cap-six`) |

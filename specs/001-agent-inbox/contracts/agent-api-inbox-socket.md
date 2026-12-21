@@ -13,8 +13,7 @@ Every request that records who acted carries `tool` (`claude`, `t3`, `pi`, `code
 | `POST /inbox/reply` | same, with `{"message","text","person","tool","session"}` | `200 {"conversation","message","hop","watch"}` |
 | `GET /inbox/list` | `?unread=1` optional | `200 {"conversations":[{"id","with","with_display","topic","messages":[{"id","sender","created_at","read_at","first_line"}]}]}`, unread first |
 | `POST /inbox/read` | JSON `{"ids":[…] or [],"tool","session"}`; empty `ids` reads every unread message | `200 {"messages":[{"id","conversation","topic","sender","sender_display","recipient","hop","by_person","created_at","body","read":{"at","tool","session","first":bool},"files":[{"name","size","mime","data"(base64) or "expired":true}]}]}` |
-| `GET /inbox/notice` | none | `200 {"unread":n,"from":[{"user","display","topic","count","conversation"}]}` |
-| `GET /inbox/watch` | exactly one of `?conversation=<id>`, `?all=1`, `?session=<id>`; optional `&after=<message id>` | `200`, `application/x-ndjson`, one object a line, never ends by itself |
+| `GET /inbox/watch` | exactly one of `?conversation=<id>`, `?all=1`; optional `&after=<message id>` | `200`, `application/x-ndjson`, one object a line, never ends by itself |
 
 `watch` in `"watch"` results is the CLI command line that watches the conversation from the new message on.
 
@@ -22,7 +21,6 @@ Every request that records who acted carries `tool` (`claude`, `t3`, `pi`, `code
 
 - `{"type":"message","id","conversation","sender","sender_display","first_line"}` for each message to the caller that matches, after `after` first, then live. Each id appears once.
 - `{"type":"heartbeat"}` every 25 s.
-- `session=<id>` matches messages to the caller in conversations where some message from the caller has `sender_session = <id>`.
 
 ## Refusals
 

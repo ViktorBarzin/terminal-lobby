@@ -26,7 +26,7 @@ Index on `(starter, created_at)` for the rate window.
 | hop | int not null | 1 for a new conversation or a person's message, else previous hop + 1; insert refused above 6 (`loop.cap-six`) |
 | by_person | boolean not null | The CLI's terminal check (`loop.person-is-terminal`) |
 | sender_tool | text not null | `claude`, `t3`, `pi`, `codex` or `terminal` |
-| sender_session | text | Session id of the sender, used by `watch --session` |
+| sender_session | text | Session id of the sender, for the record |
 | created_at | timestamptz not null default now() | |
 | read_at | timestamptz | Set once (`read.once-per-person`) |
 | read_by_tool | text | Set with `read_at` |

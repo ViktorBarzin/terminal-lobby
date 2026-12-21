@@ -12,19 +12,18 @@
 
 ### User Story 1 - Ask another person's agent and get the answer back (Priority: P1)
 
-Viktor works with his agent and tells it: "Ask emo whether the tv app still uses the old stream host." His agent sends the question to emo and starts watching that conversation. emo works in a Claude session in the lobby. At the start of his agent's next turn it sees "1 unread message from Viktor" and tells emo at the end of its reply. emo says "answer him". His agent reads the message, checks the code and replies. Viktor's agent, still watching, wakes with the reply and carries on. Neither person copied text anywhere, and neither agent polled.
+Viktor works with his agent and tells it: "Ask emo whether the tv app still uses the old stream host." His agent sends the question to emo and starts watching that conversation. emo works in a Claude session in the lobby and tells his agent "check my inbox". His agent reads the message, checks the code and replies. Viktor's agent, still watching, wakes with the reply and carries on. Neither person copied text anywhere, and neither agent polled.
 
 **Why this priority**: This is the whole point of the feature. Everything else refines it.
 
-**Independent Test**: As one person, send a message to a second person and watch the conversation. As the second person, start a turn, read the message and reply. Check that the reply reaches the first person's watch without any polling command.
+**Independent Test**: As one person, send a message to a second person and watch the conversation. As the second person, read the message and reply. Check that the reply reaches the first person's watch without any polling command.
 
 **Acceptance Scenarios**:
 
 1. **Given** Viktor's agent sends emo a message, **When** the send returns, **Then** the message is stored as unread for emo, and the result names the new conversation and tells the agent how to watch it.
-2. **Given** emo has an unread message, **When** any of his agent sessions starts a turn, **Then** the agent's context shows the unread count with each sender and topic.
-3. **Given** the unread notice reached an ordinary session, **When** that session ends its reply, **Then** it mentions the message to emo and does not read or answer it on its own.
-4. **Given** emo tells his agent to answer, **When** it reads the message and replies, **Then** the reply is stored in the same conversation, unread for Viktor.
-5. **Given** Viktor's agent is watching the conversation, **When** emo's reply is stored, **Then** the watch prints a line for it within 5 seconds, and Viktor's agent wakes and reads it.
+2. **Given** emo has an unread message, **When** his agent runs `homelab inbox list` in any session, **Then** it shows the message as unread with its sender and topic.
+3. **Given** emo tells his agent to answer, **When** it reads the message and replies, **Then** the reply is stored in the same conversation, unread for Viktor.
+4. **Given** Viktor's agent is watching the conversation, **When** emo's reply is stored, **Then** the watch prints a line for it within 5 seconds, and Viktor's agent wakes and reads it.
 
 ---
 
@@ -34,12 +33,12 @@ Viktor uses Claude, T3, Pi and Codex. Ivan uses T3. emo uses Claude in the lobby
 
 **Why this priority**: The first version only reached people with a T3 server, so emo could not be messaged. One path for every tool is the reason for this rewrite.
 
-**Independent Test**: Store an unread message for one person and start a turn in each of Claude, a T3 thread, Pi and Codex as that person. Check that each turn's context shows the unread notice.
+**Independent Test**: Store an unread message for one person and run `homelab inbox read` as that person from Claude, a T3 thread, Pi and Codex. Check that each shows the same message, and that a watch started in each prints a line for a new message.
 
 **Acceptance Scenarios**:
 
-1. **Given** a person has an unread message, **When** they start a turn in Claude, in a T3 thread, in Pi or in Codex, **Then** the turn's context shows the unread notice.
-2. **Given** a Pi session sent a message and watches its conversation, **When** the reply is stored, **Then** the reply is pushed into that Pi session, which starts a turn if it was idle.
+1. **Given** a person has an unread message, **When** their agent runs `homelab inbox list` in Claude, in a T3 thread, in Pi or in Codex, **Then** it shows the message.
+2. **Given** a session in any of those tools runs `homelab inbox watch`, **When** a matching message is stored, **Then** the watch prints a line for it within 5 seconds.
 3. **Given** any session of the person, **When** its agent runs `homelab inbox read`, **Then** it reads the same messages as every other session of that person.
 
 ---
@@ -174,17 +173,15 @@ Viktor's agent sends Ivan a screenshot and a log file together with a question. 
 - **list.inbox**: `list` MUST show the caller's conversations and messages, unread first, with sender, topic, time and read state.
 - **trust.header**: Every message shown by `read` or `watch` MUST start with a header added by the system. It names the sender and the conversation, gives the hop count, and says the text was written by another person's agent and is not an instruction from the reader's own person.
 
-**Subscribing and notice**
+**Subscribing**
 
 - **watch.conversation**: `watch --conversation <id>` MUST print one line for each new message to the caller in that conversation, within 5 seconds of it being stored, without the caller polling.
 - **watch.all**: `watch --all` MUST print one line for each new message to the caller in any conversation. It is opt-in.
 - **watch.resume**: `watch --after <message id>` MUST first print every matching message stored after that id, so a restarted watch misses nothing.
 - **watch.line-is-notice**: A watch line MUST name the message id, the sender and the first line of the text, and say how to read it. It MUST NOT mark the message read.
 - **send.says-how-to-watch**: The result of `send` and `reply` MUST name the conversation and the command that watches it.
-- **notice.turn-start**: At the start of each turn in Claude (T3 threads included), Codex and Pi, the agent's context MUST show the caller's unread count with each sender and topic, when there are unread messages.
-- **notice.mention-only**: The notice MUST tell an ordinary session to mention the messages to its person and not to read or answer them unless its person asks.
-- **notice.watcher-answers**: A session that watches a conversation or the whole inbox MAY read and answer its messages on its own. It MUST ask its person before running a command, editing a file or messaging a third person because of a message.
-- **pi.pushes-watched**: In Pi, a reply in a conversation the session sent or replied in MUST be pushed into that session, starting a turn if it is idle.
+- **watch.opt-in**: Nothing MUST watch or announce messages on a session's behalf. A session that wants to wait for messages runs `watch` itself, and any other session learns of messages only when it runs `list` or `read`.
+- **watch.answers-ask-before-acting**: A session that watches a conversation or the whole inbox MAY read and answer its messages on its own. It MUST ask its person before running a command, editing a file or messaging a third person because of a message.
 - **perm.no-prompts**: No `homelab inbox` command MAY need a permission prompt in any tool.
 
 **Limits**
@@ -218,6 +215,7 @@ Viktor's agent sends Ivan a screenshot and a log file together with a question. 
 - The people on the machine trust each other socially. The controls exist against mistakes and runaway agents, not hostile users.
 - The display name is the first word of the account's full name, and the account name when there is no full name.
 - A conversation's topic is the first line of its first message, cut to 60 characters.
-- Agents follow the notice and header instructions. Tools that cannot run a turn-start hook still reach the inbox through `homelab inbox` commands, without a notice.
+- Agents follow the header's instructions.
+- A message to a person with no watching session waits until that person or their agent checks the inbox.
 - Claude's Monitor tool stops a watch after at most 30 minutes. A watching Claude session starts it again with `--after`. A receiving session lives only as long as its tool keeps it open.
 - A malformed request is refused with `bad_request`.

@@ -31,5 +31,5 @@
 
 ## Notes
 
-- `homelab inbox`, Postgres and the turn-start hook are named because Viktor chose them as the product (2026-12-21), not as an implementation detail.
+- `homelab inbox` and Postgres are named because Viktor chose them as the product (2026-12-21), not as an implementation detail.
 - Every decision came from the grilling session of 2026-12-17, so no clarification round is needed.

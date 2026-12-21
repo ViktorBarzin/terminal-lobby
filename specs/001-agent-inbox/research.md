@@ -31,16 +31,15 @@ Facts gathered 2026-12-21 on the devvm. Claude Code 2.1.353, codex-cli 0.179.0, 
 - **Decision**: The CLI sets `person: true` when stdin and stdout are both terminals. agent-api uses it only for the hop count (`loop.person-is-terminal`).
 - **Rationale**: Agents' shell tools run commands without a terminal. The cap exists against runaway loops, not against a person's own agent (ADR-0052).
 
-## R6 Turn-start notice per tool
+## R6 No turn-start hook
 
-- **Decision**: One entry in infra `scripts/workstation/agent-hooks/hooks.json` on `UserPromptSubmit` for `claude: hook` and `codex: hook`, running `homelab inbox notice`. It prints the notice to stdout, which both tools add to the agent's context, and prints nothing when there is nothing unread or agent-api does not answer within 300 ms. Pi gets new code in `pi-extension.js` on `before_agent_start`, because its `UserPromptSubmit` mapping acts only on blocks and ignores added context.
-- **Rationale**: Managed hooks already run in T3-driven Claude sessions; scan-guard is one. Claude's added context is capped at 10,000 characters, and the notice is a few lines.
-- **Check at build**: that Codex 0.179 adds `UserPromptSubmit` stdout to context, which its docs state; no Codex process was running to observe it.
+- **Decision**: No hook announces messages (`watch.opt-in`). Viktor, 2026-12-21: "We can skip the hooks. Sessions that want to wait for user inbox will manually do it."
+- **Rationale**: Fewer moving parts in three tools' hook systems, and no session is pulled off its work by another person's message.
 
 ## R7 Subscribing per tool
 
-- **Decision**: `send` and `reply` print the watch command for their conversation, `homelab inbox watch --conversation <id> --after <message id>`. Claude runs it under its Monitor tool and re-arms it with `--after` when the 30-minute limit ends it. Pi's extension starts `homelab inbox watch --session <PI_SESSION_ID>` on `session_start`, which streams replies in conversations that session sent or replied in, and pushes each with `pi.sendMessage(…, {triggerTurn: true, deliverAs: "followUp"})`.
-- **Rationale**: Claude Code channels are ignored under the Agent SDK, which T3 uses, and MCP events do not work in `bypassPermissions`. Pi documents `triggerTurn` for idle sessions (`docs/extensions.md`, example `file-trigger.ts`).
+- **Decision**: `send` and `reply` print the watch command for their conversation, `homelab inbox watch --conversation <id> --after <message id>`. Claude runs it under its Monitor tool and re-arms it with `--after` when the 30-minute limit ends it. Pi and Codex run it as a background command. A receiving session runs `watch --all` the same way.
+- **Rationale**: Claude Code channels are ignored under the Agent SDK, which T3 uses, and MCP events do not work in `bypassPermissions`. A plain streamed command works in every tool.
 
 ## R8 Files
 
