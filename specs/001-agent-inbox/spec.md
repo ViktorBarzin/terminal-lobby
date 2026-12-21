@@ -137,7 +137,7 @@ emo works in the lobby and does not know about `homelab inbox`. The bell in the 
 2. **Given** a new message to emo is stored, **When** emo has push notifications on, **Then** his devices show "<sender> sent you a message: <topic>", and tapping it opens the lobby with that conversation in the bell's panel.
 3. **Given** the bell's panel is open, **When** emo clicks a message, **Then** the panel shows the conversation with its trust header, a reply box and "Pass to session", and the message counts as read by the lobby.
 4. **Given** emo types a reply in the panel and sends it, **When** it is stored, **Then** it counts as a person's message: its hop is 1, and the other side sees it as written by emo.
-5. **Given** emo passes a message to an existing terminal session or T3 thread, **When** he picks it, **Then** that session receives a prompt to read the message by its id and answer it with `homelab inbox reply`.
+5. **Given** emo passes a message to an existing agent session or T3 thread, **When** he picks it, **Then** that session receives a prompt to read the message by its id and answer it with `homelab inbox reply`.
 6. **Given** emo passes a message to a new session, **When** he chooses it, **Then** the lobby's new-session picker opens with the hand-off prompt filled in.
 7. **Given** Viktor acts as emo in the lobby, **When** he opens the bell, **Then** he sees emo's inbox, and a reply he sends is stored as emo's.
 
@@ -212,7 +212,7 @@ emo works in the lobby and does not know about `homelab inbox`. The bell in the 
 - **lobby.bell-panel**: Clicking the bell MUST open a panel that lists the person's conversations, unread first. The switch that turns push notifications on and off MUST move into the top of that panel.
 - **lobby.open-in-panel**: Opening a message MUST show its conversation inside the panel, each message with its trust header, without leaving the session in view. Opening it MUST mark it read, with the lobby as the reading tool.
 - **lobby.reply-as-person**: A reply typed and sent in the panel MUST be stored as the person's message (hop 1).
-- **lobby.pass-existing**: "Pass to session" MUST offer every terminal session and T3 thread in the person's sidebar. Choosing one MUST send that session a prompt naming the message id, telling it to read the message with `homelab inbox read <id>` and answer with `homelab inbox reply <id>`.
+- **lobby.pass-existing**: "Pass to session" MUST offer every agent session (Claude, Codex, Pi) and T3 thread the person owns in their sidebar. Choosing one MUST send that session a prompt naming the message id, telling it to read the message with `homelab inbox read <id>` and answer with `homelab inbox reply <id>`.
 - **lobby.pass-new**: "Pass to a new session" MUST open the lobby's new-session picker with the same hand-off prompt filled in.
 - **lobby.push**: A new message MUST send a web push "<sender> sent you a message: <topic>" to the recipient's subscribed devices, on by default, with its own setting to turn it off. Tapping it MUST open the lobby with that conversation in the bell's panel.
 - **lobby.as-the-person**: Every lobby inbox action MUST reach the inbox as the signed-in person's own account, or as the account an admin acts as, so the inbox names that account as reader and sender.

@@ -623,7 +623,7 @@ func (in *Inbox) read(_ http.ResponseWriter, r *http.Request, me string, _ map[s
 	for _, m := range msgs {
 		msg := inboxwire.Message{
 			ID: m.ID, Conversation: m.Conversation, Topic: m.Topic,
-			Sender: m.Sender, SenderDisplay: in.display(m.Sender), Recipient: m.Recipient,
+			Sender: m.Sender, SenderDisplay: in.display(m.Sender), SenderTool: m.SenderTool, Recipient: m.Recipient,
 			Hop: m.Hop, ByPerson: m.ByPerson, CreatedAt: m.CreatedAt.UTC(), Body: m.Body,
 			Files: make([]inboxwire.File, 0, len(m.Files)),
 		}

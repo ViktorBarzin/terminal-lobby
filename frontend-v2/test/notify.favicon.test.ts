@@ -63,3 +63,20 @@ describe("faviconKind — unseen-done tracks the SAME predicate as the title", (
     expect(faviconKind([S("done")], false)).toBe("done");
   });
 });
+
+describe("faviconKind — the inbox", () => {
+  // lobby.bell-count
+  it("badges unread messages when nothing awaits input", () => {
+    expect(faviconKind([S("running")], false, allSeen, 1)).toBe("inbox");
+  });
+
+  // lobby.bell-count
+  it("ranks under a session awaiting input and over a finished one", () => {
+    expect(faviconKind([S("awaiting")], false, allSeen, 3)).toBe("awaiting");
+    expect(faviconKind([S("done")], true, () => true, 3)).toBe("inbox");
+  });
+
+  it("is unchanged with no unread messages", () => {
+    expect(faviconKind([S("done")], false, () => true, 0)).toBe("done");
+  });
+});

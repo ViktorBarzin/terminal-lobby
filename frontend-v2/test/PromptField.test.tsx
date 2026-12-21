@@ -10,7 +10,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { render, cleanup, fireEvent } from "@solidjs/testing-library";
 import { PromptField } from "../src/components/PromptField";
 import { NEW_SESSION_DRAFT_KEY } from "../src/components/NewSessionComposer";
-import { DRAFTS_KEY, loadDraft, parkDraft, saveDraft } from "../src/store/drafts";
+import { appendDraft, DRAFTS_KEY, loadDraft, parkDraft, saveDraft } from "../src/store/drafts";
 import { NAME_RE } from "../src/types/lobby";
 import { trackPrompt } from "../src/lib/leaving";
 import { noteUnanswered } from "../src/lib/unanswered";
@@ -155,6 +155,32 @@ describe("<PromptField> — a draft parked from outside while it is mounted", ()
     parkDraft("k7m2q9x4tp0v", { text: "Fix the deploy", attachments: [], at: 2 });
 
     expect(field(container).value).toBe("meanwhile\nFix the deploy");
+  });
+
+  // lobby.pass-new: a hand-off prompt joins the draft, it does not replace it.
+  it("adds an appended message to the field once, after what is typed", () => {
+    const { container } = render(() => (
+      <PromptField onSend={onSend} label="Message" draftKey="k7m2q9x4tp0v" />
+    ));
+    type(field(container), "meanwhile");
+
+    appendDraft("k7m2q9x4tp0v", "Read agent message 42");
+
+    expect(field(container).value).toBe("meanwhile\nRead agent message 42");
+    expect(loadDraft("k7m2q9x4tp0v")?.text).toBe("meanwhile\nRead agent message 42");
+  });
+
+  // lobby.pass-new
+  it("keeps the saved draft of a field that is not on screen, and adds to it", () => {
+    saveDraft("k7m2q9x4tp0v", { text: "my long first prompt", attachments: [], at: 1 });
+
+    appendDraft("k7m2q9x4tp0v", "Read agent message 42");
+
+    expect(loadDraft("k7m2q9x4tp0v")?.text).toBe("my long first prompt\nRead agent message 42");
+    const { container } = render(() => (
+      <PromptField onSend={onSend} label="Message" draftKey="k7m2q9x4tp0v" />
+    ));
+    expect(field(container).value).toBe("my long first prompt\nRead agent message 42");
   });
 
   it("ignores a park for another session's draft", () => {

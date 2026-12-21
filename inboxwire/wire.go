@@ -51,12 +51,15 @@ const (
 	ToolPi       Tool = "pi"
 	ToolCodex    Tool = "codex"
 	ToolTerminal Tool = "terminal"
+	// ToolLobby is the lobby's bell panel, which tmux-api sends as the
+	// signed-in person (lobby.open-in-panel, lobby.reply-as-person).
+	ToolLobby Tool = "lobby"
 )
 
-// Valid reports whether t is one of the five tools.
+// Valid reports whether t is one of the six tools.
 func (t Tool) Valid() bool {
 	switch t {
-	case ToolClaude, ToolT3, ToolPi, ToolCodex, ToolTerminal:
+	case ToolClaude, ToolT3, ToolPi, ToolCodex, ToolTerminal, ToolLobby:
 		return true
 	}
 	return false
@@ -146,13 +149,15 @@ type ReadResult struct {
 
 // Message is one message as read. Read is the recipient's first read
 // (read.records-reader); it is null only when the caller sent the message
-// and the recipient has not read it yet.
+// and the recipient has not read it yet. SenderTool is the tool the sender
+// sent it from, so a trust header can say a person typed it in the lobby.
 type Message struct {
 	ID            int64      `json:"id"`
 	Conversation  int64      `json:"conversation"`
 	Topic         string     `json:"topic"`
 	Sender        string     `json:"sender"`
 	SenderDisplay string     `json:"sender_display"`
+	SenderTool    Tool       `json:"sender_tool"`
 	Recipient     string     `json:"recipient"`
 	Hop           int        `json:"hop"`
 	ByPerson      bool       `json:"by_person"`
@@ -285,7 +290,7 @@ func CheckText(text string) *Refusal {
 // CheckActor checks the tool and session a request names.
 func CheckActor(tool Tool, session string) *Refusal {
 	if !tool.Valid() {
-		return Refuse(CodeBadRequest, "Unknown tool %q: use claude, t3, pi, codex or terminal.", tool)
+		return Refuse(CodeBadRequest, "Unknown tool %q: use claude, t3, pi, codex, terminal or lobby.", tool)
 	}
 	if len(session) > MaxSessionBytes {
 		return Refuse(CodeBadRequest, "The session id is over %d bytes.", MaxSessionBytes)

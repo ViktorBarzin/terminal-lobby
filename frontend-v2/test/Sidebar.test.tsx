@@ -1,11 +1,13 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { onCleanup } from "solid-js";
-import { render, fireEvent, waitFor } from "@solidjs/testing-library";
+import { createRoot, onCleanup } from "solid-js";
+import { render, fireEvent, waitFor, screen } from "@solidjs/testing-library";
 import { Sidebar } from "../src/components/Sidebar";
 import { createLobbyStore, type LobbyStore } from "../src/store/lobby";
 import { ApiError, type LobbyApi } from "../src/lib/lobby-api";
 import { createPrefsStore, type PrefsStore } from "../src/store/prefs";
 import { emptyLayout, type Layout, type Session, type Whoami } from "../src/types/lobby";
+import { createInboxStore, type InboxStore } from "../src/store/inbox";
+import type { InboxApi } from "../src/lib/inbox-api";
 
 const sess = (name: string, over: Partial<Session> = {}): Session => ({
   name,
@@ -75,6 +77,7 @@ function mount(
     notifications?: Parameters<typeof Sidebar>[0]["notifications"];
     onReload?: () => void;
     onNewSession?: (group?: string) => void;
+    inbox?: InboxStore;
   } = {},
 ) {
   let store!: LobbyStore;
@@ -93,6 +96,7 @@ function mount(
         notifications={over.notifications}
         onReload={over.onReload}
         onNewSession={over.onNewSession}
+        inbox={over.inbox}
       />
     );
   });
@@ -797,7 +801,8 @@ describe("<Sidebar> — the lobby header", () => {
     expect(reloads).toBe(1);
   });
 
-  it("carries the notification bell, and toggles it", async () => {
+  // lobby.bell-count, lobby.bell-panel
+  it("carries the inbox bell with its unread count, and the push switch moved into its panel", async () => {
     let toggled = 0;
     const notifications = {
       bellMode: "toggle" as const,
@@ -806,17 +811,49 @@ describe("<Sidebar> — the lobby header", () => {
       toggleBell: async () => void toggled++,
       showInstallHint: () => {},
     } as unknown as Parameters<typeof Sidebar>[0]["notifications"];
-    const { getByLabelText, store } = mount(new FakeApi(), { notifications });
+    const inbox = inboxWith(2);
+    const { getByLabelText, container, store } = mount(new FakeApi(), {
+      notifications,
+      inbox,
+    });
     await store.refresh();
-    const bell = getByLabelText("Notifications");
-    expect(bell.getAttribute("aria-pressed")).toBe("false");
+    await inbox.refresh();
+    const bell = getByLabelText("Notifications, 2 unread");
+    expect(container.querySelector(".tl-inbox-count")?.textContent).toBe("2");
     fireEvent.click(bell);
+    // The bell opens the panel now; it no longer toggles push on its own.
+    expect(toggled).toBe(0);
+    // Portalled to the body, so it is found on the screen, not in the sidebar.
+    const panel = await screen.findByRole("dialog", { name: "Messages" });
+    const sw = panel.querySelector<HTMLInputElement>('input[role="switch"]')!;
+    fireEvent.change(sw, { target: { checked: true } });
     expect(toggled).toBe(1);
   });
 
-  it("shows no bell when notifications are unavailable on this device", async () => {
+  // lobby.bell-count
+  it("keeps the inbox bell where push is unavailable on this device", async () => {
+    const { getByLabelText, store } = mount(new FakeApi(), { inbox: inboxWith(0) });
+    await store.refresh();
+    expect(getByLabelText("Notifications")).toBeTruthy();
+  });
+
+  it("shows no bell without an inbox", async () => {
     const { queryByLabelText, store } = mount(new FakeApi());
     await store.refresh();
     expect(queryByLabelText("Notifications")).toBeNull();
   });
 });
+
+/** An inbox store over a fake that only answers the count and an empty list. */
+function inboxWith(unread: number): InboxStore {
+  const api: InboxApi = {
+    unread: async () => unread,
+    list: async () => ({ conversations: [], more: 0 }),
+    read: async () => ({ messages: [], more: 0 }),
+    reply: async () => ({ conversation: 0, message: 0, hop: 1, with_display: "" }),
+    handoffPrompt: async () => "",
+    handoffToThread: async () => {},
+    promptSession: async () => {},
+  };
+  return createRoot(() => createInboxStore({ api }));
+}

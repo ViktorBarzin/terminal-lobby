@@ -100,6 +100,8 @@ import {
 import { CommandPalette } from "./CommandPalette";
 import { ShortcutsHelp, createHelpController } from "./ShortcutsHelp";
 import { createNotificationSystem } from "../notify/notifications";
+import { createInboxStore } from "../store/inbox";
+import { inboxParam, withoutInboxParam } from "./inbox.logic";
 import type { TitleSession } from "../notify/title";
 import { createGalleryStore } from "../store/gallery";
 import { Gallery } from "./Gallery";
@@ -838,6 +840,30 @@ export const App: Component = () => {
   // module for why it cannot live in SessionView.
   installSoftKeysReserve(createCoarsePointer());
 
+  // ---- the agent inbox (specs/001-agent-inbox, User Story 8) --------------
+  // Its unread count rides the sessions poll and feeds the sidebar's bell, the
+  // tab title, the favicon and the app badge (lobby.bell-count). A push tap,
+  // or the `?inbox=<conversation>` link an inbox push opens, shows the bell's
+  // panel on that conversation (lobby.push). The link is dropped from the URL
+  // once acted on, so a reload does not open the panel again; it is read again
+  // on every return to the page because a declarative push tap navigates a
+  // resident window.
+  const inbox = createInboxStore({ polls: store.polls });
+  const takeInboxLink = (): void => {
+    const c = inboxParam(window.location.search);
+    if (c === null) return;
+    window.history.replaceState(window.history.state, "", withoutInboxParam(window.location.href));
+    inbox.show(c);
+  };
+  onMount(() => {
+    takeInboxLink();
+    const onVisible = () => {
+      if (document.visibilityState === "visible") takeInboxLink();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    onCleanup(() => document.removeEventListener("visibilitychange", onVisible));
+  });
+
   // ---- PWA notifications (pillar #2 — inventory Cat.9) ---------------------
   // A plain snapshot of the poll list feeds the tab title/favicon badge + the
   // foreground transition notifications. The system owns the header bell, web
@@ -875,6 +901,8 @@ export const App: Component = () => {
     polls: store.polls,
     toast: notify,
     onActivateSession: (name) => store.select(name),
+    inboxUnread: inbox.unread,
+    onOpenInbox: (conversation) => inbox.show(conversation),
   });
   onCleanup(() => notifications.dispose());
 
@@ -2528,6 +2556,7 @@ export const App: Component = () => {
             onNewSession={openComposer}
             altActive={engine.altActive}
             notifications={notifications}
+            inbox={inbox}
             // ONE connection indicator at a time. This one exists for the screens
             // that have no session bar — the phone's list, which is the whole
             // viewport, and the desktop empty state — and it stands down whenever

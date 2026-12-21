@@ -54,7 +54,7 @@ func TestWireShapesFollowTheContract(t *testing.T) {
 	wantKeys(t, ReadRequest{}, "ids", "tool", "session")
 	// read.once-per-person: more says how many messages a read left unread.
 	wantKeys(t, ReadResult{}, "messages", "more")
-	wantKeys(t, Message{Read: &ReadState{At: now}}, "id", "conversation", "topic", "sender", "sender_display", "recipient", "hop", "by_person", "created_at", "body", "read", "files")
+	wantKeys(t, Message{Read: &ReadState{At: now}}, "id", "conversation", "topic", "sender", "sender_display", "sender_tool", "recipient", "hop", "by_person", "created_at", "body", "read", "files")
 	wantKeys(t, ReadState{}, "at", "tool", "session", "first")
 	// store.files-30-days: a live file carries data, an expired one says so.
 	wantKeys(t, File{Name: "a", Size: 1, Mime: "text/plain", Data: []byte("x")}, "name", "size", "mime", "data")
@@ -136,7 +136,8 @@ func TestCheckText(t *testing.T) {
 }
 
 func TestCheckActor(t *testing.T) {
-	for _, tool := range []Tool{ToolClaude, ToolT3, ToolPi, ToolCodex, ToolTerminal} {
+	// ToolLobby: lobby.open-in-panel, lobby.reply-as-person.
+	for _, tool := range []Tool{ToolClaude, ToolT3, ToolPi, ToolCodex, ToolTerminal, ToolLobby} {
 		if r := CheckActor(tool, "abc-123"); r != nil {
 			t.Errorf("%s refused: %v", tool, r)
 		}

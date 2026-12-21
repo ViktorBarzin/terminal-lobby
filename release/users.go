@@ -143,6 +143,9 @@ var sudoUserCommands = []string{
 	"/usr/local/bin/file-api",
 	"/usr/local/bin/session-events",
 	"/usr/local/bin/skills-api",
+	// tmux-api's `-privop inbox-bridge`: the lobby's bell reaches the inbox
+	// socket as the signed-in person, whom SO_PEERCRED names (research R12).
+	"/usr/local/bin/tmux-api",
 }
 
 // What it may run as root: the three wrappers that need privilege of their own.

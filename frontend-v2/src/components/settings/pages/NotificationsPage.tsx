@@ -13,7 +13,7 @@ const PERMISSION_LABEL: Record<string, string> = {
  * What gets sent, plus what this particular device is actually set up to
  * receive.
  *
- * The two toggles roam; everything under them is about the browser you are
+ * The toggles roam; everything under them is about the browser you are
  * looking at, because push registration is per device and per browser. Keeping
  * the readouts on the same page as the toggles is deliberate: "I turned it on
  * and got nothing" is answered by the three lines under them.
@@ -43,6 +43,13 @@ export const NotificationsPage: Component<{
             label="When a session needs input"
             checked={notify().onAwaiting}
             onChange={(on) => props.prefs.setPref({ notify: { onAwaiting: on } })}
+          />
+        </Row>
+        <Row label="When someone sends you a message">
+          <Toggle
+            label="When someone sends you a message"
+            checked={notify().onInbox}
+            onChange={(on) => props.prefs.setPref({ notify: { onInbox: on } })}
           />
         </Row>
       </Group>

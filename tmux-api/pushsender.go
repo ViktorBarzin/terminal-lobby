@@ -384,15 +384,15 @@ func newPushSender(store *pushStore, prefs prefsLoader, stater sessionStater, va
 // notifyPrefsFor reads and parses the caller's roamed notify prefs ONCE per
 // tick (the tick loop calls this once per user, then gates all that user's
 // sessions with the result). A missing/unreadable doc — or no prefs loader
-// wired — defaults both kinds on (opt-out), matching parseNotifyPrefs.
+// wired — defaults every kind on (opt-out): parseNotifyPrefs(nil) is the defaults.
 func (p *pushSender) notifyPrefsFor(osUser string) notifyPrefs {
 	if p.prefs == nil {
-		return notifyPrefs{onDone: true, onAwaiting: true}
+		return parseNotifyPrefs(nil)
 	}
 	doc, err := p.prefs.load(osUser)
 	if err != nil {
 		log.Printf("push sender: loading prefs for %s failed: %v — notifications default on", osUser, err)
-		return notifyPrefs{onDone: true, onAwaiting: true}
+		return parseNotifyPrefs(nil)
 	}
 	return parseNotifyPrefs(doc)
 }
@@ -418,10 +418,14 @@ const maxPushPayloadBytes = 3993
 // true the service worker's push event still fires, but event.data is NULL and
 // the message arrives as event.notification, so the flat keys are invisible on
 // that path. Our fields come back on event.notification.data instead, and the
-// worker needs the named set to draw the badge (ADR-0015).
+// worker needs the named set to draw the badge (ADR-0015). Inbox and Unread
+// are an inbox push's conversation and unread total (inbox_push.go), for
+// the same reason.
 type declarativeData struct {
 	Session string    `json:"session"`
 	Waiting *waitList `json:"waiting,omitempty"`
+	Inbox   int64     `json:"inbox,omitempty"`
+	Unread  *int      `json:"unread,omitempty"`
 }
 
 // declarativeNotification is the "notification" member of a Declarative Web

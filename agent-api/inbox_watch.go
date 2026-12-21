@@ -88,14 +88,15 @@ func (in *Inbox) watchLine(m inboxMessage) inboxwire.WatchLine {
 	}
 }
 
-// queryID parses a positive id from the query, or reports it absent.
-func queryID(r *http.Request, key string) (int64, bool, *inboxwire.Refusal) {
+// queryID parses an id of at least least from the query, or reports it
+// absent.
+func queryID(r *http.Request, key string, least int64) (int64, bool, *inboxwire.Refusal) {
 	v := r.URL.Query().Get(key)
 	if v == "" {
 		return 0, false, nil
 	}
 	id, err := strconv.ParseInt(v, 10, 64)
-	if err != nil || id < 1 {
+	if err != nil || id < least {
 		return 0, false, inboxwire.Refuse(inboxwire.CodeBadRequest, "%s=%q is not a message or conversation id.", key, v)
 	}
 	return id, true, nil
@@ -104,7 +105,7 @@ func queryID(r *http.Request, key string) (int64, bool, *inboxwire.Refusal) {
 // watch answers GET /inbox/watch (watch.conversation, watch.all,
 // watch.resume). It returns a refusal only before the stream starts.
 func (in *Inbox) watch(w http.ResponseWriter, r *http.Request, me string, _ map[string]bool, st *inboxStats) (any, *inboxwire.Refusal) {
-	conversation, hasConv, ref := queryID(r, "conversation")
+	conversation, hasConv, ref := queryID(r, "conversation", 1)
 	if ref != nil {
 		return nil, ref
 	}
@@ -115,7 +116,9 @@ func (in *Inbox) watch(w http.ResponseWriter, r *http.Request, me string, _ map[
 	if hasConv == (all == "1") {
 		return nil, inboxwire.Refuse(inboxwire.CodeBadRequest, "Watch takes exactly one of conversation=<id> and all=1.")
 	}
-	after, hasAfter, ref := queryID(r, "after")
+	// after=0 is every message: what a watch whose start line said 0 (none
+	// to the caller yet) resumes from (watch.resume).
+	after, hasAfter, ref := queryID(r, "after", 0)
 	if ref != nil {
 		return nil, ref
 	}

@@ -224,6 +224,86 @@ async function badgeFromWaiting(waiting, pushed) {
     return n;
 }
 
+// The halves of the badge the page last painted, { sessions, inbox }, from
+// db 'tl-badge', store 'seen', key 'counts' (notify/appbadge.ts
+// mirrorBadgeCounts). Zeros when the page has not written yet.
+function readBadgeCounts() {
+    return new Promise((resolve) => {
+        const none = { sessions: 0, inbox: 0 };
+        let req;
+        try { req = indexedDB.open('tl-badge', 1); } catch (e) { resolve(none); return; }
+        req.onupgradeneeded = () => { try { req.result.createObjectStore('seen'); } catch (e) {} };
+        req.onerror = () => resolve(none);
+        req.onsuccess = () => {
+            const db = req.result;
+            try {
+                const tx = db.transaction('seen', 'readonly');
+                const get = tx.objectStore('seen').get('counts');
+                const done = (v) => { try { db.close(); } catch (e) {} resolve(v); };
+                tx.oncomplete = () => {
+                    const v = get.result;
+                    done({
+                        sessions: v && typeof v.sessions === 'number' ? v.sessions : 0,
+                        inbox: v && typeof v.inbox === 'number' ? v.inbox : 0
+                    });
+                };
+                tx.onerror = () => done(none);
+                tx.onabort = () => done(none);
+            } catch (e) { try { db.close(); } catch (e2) {} resolve(none); }
+        };
+    });
+}
+
+// Write the halves back, so the next push before the app opens starts from
+// them. Best-effort: a failed write costs only that.
+function writeBadgeCounts(c) {
+    return new Promise((resolve) => {
+        let req;
+        try { req = indexedDB.open('tl-badge', 1); } catch (e) { resolve(); return; }
+        req.onupgradeneeded = () => { try { req.result.createObjectStore('seen'); } catch (e) {} };
+        req.onerror = () => resolve();
+        req.onsuccess = () => {
+            const db = req.result;
+            const done = () => { try { db.close(); } catch (e) {} resolve(); };
+            try {
+                const tx = db.transaction('seen', 'readwrite');
+                tx.objectStore('seen').put({ sessions: c.sessions, inbox: c.inbox, at: Date.now() }, 'counts');
+                tx.oncomplete = done;
+                tx.onerror = done;
+                tx.onabort = done;
+            } catch (e) { done(); }
+        };
+    });
+}
+
+// The inbox half of the badge for one push. `unread` is the person's exact
+// unread total, the new message included, which tmux-api adds up from their
+// list when it builds an inbox push (inbox_push.go, lobby.bell-count): flat on
+// the payload, and in notification.data on the declarative path. When the push
+// carries it, it replaces the stored half, so messages read elsewhere (the
+// desktop lobby, `homelab inbox read`) leave the count while the app is shut.
+// Without it (tmux-api could not read the list; session pushes do not carry
+// it today) the stored half stands, and a new message adds one to it (`bump`).
+async function inboxHalf(unread, bump) {
+    const c = await readBadgeCounts();
+    const inbox = unread !== null ? unread : c.inbox + (bump ? 1 : 0);
+    if (inbox !== c.inbox) await writeBadgeCounts({ sessions: c.sessions, inbox });
+    return { sessions: c.sessions, inbox };
+}
+
+// The badge after one new agent message: the inbox half, and the sessions half
+// as the page last painted it.
+async function badgeFromInboxPush(unread) {
+    const c = await inboxHalf(unread, true);
+    return c.sessions + c.inbox;
+}
+
+// The unread total a push carries, or null when it carries none.
+function unreadOf(data) {
+    const n = data && data.unread;
+    return typeof n === 'number' && Number.isInteger(n) && n >= 0 ? n : null;
+}
+
 // Is a lobby window on screen right now?
 //
 // If one is, the PAGE owns the icon: it has the visit store, so it knows which
@@ -366,6 +446,21 @@ function verifyStash(session) {
 // event.data is the discriminator rather than the presence of event.notification:
 // when the JSON we control is readable, read that.
 //
+// An inbox push (specs/001-agent-inbox, lobby.push) names a CONVERSATION, not a
+// session: a tap opens the lobby with that conversation in the bell's panel.
+// The id travels as a flat `inbox` number, or failing that as the `?inbox=` of
+// the declarative envelope's navigate URL, which is the click URL tmux-api
+// builds for it. Null for every other push.
+function inboxOf(data) {
+    if (typeof data.inbox === 'number' && data.inbox > 0) return data.inbox;
+    const nav = data.notification && data.notification.navigate;
+    if (typeof nav !== 'string') return null;
+    try {
+        const v = new URL(nav).searchParams.get('inbox');
+        return v && /^[1-9][0-9]*$/.test(v) ? Number(v) : null;
+    } catch (e) { return null; }
+}
+
 // event.data is the discriminator rather than the presence of event.notification:
 // when the JSON we control is readable, read that.
 function readPush(event) {
@@ -378,6 +473,8 @@ function readPush(event) {
             body: n.body || '',
             tag: n.tag || 'tl',
             session: d.session || null,
+            inbox: inboxOf(d),
+            unread: unreadOf(d),
             waiting: d.waiting || null,
             // app_badge is a sibling of title in the JSON, but WebKit does not
             // put it on the Notification it builds: a Notification carries
@@ -401,6 +498,8 @@ function readPush(event) {
         body: data.body || '',
         tag: data.tag || 'tl',
         session: data.session || null,
+        inbox: inboxOf(data),
+        unread: unreadOf(data),
         waiting: data.waiting || null,
         badge: typeof data.badge === 'number' ? data.badge : null
     };
@@ -422,7 +521,7 @@ self.addEventListener('push', (event) => {
                 body: p.body,
                 tag: p.tag,
                 icon: '/icon-192.png',
-                data: { session: p.session }
+                data: p.inbox ? { session: null, inbox: p.inbox } : { session: p.session }
             }));
         }
         // Nothing to show on the declarative path: WebKit drew the banner from
@@ -434,7 +533,7 @@ self.addEventListener('push', (event) => {
         // dispatched on the declarative path). This is also why the server must
         // not send "mutable": promising a replacement from here and then drawing
         // none is a push that displays nothing at all.
-        if (p.session) {
+        if (p.session && !p.inbox) {
             // Chain the report onto the write so it records the real outcome,
             // and keep BOTH off showNotification's path.
             tasks.push(
@@ -454,10 +553,16 @@ self.addEventListener('push', (event) => {
         // setAppBadge called during the event overrides the payload's app_badge,
         // which is the point: WebKit's number has not had this device's seen set
         // subtracted from it.
-        if (p.waiting) {
-            tasks.push(badgeIfHidden(badgeFromWaiting(p.waiting, p.session)));
+        // The badge adds the agent messages still unread (lobby.bell-count):
+        // the exact total when an inbox push carries one (`unread`), else what
+        // the page last mirrored, plus one for a new message.
+        if (p.inbox) {
+            tasks.push(badgeIfHidden(badgeFromInboxPush(p.unread)));
+        } else if (p.waiting) {
+            tasks.push(badgeIfHidden(Promise.all([badgeFromWaiting(p.waiting, p.session), inboxHalf(p.unread, false)])
+                .then(([n, c]) => n + c.inbox)));
         } else if (p.badge !== null) {
-            tasks.push(badgeIfHidden(p.badge));
+            tasks.push(badgeIfHidden(inboxHalf(p.unread, false).then((c) => p.badge + c.inbox)));
         }
         await Promise.allSettled(tasks);
     })());
@@ -516,7 +621,11 @@ const ACK_MS = 400;
 // shipped since July and only the reply is new — so a false negative here
 // re-posts to the other lobbies rather than losing the tap.
 function deliver(client, session) {
-    const msg = { type: 'tl-activate-session', session };
+    return deliverMessage(client, { type: 'tl-activate-session', session });
+}
+
+// Post one message to a client and wait ACK_MS for its acknowledgement.
+function deliverMessage(client, msg) {
     return new Promise((resolve) => {
         let settled = false;
         const finish = (ok) => { if (!settled) { settled = true; resolve(ok); } };
@@ -546,6 +655,11 @@ self.addEventListener('notificationclick', (event) => {
     // (it must never switch, nor conjure a 'main' session). So do NOT default to
     // 'main' here — an empty/absent session means "focus only".
     const session = event.notification.data && event.notification.data.session;
+    const inbox = event.notification.data && event.notification.data.inbox;
+    if (typeof inbox === 'number' && inbox > 0) {
+        event.waitUntil(openInbox(inbox));
+        return;
+    }
     event.waitUntil((async () => {
         // ALWAYS leave a tap record, in every branch, started before any routing.
         //
@@ -628,6 +742,37 @@ self.addEventListener('notificationclick', (event) => {
         await Promise.allSettled([stashed, reportTap(session, kind, count)]);
     })());
 });
+
+// A tap on an inbox push (lobby.push): bring a lobby forward and ask it to open
+// the bell's panel on the conversation, or open one at '/?inbox=<id>', which
+// the page reads at boot. Same ask-and-answer as the session switch, so a lens
+// tab that declines leaves the tap for the person's own window. No stash: the
+// iOS cold launch arrives by the declarative navigate URL, which carries the
+// same query.
+async function openInbox(conversation) {
+    let kind = 'failed';
+    let count = 0;
+    try {
+        const wins = (await self.clients.matchAll({ type: 'window', includeUncontrolled: true }))
+            .filter((c) => 'focus' in c);
+        count = wins.length;
+        const lobbies = wins.filter((c) => !looksLikeTerminal(c.url));
+        lobbies.sort((a, b) => (a.focused ? 0 : 1) - (b.focused ? 0 : 1));
+        if (lobbies.length) {
+            try { await lobbies[0].focus(); } catch (e) { /* see the session tap */ }
+            kind = 'posted';
+            for (const c of lobbies) {
+                if (await deliverMessage(c, { type: 'tl-open-inbox', conversation })) { kind = 'acked'; break; }
+            }
+        } else if (self.clients.openWindow) {
+            kind = 'opened';
+            await self.clients.openWindow('/?inbox=' + conversation);
+        }
+    } catch (e) {
+        kind = 'failed';
+    }
+    await reportTap('inbox', kind, count);
+}
 
 // The browser can rotate a push subscription on its own (key refresh); when
 // it does, the old endpoint stops working. Re-subscribe with the server's

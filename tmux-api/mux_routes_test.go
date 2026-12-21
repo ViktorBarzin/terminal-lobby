@@ -107,6 +107,14 @@ func serviceRoutes() []route {
 		{"/push/focus", http.MethodPost, "/push/focus", handlePushFocus},
 		{"/push/vapid-public", http.MethodGet, "/push/vapid-public", handlePushVAPIDPublic},
 		{"/push/test", http.MethodPost, "/push/test", handlePushTest},
+		// The lobby's inbox bell (inbox_routes.go): the browser's
+		// /api/sessions/inbox/... arrives here as /inbox/....
+		{"/inbox/unread", http.MethodGet, "/inbox/unread", handleInboxUnread},
+		{"/inbox/list", http.MethodGet, "/inbox/list", handleInboxList},
+		{"/inbox/read", http.MethodPost, "/inbox/read", handleInboxRead},
+		{"/inbox/reply", http.MethodPost, "/inbox/reply", handleInboxReply},
+		{"/inbox/handoff", http.MethodGet, "/inbox/handoff", handleInboxHandoff},
+		{"/inbox/handoff", http.MethodPost, "/inbox/handoff", handleInboxHandoff},
 		{"/health", http.MethodGet, "/health", nil},
 	}
 }

@@ -876,6 +876,23 @@ func TestInboxWatch(t *testing.T) {
 			}
 			w.quiet(200 * time.Millisecond)
 		})
+		t.Run("watch.resume: after=0 resumes a watch whose start line had no messages to name", func(t *testing.T) {
+			// A watch that began with nothing to the caller gets after 0; once
+			// it drops, after=0 prints what was stored in the gap.
+			gap := r.as("wizard").mustSend("ivanpetrov", "stored while the watch was down")
+			w, _, ref := r.as("ivanpetrov").watch("all=1&after=0")
+			if ref != nil {
+				t.Fatalf("%+v", ref)
+			}
+			if s := w.start(); s.After != 0 {
+				t.Fatalf("start %+v, want after 0", s)
+			}
+			for l := w.next(); l.ID != gap.Message; l = w.next() {
+				if l.ID > gap.Message {
+					t.Fatalf("message %d came before the gap's %d", l.ID, gap.Message)
+				}
+			}
+		})
 		t.Run("watch.opt-in: a message stored before any watch is pushed to no one; a watch prints only what is stored after it began", func(t *testing.T) {
 			q := r.as("wizard").mustSend("emo", "earlier")
 			w, _, _ := r.as("emo").watch(fmt.Sprintf("conversation=%d", q.Conversation))

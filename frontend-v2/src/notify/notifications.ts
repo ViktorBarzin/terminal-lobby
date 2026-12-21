@@ -32,7 +32,7 @@ import {
 } from "./attention";
 import { createFaviconBadger, faviconKind } from "./favicon";
 import { composeTitle, type TitleSession } from "./title";
-import { applyAppBadge, waitingCount } from "./appbadge";
+import { applyAppBadge, mirrorBadgeCounts, waitingCount } from "./appbadge";
 import { createVisitStore } from "../store/visits";
 import { computeTransitions, snapshotStates, type StateMap } from "./transitions";
 import { fireNotification } from "./fire";
@@ -122,6 +122,18 @@ export interface NotificationSystemOptions {
    * it. Injected only by tests.
    */
   isUnseen?: (s: TitleSession) => boolean;
+  /**
+   * Agent messages to the person still unread (specs/001-agent-inbox,
+   * lobby.bell-count). Added to the tab title, the favicon and the app-icon
+   * badge. Absent counts as none.
+   */
+  inboxUnread?: Accessor<number>;
+  /**
+   * Open the inbox panel on a conversation: a tap on an inbox push while a
+   * lobby window is up (lobby.push). Not called in a lens tab, which shows
+   * someone else's inbox.
+   */
+  onOpenInbox?: (conversation: number) => void;
 }
 
 export interface NotificationSystem {
@@ -341,6 +353,13 @@ export function createNotificationSystem(opts: NotificationSystemOptions): Notif
       if (lens) return false;
       track("notify.clicked", { "tl.session": name });
       opts.onActivateSession(name);
+      return true;
+    },
+    // The push was this browser's own person's, so a lens tab, which shows
+    // someone else's inbox, leaves it for that person's own window.
+    onOpenInbox: (conversation) => {
+      if (lens || !opts.onOpenInbox) return false;
+      opts.onOpenInbox(conversation);
       return true;
     },
   });
@@ -610,7 +629,13 @@ export function createNotificationSystem(opts: NotificationSystemOptions): Notif
     // you are reading does not. With one name here, a two-tile workspace raised
     // the badge for the session sitting beside the one being typed into.
     visits.observe(list, shown);
-    applyAppBadge(waitingCount(list, isUnseen, opts.osUser()), undefined, reportBadge);
+    const waiting = waitingCount(list, isUnseen, opts.osUser());
+    const inbox = opts.inboxUnread?.();
+    applyAppBadge(waiting + (inbox ?? 0), undefined, reportBadge);
+    // Both halves where sw.js can read them, so a push that lands while the
+    // app is shut paints the same sum (sw.js readBadgeCounts). Only with an
+    // inbox wired: the halves exist for the inbox's arithmetic.
+    if (inbox !== undefined) mirrorBadgeCounts({ sessions: waiting, inbox });
   });
 
   createEffect(() => {
@@ -618,7 +643,8 @@ export function createNotificationSystem(opts: NotificationSystemOptions): Notif
     const active = opts.selected();
     const att = attention();
     visits.revision(); // repaint when an out-of-band stamp changes the set
-    badger.apply(faviconKind(list, att.bell, isUnseen));
+    const inbox = opts.inboxUnread?.() ?? 0;
+    badger.apply(faviconKind(list, att.bell, isUnseen, inbox));
     if (hasDoc) {
       const user = opts.osUser();
       document.title = composeTitle({
@@ -628,6 +654,7 @@ export function createNotificationSystem(opts: NotificationSystemOptions): Notif
         osUser: user,
         baseTitle: user ? `tmux sessions (${user})` : "terminal-lobby",
         isUnseen,
+        inboxUnread: inbox,
       });
     }
   });

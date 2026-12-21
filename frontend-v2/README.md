@@ -297,6 +297,10 @@ src/
     links-api.ts         tmux-api's public-links routes: list, create (the
                          token comes back once), revoke one, and the session
                          bar's Stop, which revokes every link on a session
+    inbox-api.ts         tmux-api's /inbox routes (specs/001-agent-inbox): the
+                         unread count, list, read, reply and hand-off, reached
+                         as the signed-in person; a refusal is agent-api's own
+                         {error, message}
     shares-api.ts        tmux-api's named-share routes for the People half of
                          the Share dialog (list, invite, change, remove), the
                          lobby URL that opens a session for its guests, and a
@@ -578,6 +582,9 @@ src/
                          user with no skills, or a route that answered with
                          index.html — and the `/` menu has to say which it got
     lobby.ts             Lobby store: poll + optimistic layout PUT + session CRUD
+    inbox.ts             The agent inbox's unread count, read on every sessions
+                         poll, and whether the bell's panel is open and on which
+                         conversation (a push tap opens it from outside)
     transcript-cache.ts  Client-side transcript store (IndexedDB): seeds the
                          timeline from what this device already holds and resumes
                          the stream from that cursor, so re-opening a session you
@@ -805,6 +812,8 @@ src/
                          float's close on a press outside it or on Escape
                          (`dismissFloat`); the arrow keys through a float's rows
     lobby.logic.ts       PURE sidebar derivation + layout transforms (unit-tested)
+    inbox.logic.ts       PURE inbox panel words: a message's trust header, the
+                         sessions a message can be passed to, the ?inbox= link
     phone-row.logic.ts   PURE words of the phone's two-line session row: the
                          right-hand chip, the second line, and what the list's
                          search box matches (titles, tmux names, projects)
@@ -1127,6 +1136,10 @@ src/
     ColumnGrip.tsx       Either edge of the live composer: drags the Text view's
                          column wider or narrower; double-click resets to 760px
     BellIcon.tsx         Header notification-bell glyph (on/off)
+    InboxPanel.tsx       The sidebar's bell with the unread message count, and
+                         the panel it opens: the push switch, conversations
+                         unread first, one conversation with its trust headers,
+                         a reply box and "Pass to session"
     stream-body.ts       The context a streaming row reads its words through,
                          so a growing reply re-renders its own row and never
                          re-derives the timeline
@@ -1163,7 +1176,8 @@ src/
     fire.ts              Show ONE foreground OS notification per session edge
     title.ts             Tab-title state badge
     favicon.ts           Canvas-rendered favicon badge
-    appbadge.ts          PWA icon badge — how many sessions are waiting
+    appbadge.ts          PWA icon badge — how many sessions are waiting, plus
+                         unread agent messages
     attention.ts         Bell / output-while-hidden latches from the terminal
     focus.ts             PURE: which session THIS device is showing, and when to
                          say so again — the report that lets the server withhold

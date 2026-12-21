@@ -101,6 +101,25 @@ func TestRenderSudoersGrantsEveryNonServiceUser(t *testing.T) {
 	}
 }
 
+// lobby.as-the-person: tmux-api reaches the inbox socket as the signed-in person
+// through `sudo -n -u <user> /usr/local/bin/tmux-api -privop inbox-bridge`, so
+// every per-user grant names the binary, and the root grant does not.
+func TestRenderSudoersLetsTmuxAPIBridgeTheInboxAsEachUser(t *testing.T) {
+	cfg, _ := ParseUsers("alice = alice\nbob.smith = bob\n")
+	for _, l := range nonComment(RenderSudoers(cfg, "svc")) {
+		has := strings.Contains(l, "/usr/local/bin/tmux-api,") || strings.HasSuffix(l, "/usr/local/bin/tmux-api")
+		if strings.HasPrefix(l, "svc ALL=(root)") {
+			if has {
+				t.Fatalf("tmux-api may run as root: %q", l)
+			}
+			continue
+		}
+		if !has {
+			t.Fatalf("a per-user grant does not name /usr/local/bin/tmux-api: %q", l)
+		}
+	}
+}
+
 // The service user runs the services, so it is the left side of every grant and
 // never a target: a grant to become yourself is meaningless and reads as though
 // the service needed privilege it does not.

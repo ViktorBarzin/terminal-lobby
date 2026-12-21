@@ -8,7 +8,9 @@
  * "how many need me", and that is deliberately the same set the push sender
  * alerts on (tmux-api/pushsender.go fires on the running→awaiting and
  * running→done edges). A tap that clears the notification and a look that
- * clears the badge are then the same act.
+ * clears the badge are then the same act. Agent messages to you still unread
+ * are added on top (specs/001-agent-inbox, lobby.bell-count): someone else's
+ * agent is waiting on you too.
  *
  * This is NOT the tab-title badge. `notify/title.ts` shows one count chosen by
  * precedence (awaiting > running > unseen-done) because a title has room for a
@@ -29,6 +31,8 @@
  * subtracts nothing and every finished session counts, until the app is next
  * opened. That reads high; it does not jump.
  */
+
+import { SEEN_DB, SEEN_STORE } from "../store/visits";
 
 /** Just enough of a session to count it. */
 export interface BadgeSession {
@@ -132,4 +136,74 @@ export function applyAppBadge(
   } catch {
     report?.("failed", count);
   }
+}
+
+/** The key in tl-badge/seen holding the two halves of the last painted badge. */
+const COUNTS_KEY = "counts";
+
+/** The halves of the app badge, as the page last painted it. */
+export interface BadgeCounts {
+  /** Sessions waiting for you (waitingCount). */
+  sessions: number;
+  /** Agent messages to you still unread (specs/001-agent-inbox). */
+  inbox: number;
+}
+
+/**
+ * Mirror the badge's two halves where sw.js can read them (db tl-badge, store
+ * seen, key {@link COUNTS_KEY}), the same page-writes, worker-reads shape as
+ * store/visits.ts's seen set.
+ *
+ * The worker needs them for a push that lands while the app is shut: an inbox
+ * push carries the unread total but nothing about sessions, and a session push
+ * the reverse, so the worker paints the sum of the half it got and the half
+ * stored here (lobby.bell-count). The worker also writes the row, so the test
+ * for a write is the STORED row, not this page's last number: a hidden-window
+ * push can raise it while the page's own count stands still.
+ *
+ * Written only when the stored row differs, and best-effort and silent like
+ * every other badge write: a private window or blocked storage costs nothing.
+ */
+export function mirrorBadgeCounts(c: BadgeCounts): void {
+  if (typeof indexedDB === "undefined") return;
+  let req: IDBOpenDBRequest;
+  try {
+    req = indexedDB.open(SEEN_DB, 1);
+  } catch {
+    return;
+  }
+  req.onupgradeneeded = () => {
+    try {
+      req.result.createObjectStore(SEEN_STORE);
+    } catch {
+      /* already there */
+    }
+  };
+  req.onerror = () => {};
+  req.onsuccess = () => {
+    const db = req.result;
+    const close = () => {
+      try {
+        db.close();
+      } catch {
+        /* closed */
+      }
+    };
+    try {
+      const tx = db.transaction(SEEN_STORE, "readwrite");
+      const store = tx.objectStore(SEEN_STORE);
+      const get = store.get(COUNTS_KEY);
+      get.onsuccess = () => {
+        const v: unknown = get.result;
+        const stored = typeof v === "object" && v !== null ? (v as Partial<BadgeCounts>) : {};
+        if (stored.sessions === c.sessions && stored.inbox === c.inbox) return;
+        store.put({ ...c, at: Date.now() }, COUNTS_KEY);
+      };
+      tx.oncomplete = close;
+      tx.onerror = close;
+      tx.onabort = close;
+    } catch {
+      close();
+    }
+  };
 }

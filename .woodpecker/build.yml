@@ -18,7 +18,8 @@ steps:
     # skills-api replaces terminal-lobby/skillscan, tmux-api replaces
     # terminal-lobby/slug — both are bundled, so a fix there must rebuild.
     # tmux-api replaces terminal-lobby/t3client, which reads each user's T3
-    # threads into the session list.
+    # threads into the session list, and terminal-lobby/inboxwire, the inbox
+    # socket's wire types the lobby's inbox routes speak.
     image: ghcr.io/viktorbarzin/infra-ci:latest
     pull: true
     environment:
@@ -29,7 +30,7 @@ steps:
     when:
       - event: "push"
         branch: ["master"]
-        path: {"include": ["Dockerfile", "docker/**", "frontend/**", "frontend-v2/**", "tmux-api/**", "file-api/**", "session-events/**", "skills-api/**", "clipboard-upload/**", "clipstore/**", "authuser/**", "sessionio/**", "spendstore/**", "skillscan/**", "slug/**", "t3client/**", "telemetry/**", "devvm/tmux-attach.sh", "devvm/tmux-user-attach", ".github/workflows/container.yml"]}
+        path: {"include": ["Dockerfile", "docker/**", "frontend/**", "frontend-v2/**", "tmux-api/**", "file-api/**", "session-events/**", "skills-api/**", "clipboard-upload/**", "clipstore/**", "authuser/**", "sessionio/**", "spendstore/**", "skillscan/**", "slug/**", "t3client/**", "inboxwire/**", "telemetry/**", "devvm/tmux-attach.sh", "devvm/tmux-user-attach", ".github/workflows/container.yml"]}
 
   - name: release.yml
     # Skipping paths that cannot change the artefact avoids releasing a version

@@ -482,3 +482,30 @@ the HTTP status the socket returns to the CLI:
 | `rate_limited` | 422 | 30 new conversations in the last hour; `retry_after_s` says when you may send again |
 | `too_large` | 413 | Over 8 files, over 25 MB of files, or an empty file |
 | `store_unavailable` | 503 | The database did not answer; nothing was stored |
+
+### The inbox in the lobby
+
+The bell in the sidebar shows how many messages to you are unread, and the
+tab title and app icon count them too. Click it for the inbox panel. Its top
+row is the switch for push notifications that the bell used to be. Under it
+are your conversations, unread first. Open a message to read the
+conversation in the panel: each message keeps its header, and opening it
+marks every unread message in that conversation read, with the lobby as the
+reader. From there you can:
+
+- **Reply** in the box under the conversation. The reply is your own
+  message, so it starts the agent count again (hop 1).
+- **Pass to session**: pick any session or T3 thread in your sidebar. It
+  gets a prompt naming the message id, telling it to read the message with
+  `homelab inbox read <id>` and answer with `homelab inbox reply <id>`, and
+  to ask you before acting on it.
+- **Pass to a new session**: the new-session composer opens with that
+  prompt filled in.
+
+The lobby cannot start a conversation; an agent does that with
+`homelab inbox send`. A new message to you sends a push, "<sender> sent you
+a message: <topic>" with the message's first line under it, to each device with notifications on; tapping it opens the
+lobby with that conversation in the panel. Settings, Notifications, turns
+inbox pushes off on their own. An admin acting as someone sees and answers
+that person's inbox. The panel speaks to tmux-api's `/api/sessions/inbox/`
+routes, listed in `specs/001-agent-inbox/contracts/agent-api-inbox-socket.md`.

@@ -389,6 +389,13 @@ func killTmuxSession(osUser, name string) error {
 }
 
 func main() {
+	// `-privop inbox-bridge` is the child the lobby's inbox routes start as
+	// another person (inbox_bridge.go). It serves one connection over
+	// stdin/stdout, so it is handled before any of the service's own setup.
+	if len(os.Args) > 1 && os.Args[1] == "-privop" {
+		os.Exit(runPrivopArgs(os.Args[2:]))
+	}
+
 	// One-shot: seed the global project store from existing per-user layouts
 	// the first time the service starts after this feature ships. Non-fatal —
 	// the service must come up even if migration hits a snag.
@@ -424,7 +431,10 @@ func main() {
 
 	// Each user's T3 threads in the session list, and the routes that
 	// start, rename and archive them (t3.go, t3wire.go).
-	t3PollerInstance = newT3Poller(t3ClientAPI{newT3Client(os.Getenv)})
+	t3Client := t3ClientAPI{newT3Client(os.Getenv)}
+	t3PollerInstance = newT3Poller(t3Client)
+	// The inbox hand-off sends into a person's T3 thread with the same client.
+	inboxT3 = t3Client
 	t3PollerInstance.changed = func(u string) { sessionsCacheInstance.invalidate(u) }
 	t3DefaultUsers = parseT3DefaultUsers(os.Getenv("TL_T3_DEFAULT_USERS"))
 
@@ -434,6 +444,11 @@ func main() {
 	// VAPID config is in the environment, so a devvm without keys behaves
 	// exactly as before.
 	maybeStartPushSender()
+
+	// One inbox watch per member, for the bell's count and the inbox push
+	// (inbox_watch.go). Started after the sender, which it pushes through.
+	// With no inbox socket on the box it only checks for one, without sudo.
+	startInboxWatcher()
 
 	// Collects speculative pre-warm slots the lobby never released — a closed
 	// tab cannot tell us it is done with one, and each slot is a real Claude.
@@ -584,6 +599,13 @@ func registerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/push/focus", handlePushFocus)
 	mux.HandleFunc("/push/vapid-public", handlePushVAPIDPublic)
 	mux.HandleFunc("/push/test", handlePushTest)
+	// The lobby's inbox bell (inbox_routes.go), reaching agent-api's inbox
+	// socket as the signed-in person.
+	mux.HandleFunc("/inbox/unread", handleInboxUnread)
+	mux.HandleFunc("/inbox/list", handleInboxList)
+	mux.HandleFunc("/inbox/read", handleInboxRead)
+	mux.HandleFunc("/inbox/reply", handleInboxReply)
+	mux.HandleFunc("/inbox/handoff", handleInboxHandoff)
 	mux.HandleFunc("/health", func(w http.ResponseWriter, _ *http.Request) {
 		w.Write([]byte("ok"))
 	})

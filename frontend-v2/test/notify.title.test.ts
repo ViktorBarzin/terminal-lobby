@@ -96,3 +96,30 @@ describe("composeTitle", () => {
     expect(composeTitle({ ...base, sessions, activeSession: "muse" })).toBe("claude — muse");
   });
 });
+
+describe("composeTitle — the inbox count", () => {
+  const base = {
+    attentionSession: null,
+    activeSession: null,
+    osUser: "emo",
+    baseTitle: "tmux sessions (emo)",
+  };
+
+  // lobby.bell-count
+  it("leads the title with the unread message count", () => {
+    expect(composeTitle({ ...base, sessions: [], inboxUnread: 2 })).toBe(
+      "(2✉) tmux sessions (emo)",
+    );
+  });
+
+  // lobby.bell-count
+  it("sits beside the session badge rather than replacing it", () => {
+    expect(
+      composeTitle({ ...base, sessions: [{ name: "a", state: "awaiting" }], inboxUnread: 1 }),
+    ).toBe("(1✉) (1●) tmux sessions (emo)");
+  });
+
+  it("adds nothing at zero", () => {
+    expect(composeTitle({ ...base, sessions: [], inboxUnread: 0 })).toBe("tmux sessions (emo)");
+  });
+});

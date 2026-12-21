@@ -80,7 +80,8 @@ describe("coercePrefs — validate-or-default", () => {
         newPiEffort: "default",
         claudeBackend: "",
       },
-      notify: { onDone: false, onAwaiting: true },
+      // lobby.push: onInbox is absent from the input, so it takes its default.
+      notify: { onDone: false, onAwaiting: true, onInbox: true },
       // Absent from the input, so these take their defaults. This assertion is
       // exhaustive on purpose: a new pref has to show up here.
       sidebar: { showLastActive: false, order: "created" },
@@ -142,7 +143,24 @@ describe("composeDoc — write-back preserves unknown keys", () => {
     });
     // known fields written
     expect(doc.fontSize).toBe(FONT_SIZE_DEFAULT);
-    expect(doc.notify).toEqual({ onDone: true, onAwaiting: true });
+    expect(doc.notify).toEqual({ onDone: true, onAwaiting: true, onInbox: true });
+  });
+});
+
+describe("notify.onInbox — the inbox push setting", () => {
+  // lobby.push
+  it("is on by default, and a stored false survives", () => {
+    expect(PREF_DEFAULTS.notify.onInbox).toBe(true);
+    expect(coercePrefs({}).notify.onInbox).toBe(true);
+    expect(coercePrefs({ notify: { onInbox: "no" } }).notify.onInbox).toBe(true);
+    expect(coercePrefs({ notify: { onInbox: false } }).notify.onInbox).toBe(false);
+  });
+
+  // lobby.push
+  it("is written to the roamed doc tmux-api reads, and reported when it moves", () => {
+    const off = applyPatch(PREF_DEFAULTS, { notify: { onInbox: false } });
+    expect(composeDoc({}, off).notify).toMatchObject({ onInbox: false });
+    expect(changedPrefPaths(PREF_DEFAULTS, off)).toEqual([["notify.onInbox", "false"]]);
   });
 });
 
@@ -170,7 +188,7 @@ describe("mergeAdopt — server wins, local + unknown preserved", () => {
 describe("applyPatch — one-level deep merge", () => {
   it("merges namespaces without dropping sibling subkeys", () => {
     const next = applyPatch(PREF_DEFAULTS, { notify: { onAwaiting: false } });
-    expect(next.notify).toEqual({ onDone: true, onAwaiting: false });
+    expect(next.notify).toEqual({ onDone: true, onAwaiting: false, onInbox: true });
     expect(next.session).toEqual(PREF_DEFAULTS.session);
     expect(next.fontSize).toBe(PREF_DEFAULTS.fontSize);
   });

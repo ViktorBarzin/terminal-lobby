@@ -55,11 +55,13 @@ function mount(init: {
   selected?: string | null;
   polls?: number;
   loading?: boolean;
+  inboxUnread?: number;
 }) {
   const [sessions, setSessions] = createSignal<TitleSession[]>(init.sessions);
   const [selected, setSelected] = createSignal<string | null>(init.selected ?? null);
   const [polls, setPolls] = createSignal(init.polls ?? 0);
   const [loading, setLoading] = createSignal(init.loading ?? true);
+  const [inboxUnread, setInboxUnread] = createSignal(init.inboxUnread ?? 0);
   let dispose!: () => void;
   createRoot((d) => {
     dispose = d;
@@ -72,9 +74,10 @@ function mount(init: {
       polls,
       toast: () => {},
       onActivateSession: () => {},
+      inboxUnread,
     });
   });
-  return { setSessions, setSelected, setPolls, setLoading, dispose };
+  return { setSessions, setSelected, setPolls, setLoading, setInboxUnread, dispose };
 }
 
 /** Records that say: eight sessions finished, and all eight have been read. */
@@ -153,6 +156,29 @@ describe("the app-icon badge, end to end", () => {
     m.setSelected("a"); // attached, tab visible
     m.setPolls(2);
     expect(badges.at(-1)).toBe(1);
+    m.dispose();
+  });
+});
+
+describe("the app-icon badge counts unread agent messages", () => {
+  // lobby.bell-count
+  it("adds the inbox's unread count to the sessions waiting", () => {
+    const m = mount({
+      sessions: [{ name: "i", state: "awaiting" }],
+      polls: 1,
+      loading: false,
+      inboxUnread: 2,
+    });
+    expect(badges.at(-1)).toBe(3);
+    m.setInboxUnread(0);
+    expect(badges.at(-1)).toBe(1);
+    m.dispose();
+  });
+
+  // lobby.bell-count
+  it("puts the count in the tab title", () => {
+    const m = mount({ sessions: [], polls: 1, loading: false, inboxUnread: 2 });
+    expect(document.title.startsWith("(2✉) ")).toBe(true);
     m.dispose();
   });
 });

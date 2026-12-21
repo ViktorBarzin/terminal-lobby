@@ -487,8 +487,15 @@ export const PromptField: Component<{
   const onParked = (e: Event) => {
     const key = props.draftKey;
     if (!key) return;
-    const detail = (e as CustomEvent<{ session?: string }>).detail;
+    const detail = (e as CustomEvent<{ session?: string; append?: string }>).detail;
     if (!detail || detail.session !== key) return;
+    if (typeof detail.append === "string" && ta) {
+      // appendDraft: storage already holds the field's words plus this text.
+      ta.value = ta.value ? `${ta.value}\n${detail.append}` : detail.append;
+      setDraft(ta.value);
+      autosize();
+      return;
+    }
     const parked = loadDraft(key);
     if (!parked || !ta) return;
     const current = ta.value;

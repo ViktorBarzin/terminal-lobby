@@ -14,8 +14,8 @@
  * The desktop sidebar is unchanged, and the last test here says so.
  */
 import { describe, it, expect, afterEach, beforeEach, onTestFinished, vi } from "vitest";
-import { fireEvent, render, waitFor } from "@solidjs/testing-library";
-import { onCleanup } from "solid-js";
+import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
+import { createRoot, onCleanup } from "solid-js";
 import { Sidebar } from "../src/components/Sidebar";
 import { createLobbyStore, type LobbyStore } from "../src/store/lobby";
 import { ApiError, type LobbyApi } from "../src/lib/lobby-api";
@@ -23,6 +23,7 @@ import { createPrefsStore, type PrefsStore } from "../src/store/prefs";
 import { FLIP_QUERY } from "../src/mobile/pointer";
 import { toasts } from "../src/store/toast";
 import { emptyLayout, type Layout, type Session, type Whoami } from "../src/types/lobby";
+import { createInboxStore, type InboxStore } from "../src/store/inbox";
 
 const now = () => Math.floor(Date.now() / 1000);
 
@@ -94,6 +95,7 @@ interface Hooks {
   onOpenSettings?: () => void;
   onOpenSkills?: () => void;
   onReload?: () => void;
+  inbox?: InboxStore;
 }
 
 function mount(api: LobbyApi, hooks: Hooks = {}) {
@@ -220,6 +222,35 @@ describe("the phone list's header", () => {
     await waitFor(() =>
       expect(container.querySelector('input[placeholder="new project name…"]')).not.toBeNull(),
     );
+  });
+});
+
+describe("the phone list's inbox bell", () => {
+  // lobby.bell-count, lobby.bell-panel
+  it("sits in the header with the unread count, and opens the panel as a sheet", async () => {
+    asPhone();
+    const inbox = createRoot(() =>
+      createInboxStore({
+        api: {
+          unread: async () => 3,
+          list: async () => ({ conversations: [], more: 0 }),
+          read: async () => ({ messages: [], more: 0 }),
+          reply: async () => ({ conversation: 0, message: 0, hop: 1, with_display: "" }),
+          handoffPrompt: async () => "",
+          handoffToThread: async () => {},
+          promptSession: async () => {},
+        },
+      }),
+    );
+    const { container, store, getByLabelText } = mount(sampleApi(), { inbox });
+    await loaded(container, store);
+    await inbox.refresh();
+    const bell = getByLabelText("Notifications, 3 unread");
+    expect(container.querySelector(".tl-phone-head")?.contains(bell)).toBe(true);
+    fireEvent.click(bell);
+    // Portalled to the body, so it is found on the screen, not in the sidebar.
+    const panel = await screen.findByRole("dialog", { name: "Messages" });
+    expect(panel.classList.contains("tl-inbox-sheet")).toBe(true);
   });
 });
 

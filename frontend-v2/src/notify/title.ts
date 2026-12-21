@@ -7,6 +7,8 @@
  *   2. a count badge for the MAX-priority state across ALL sessions, precedence
  *      awaiting `(N●)` > running `(N⋯)` > unseen-done `(N✓)` (mirrors T3's pill
  *      ranking), then
+ *   2b. the agent inbox's unread count `(N✉)`, beside rather than inside that
+ *      badge (specs/001-agent-inbox, lobby.bell-count), then
  *   3. the body: while a session is active, its live pane command — "claude —
  *      worktree" — falling back to "tmux: <user>/<session>" until the poll knows
  *      a command; with nothing active, the base title.
@@ -71,6 +73,15 @@ export interface TitleParts {
   baseTitle: string;
   /** counts a `done` session as unseen (default: all done are unseen). */
   isUnseen?: (s: TitleSession) => boolean;
+  /** Agent messages to the person still unread (lobby.bell-count). */
+  inboxUnread?: number;
+}
+
+/** The unread-message badge (with trailing space), or "" at zero. Its own
+ *  badge beside the session one: a message is not a session state, so it
+ *  takes no part in that badge's precedence. */
+function inboxBadge(unread: number): string {
+  return unread > 0 ? "(" + unread + "✉) " : "";
 }
 
 /** Compose the full document.title string (attention prefix + badge + body). */
@@ -102,5 +113,5 @@ export function composeTitle(p: TitleParts): string {
       ? cmd + " — " + labelFor(p.activeSession) // em dash
       : "tmux: " + p.osUser + "/" + labelFor(p.activeSession)
     : p.baseTitle;
-  return attention + badge + body;
+  return attention + inboxBadge(p.inboxUnread ?? 0) + badge + body;
 }

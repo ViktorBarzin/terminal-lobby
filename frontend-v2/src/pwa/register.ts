@@ -254,11 +254,36 @@ export function registerServiceWorker(opts: {
    * record nor acknowledge the worker (see onMessage).
    */
   onActivateSession: (session: string) => boolean;
+  /**
+   * Open the inbox panel on a conversation, for a tap on an inbox push
+   * (specs/001-agent-inbox, lobby.push). Returns whether it did, with the
+   * same meaning as onActivateSession's answer.
+   */
+  onOpenInbox?: (conversation: number) => boolean;
 }): ServiceWorkerHandle {
   let reg: ServiceWorkerRegistration | null = null;
 
+  /** The worker's `tl-open-inbox`: no stash to consume, since the tap names a
+   *  conversation rather than a session, so only the acknowledgement. */
+  const onOpenInbox = (e: MessageEvent, conversation: unknown): void => {
+    if (
+      typeof conversation !== "number" ||
+      !Number.isSafeInteger(conversation) ||
+      conversation < 1
+    ) {
+      return;
+    }
+    if (!opts.onOpenInbox?.(conversation)) return;
+    try {
+      (e.ports && e.ports[0])?.postMessage({ type: "tl-activate-ack" });
+    } catch {
+      /* no port */
+    }
+  };
+
   const onMessage = (e: MessageEvent): void => {
-    const d = e.data as { type?: string; session?: unknown } | null;
+    const d = e.data as { type?: string; session?: unknown; conversation?: unknown } | null;
+    if (d?.type === "tl-open-inbox") return onOpenInbox(e, d.conversation);
     if (!d || d.type !== "tl-activate-session") return;
     // Validate the name (the SW never posts for a session-less /push/test tap;
     // this is defense-in-depth against a malformed name).

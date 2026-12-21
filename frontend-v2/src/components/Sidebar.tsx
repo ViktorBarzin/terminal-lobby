@@ -44,8 +44,9 @@ import { createMobileFlip } from "../mobile/pointer";
 import { badgeLabel, flatSessionOrder } from "../keybindings/navigation.logic";
 import { RestorePicker } from "./RestorePicker";
 import { SkillsIcon } from "./Icons";
-import { BellIcon } from "./BellIcon";
+import { InboxBell } from "./InboxPanel";
 import type { NotificationSystem } from "../notify/notifications";
+import type { InboxStore } from "../store/inbox";
 import { StatusDot } from "./StatusDot";
 import { SpendFigure } from "./SpendFigure";
 import type { Session, SessionTool } from "../types/lobby";
@@ -72,6 +73,11 @@ export const Sidebar: Component<{
    *  the header is just where it is presented (as on the vanilla page).
    *  Optional so a test can mount the sidebar without one. */
   notifications?: NotificationSystem;
+  /** The person's agent inbox (specs/001-agent-inbox, User Story 8). The
+   *  header's bell carries its unread count and opens its panel, which also
+   *  holds the push switch the bell used to toggle. Optional so a test can
+   *  mount the sidebar without one, and then there is no bell. */
+  inbox?: InboxStore;
   /** reload seam — the header's ↻ button. Defaults to a real page reload;
    *  tests pass their own rather than navigating jsdom. */
   onReload?: () => void;
@@ -400,6 +406,21 @@ export const Sidebar: Component<{
     );
   };
 
+  /** The inbox bell, in whichever header this layout draws (only one is on
+   *  screen at a time, so there is only ever one panel). */
+  const inboxBell = (inbox: InboxStore, cls: string) => (
+    <InboxBell
+      inbox={inbox}
+      class={cls}
+      notifications={props.notifications}
+      sessions={() => store.sessions}
+      me={store.me}
+      phone={flip}
+      onNewSession={() => props.onNewSession?.()}
+      resume={(name) => store.resume(name)}
+    />
+  );
+
   return (
     // Every card in the list reads the workspace answers, and they arrive by
     // three different routes — a project's rows through <ProjectGroup>, the
@@ -416,6 +437,9 @@ export const Sidebar: Component<{
             <div class="tl-phone-head">
               <div class="tl-phone-head-row">
                 <h1 class="tl-phone-title">Sessions</h1>
+                <Show when={props.inbox}>
+                  {(inbox) => inboxBell(inbox(), "tl-phone-round tl-phone-bell")}
+                </Show>
                 <span class="tl-phone-more" ref={more.anchor}>
                   <button
                     class="tl-phone-round"
@@ -606,26 +630,8 @@ export const Sidebar: Component<{
                 >
                   ↻
                 </button>
-                <Show when={props.notifications && props.notifications.bellMode !== "hidden"}>
-                  <button
-                    class="tl-icon-btn tl-head-btn tl-notify-btn"
-                    type="button"
-                    classList={{ on: props.notifications!.bellOn() }}
-                    aria-label="Notifications"
-                    aria-pressed={props.notifications!.bellOn()}
-                    title={
-                      props.notifications!.bellMode === "install-hint"
-                        ? "Install to Home Screen for notifications"
-                        : props.notifications!.bellTitle()
-                    }
-                    onClick={() =>
-                      props.notifications!.bellMode === "install-hint"
-                        ? props.notifications!.showInstallHint()
-                        : void props.notifications!.toggleBell()
-                    }
-                  >
-                    <BellIcon ringing={props.notifications!.bellOn()} />
-                  </button>
+                <Show when={props.inbox}>
+                  {(inbox) => inboxBell(inbox(), "tl-icon-btn tl-head-btn tl-notify-btn")}
                 </Show>
               </div>
               <Show when={store.whoami()}>

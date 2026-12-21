@@ -157,7 +157,9 @@ export interface Prefs {
      */
     claudeBackend: ClaudeBackend | "";
   };
-  notify: { onDone: boolean; onAwaiting: boolean };
+  /** `onInbox` gates the push tmux-api sends for a new agent message
+   *  (specs/001-agent-inbox, lobby.push); on by default like the other two. */
+  notify: { onDone: boolean; onAwaiting: boolean; onInbox: boolean };
   /** Session-list display. `showLastActive` governs the relative "5m ago" on
    *  each card — OFF by default, and deliberately not the running session's
    *  live working timer, which is progress on the turn in flight rather than a
@@ -273,7 +275,7 @@ export const PREF_DEFAULTS: Prefs = {
     newPiEffort: DEFAULT_CHOICE,
     claudeBackend: "",
   },
-  notify: { onDone: true, onAwaiting: true },
+  notify: { onDone: true, onAwaiting: true, onInbox: true },
   sidebar: { showLastActive: false, order: DEFAULT_SESSION_ORDER },
 };
 
@@ -413,6 +415,7 @@ export function coercePrefs(raw: unknown): Prefs {
     notify: {
       onDone: typeof notify.onDone === "boolean" ? notify.onDone : true,
       onAwaiting: typeof notify.onAwaiting === "boolean" ? notify.onAwaiting : true,
+      onInbox: typeof notify.onInbox === "boolean" ? notify.onInbox : true,
     },
     sidebar: {
       // Anything that is not literally `true` is off — including a stored
@@ -492,6 +495,7 @@ export function composeDoc(raw: unknown, prefs: Prefs): Record<string, unknown> 
       ...notify,
       onDone: prefs.notify.onDone,
       onAwaiting: prefs.notify.onAwaiting,
+      onInbox: prefs.notify.onInbox,
     },
     sidebar: {
       ...sidebar,
@@ -558,6 +562,7 @@ export function changedPrefPaths(prev: Prefs, next: Prefs): [string, string][] {
   diff("session.claudeBackend", prev.session.claudeBackend, next.session.claudeBackend);
   diff("notify.onDone", prev.notify.onDone, next.notify.onDone);
   diff("notify.onAwaiting", prev.notify.onAwaiting, next.notify.onAwaiting);
+  diff("notify.onInbox", prev.notify.onInbox, next.notify.onInbox);
   diff("sidebar.showLastActive", prev.sidebar.showLastActive, next.sidebar.showLastActive);
   diff("sidebar.order", prev.sidebar.order, next.sidebar.order);
   return out;

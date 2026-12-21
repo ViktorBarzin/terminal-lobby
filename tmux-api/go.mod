@@ -50,3 +50,7 @@ require (
 )
 
 replace terminal-lobby/t3client => ../t3client
+
+require terminal-lobby/inboxwire v0.0.0
+
+replace terminal-lobby/inboxwire => ../inboxwire

@@ -2285,3 +2285,273 @@
     color: color-mix(in srgb, var(--text-primary) 80%, transparent);
   }
 }
+
+/* ---- the inbox bell and its panel (specs/001-agent-inbox, User Story 8) ----
+   The bell carries the unread message count as a red pill on its corner
+   (lobby.bell-count). The panel is portalled to the body so it stays on
+   screen when a phone has folded the sidebar away behind a session: fixed
+   under the bell on a desktop (its top and left come from InboxPanel.tsx),
+   and the whole screen on a phone. */
+.tl-inbox-bell {
+  position: relative;
+}
+.tl-inbox-count {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  border-radius: 8px;
+  background: var(--danger);
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  pointer-events: none;
+}
+.tl-inbox-panel {
+  position: fixed;
+  z-index: 60;
+  width: 380px;
+  max-width: calc(100vw - 16px);
+  max-height: min(640px, calc(100vh - 80px));
+  overflow-y: auto;
+  box-sizing: border-box;
+  background: var(--bg-card);
+  color: var(--text-primary);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  box-shadow:
+    var(--surface-shadow),
+    0 8px 24px rgba(0, 0, 0, 0.28);
+  font-size: 13px;
+}
+.tl-inbox-panel.tl-inbox-sheet {
+  inset: 0;
+  width: auto;
+  max-width: none;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+  font-size: 15px;
+}
+.tl-inbox-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  background: var(--bg-card);
+  border-bottom: 1px solid var(--border);
+}
+.tl-inbox-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.tl-inbox-back,
+.tl-inbox-close,
+.tl-inbox-link {
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  cursor: pointer;
+  padding: 4px 6px;
+  border-radius: 6px;
+}
+.tl-inbox-close {
+  margin-left: auto;
+  font-size: 18px;
+  line-height: 1;
+  min-width: 32px;
+  min-height: 32px;
+}
+.tl-inbox-back:hover,
+.tl-inbox-close:hover,
+.tl-inbox-link:hover {
+  color: var(--text-primary);
+  background: var(--bg-card-hover);
+}
+.tl-inbox-push {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+}
+.tl-inbox-push-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.tl-inbox-list {
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+}
+.tl-inbox-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.tl-inbox-row:hover,
+.tl-inbox-row:focus-visible {
+  background: var(--bg-card-hover);
+}
+.tl-inbox-row-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.tl-inbox-who {
+  font-weight: 600;
+}
+.tl-inbox-row.unread .tl-inbox-topic {
+  font-weight: 600;
+}
+.tl-inbox-row-count {
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--danger);
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+}
+.tl-inbox-when {
+  margin-left: auto;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+.tl-inbox-topic,
+.tl-inbox-line {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tl-inbox-line {
+  color: var(--text-muted);
+}
+.tl-inbox-msg {
+  margin: 8px 12px;
+  color: var(--text-muted);
+}
+.tl-inbox-error {
+  color: var(--danger);
+}
+.tl-inbox-thread {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 12px 12px;
+}
+.tl-inbox-thread-title {
+  margin: 0;
+  font-weight: 600;
+}
+.tl-inbox-message {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.tl-inbox-header {
+  padding: 6px 8px;
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.45;
+}
+.tl-inbox-message.mine .tl-inbox-header {
+  background: var(--bg-card-hover);
+}
+.tl-inbox-body {
+  padding: 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.tl-inbox-files {
+  padding: 0 8px 8px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.tl-inbox-reply {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.tl-inbox-reply-box {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  padding: 6px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--bg-page);
+  color: var(--text-primary);
+  font: inherit;
+}
+.tl-inbox-actions {
+  display: flex;
+  gap: 6px;
+}
+.tl-inbox-send,
+.tl-inbox-pass,
+.tl-inbox-target {
+  padding: 6px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font: inherit;
+  cursor: pointer;
+}
+.tl-inbox-send {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+.tl-inbox-send:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.tl-inbox-targets {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.tl-inbox-target {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+}
+.tl-inbox-target:hover,
+.tl-inbox-pass:hover {
+  background: var(--bg-card-hover);
+}
+.tl-inbox-target-kind {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+.tl-inbox-new {
+  justify-content: flex-start;
+  color: var(--accent);
+}

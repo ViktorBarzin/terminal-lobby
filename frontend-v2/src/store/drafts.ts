@@ -207,6 +207,36 @@ export function parkDraft(session: string, draft: Draft): void {
   }
 }
 
+/**
+ * Add a message to the end of a session's draft from outside its composer,
+ * keeping what is already there (`lobby.pass-new`). A draft that already holds
+ * the exact text is left as it is, so passing the same message twice does not
+ * paste its prompt twice.
+ *
+ * parkDraft replaces the saved draft, which is right only while the field is
+ * mounted: the field still holds the old words and adds the parked text after
+ * them. A field that is not on screen has nothing but storage, so a replace
+ * there lost an unsent first prompt for good. This joins the new text to the
+ * saved draft, and the event names the text so a mounted field adds it once.
+ */
+export function appendDraft(session: string, text: string): void {
+  const saved = loadDraft(session);
+  if (saved?.text.includes(text)) return;
+  saveDraft(session, {
+    text: saved?.text ? `${saved.text}\n${text}` : text,
+    attachments: saved?.attachments ?? [],
+    at: Date.now(),
+  });
+  if (typeof window === "undefined") return;
+  try {
+    window.dispatchEvent(
+      new CustomEvent(DRAFT_PARKED_EVENT, { detail: { session, append: text } }),
+    );
+  } catch {
+    /* no CustomEvent (an ancient engine) — the draft is still on disk */
+  }
+}
+
 /** Forget one session's draft (it was sent, or deliberately cleared). */
 export function clearDraft(session: string): void {
   const doc = readAll();

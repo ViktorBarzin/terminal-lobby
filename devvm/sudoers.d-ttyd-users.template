@@ -173,6 +173,26 @@
 #                                      disk must be its own. The grant line
 #                                      already names the binary without
 #                                      arguments, so it needed no change.
+#   /usr/local/bin/tmux-api           `tmux-api -privop inbox-bridge`
+#                                      (2026-12-21, specs/001-agent-inbox
+#                                      R12): a short-lived child per lobby
+#                                      inbox request, and one long-lived per
+#                                      member for the inbox watch, copying
+#                                      bytes between its stdin/stdout and
+#                                      agent-api's /run/agent-api/inbox.sock,
+#                                      so the socket's SO_PEERCRED names the
+#                                      person. It takes no path: the child
+#                                      dials only that fixed socket, which
+#                                      every local account may open anyway
+#                                      (mode 0666). `-privop` with any
+#                                      other arguments exits 2 before
+#                                      touching anything. The grant names
+#                                      the binary without arguments, so an
+#                                      argv without `-privop` first starts
+#                                      the whole tmux-api service as that
+#                                      person; only wizard holds the grant,
+#                                      and wizard may already run anything
+#                                      as anyone (see the NOTE below).
 #
 # NOTE on what these lines are worth today: the service user (wizard) is an
 # administrator with (ALL) NOPASSWD: ALL, so every grant below is already implied
@@ -202,8 +222,8 @@
 # tmux-attach.sh sources the decision from tmux-api's /internal/attach rather
 # than from any client argument. Removing a user from /etc/ttyd-user-map is
 # still what revokes everything here.
-wizard ALL=(<os_user_1>) NOPASSWD: /usr/bin/tmux, /usr/local/bin/tmux-user-attach, /usr/local/bin/tmux-user-dirlist, /usr/local/bin/file-api, /usr/local/bin/session-events, /usr/local/bin/skills-api
-wizard ALL=(<os_user_2>) NOPASSWD: /usr/bin/tmux, /usr/local/bin/tmux-user-attach, /usr/local/bin/tmux-user-dirlist, /usr/local/bin/file-api, /usr/local/bin/session-events, /usr/local/bin/skills-api
+wizard ALL=(<os_user_1>) NOPASSWD: /usr/bin/tmux, /usr/local/bin/tmux-user-attach, /usr/local/bin/tmux-user-dirlist, /usr/local/bin/file-api, /usr/local/bin/session-events, /usr/local/bin/skills-api, /usr/local/bin/tmux-api
+wizard ALL=(<os_user_2>) NOPASSWD: /usr/bin/tmux, /usr/local/bin/tmux-user-attach, /usr/local/bin/tmux-user-dirlist, /usr/local/bin/file-api, /usr/local/bin/session-events, /usr/local/bin/skills-api, /usr/local/bin/tmux-api
 
 # Restore button (POST /restore): run the validated root wrapper. It takes a
 # user, an action, an optional snapshot timestamp and N session names, validates

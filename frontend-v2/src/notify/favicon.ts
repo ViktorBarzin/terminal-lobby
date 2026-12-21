@@ -3,12 +3,14 @@
  * frontend: the lobby OWNS the browser tab, so it badges `link[rel=icon]` with
  * a canvas-rendered dot to signal state at a glance from another tab.
  *
- * Two badge KINDS (Viktor: "yellow signals something is wrong — I'd prefer a
- * green tick for done"):
+ * Three badge KINDS. The first two (Viktor: "yellow signals something is wrong —
+ * I'd prefer a green tick for done"):
  *   - 'awaiting' — an amber dot (--state-awaiting): Claude genuinely wants input.
  *   - 'done'     — a green circle with a white tick (--state-done): a turn
  *                  finished, or a bell rang with nothing awaiting (good news, so
  *                  it does not wear the warning color).
+ * The third, 'inbox', is a red dot (--danger) for agent messages to you still
+ * unread (specs/001-agent-inbox, lobby.bell-count).
  *
  * The 'done' badge is driven by the SAME `isUnseen` predicate as the tab title's
  * `(N✓)` count (store/visits.ts), so the two badge and clear together. They used
@@ -20,7 +22,7 @@
  * done). The render + swap are DOM/canvas and run only in a real browser.
  */
 
-export type FaviconKind = "" | "awaiting" | "done";
+export type FaviconKind = "" | "awaiting" | "inbox" | "done";
 
 /** The only session fields the badge needs. */
 export type BadgeSession = {
@@ -45,9 +47,13 @@ export function faviconKind(
   sessions: readonly BadgeSession[],
   attentionBell: boolean,
   isUnseen: (s: BadgeSession) => boolean = (s) => s.state === "done",
+  inboxUnread = 0,
 ): FaviconKind {
   const loud = sessions.filter((s) => !s.quiet);
   if (loud.some((s) => s.state === "awaiting")) return "awaiting";
+  // An unread agent message (lobby.bell-count) is someone waiting on you, so
+  // it outranks good news and stays under a session that is blocked on input.
+  if (inboxUnread > 0) return "inbox";
   if (attentionBell || loud.some(isUnseen)) return "done";
   return "";
 }
@@ -89,6 +95,9 @@ export function renderBadgedFavicon(
       ctx.lineTo(cx - r * 0.1, cy + r * 0.42);
       ctx.lineTo(cx + r * 0.5, cy - r * 0.35);
       ctx.stroke();
+    } else if (kind === "inbox") {
+      ctx.fillStyle = css.getPropertyValue("--danger").trim() || "#c47a5a";
+      ctx.fill();
     } else {
       ctx.fillStyle = css.getPropertyValue("--state-awaiting").trim() || "#8b5cf6";
       ctx.fill();
