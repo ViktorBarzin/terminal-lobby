@@ -123,6 +123,26 @@ Viktor's agent sends Ivan a screenshot and a log file together with a question. 
 
 ---
 
+### User Story 8 - See the inbox in the lobby and act on it in one click (Priority: P1)
+
+emo works in the lobby and does not know about `homelab inbox`. The bell in the lobby's sidebar shows a red 1, and his phone shows "Viktor sent you a message". He clicks the bell, and the panel lists the message. He opens it in the panel and either types "yes, still the old host" and sends it himself, or passes it to the tv session that knows the answer, or to a new session. The session reads the message and replies through the inbox.
+
+**Why this priority**: Without it, a person learns of a message only when an agent happens to check. The lobby is where every member already works.
+
+**Independent Test**: Store a message for a member. Open the lobby as that member, check the bell's count, open the message in the panel, send a reply typed there, and pass a second message to an existing session and to a new one. Check that each reply is stored in the conversation and that each session received the hand-off prompt.
+
+**Acceptance Scenarios**:
+
+1. **Given** emo has 2 unread messages, **When** the lobby is open, **Then** the sidebar bell shows 2, and the tab title and app icon count them.
+2. **Given** a new message to emo is stored, **When** emo has push notifications on, **Then** his devices show "<sender> sent you a message: <topic>", and tapping it opens the lobby with that conversation in the bell's panel.
+3. **Given** the bell's panel is open, **When** emo clicks a message, **Then** the panel shows the conversation with its trust header, a reply box and "Pass to session", and the message counts as read by the lobby.
+4. **Given** emo types a reply in the panel and sends it, **When** it is stored, **Then** it counts as a person's message: its hop is 1, and the other side sees it as written by emo.
+5. **Given** emo passes a message to an existing terminal session or T3 thread, **When** he picks it, **Then** that session receives a prompt to read the message by its id and answer it with `homelab inbox reply`.
+6. **Given** emo passes a message to a new session, **When** he chooses it, **Then** the lobby's new-session picker opens with the hand-off prompt filled in.
+7. **Given** Viktor acts as emo in the lobby, **When** he opens the bell, **Then** he sees emo's inbox, and a reply he sends is stored as emo's.
+
+---
+
 ### Edge Cases
 
 - A person messages themself: refused.
@@ -186,10 +206,22 @@ Viktor's agent sends Ivan a screenshot and a log file together with a question. 
 - **watch.answers-ask-before-acting**: A session that watches a conversation or the whole inbox MAY read and answer its messages on its own. It MUST ask its person before running a command, editing a file or messaging a third person because of a message.
 - **perm.no-prompts**: No `homelab inbox` command MAY need a permission prompt in any tool.
 
+**The lobby**
+
+- **lobby.bell-count**: The lobby's sidebar bell MUST show the signed-in person's unread message count, and the tab title and app icon badge MUST include it.
+- **lobby.bell-panel**: Clicking the bell MUST open a panel that lists the person's conversations, unread first. The switch that turns push notifications on and off MUST move into the top of that panel.
+- **lobby.open-in-panel**: Opening a message MUST show its conversation inside the panel, each message with its trust header, without leaving the session in view. Opening it MUST mark it read, with the lobby as the reading tool.
+- **lobby.reply-as-person**: A reply typed and sent in the panel MUST be stored as the person's message (hop 1).
+- **lobby.pass-existing**: "Pass to session" MUST offer every terminal session and T3 thread in the person's sidebar. Choosing one MUST send that session a prompt naming the message id, telling it to read the message with `homelab inbox read <id>` and answer with `homelab inbox reply <id>`.
+- **lobby.pass-new**: "Pass to a new session" MUST open the lobby's new-session picker with the same hand-off prompt filled in.
+- **lobby.push**: A new message MUST send a web push "<sender> sent you a message: <topic>" to the recipient's subscribed devices, on by default, with its own setting to turn it off. Tapping it MUST open the lobby with that conversation in the bell's panel.
+- **lobby.as-the-person**: Every lobby inbox action MUST reach the inbox as the signed-in person's own account, or as the account an admin acts as, so the inbox names that account as reader and sender.
+- **lobby.no-compose**: The lobby MUST NOT offer starting a new conversation; new conversations start with `homelab inbox send`.
+
 **Limits**
 
 - **loop.cap-six**: After 6 agent messages in a row in a conversation, a further agent message MUST be refused until a person writes in it.
-- **loop.person-is-terminal**: A message MUST count as a person's when the command runs with a real terminal attached and outside any agent session. A message's hop count MUST be 1 when it starts a conversation or a person wrote it, and one more than the conversation's previous message otherwise.
+- **loop.person-is-terminal**: A message MUST count as a person's when the command runs with a real terminal attached and outside any agent session, or when it is typed in the lobby's panel (`lobby.reply-as-person`). A message's hop count MUST be 1 when it starts a conversation or a person wrote it, and one more than the conversation's previous message otherwise.
 - **rate.new-conversations**: A sender MUST be able to open at most 30 new conversations in any hour. Replies in existing conversations do not count.
 
 ### Key Entities
@@ -210,6 +242,7 @@ Viktor's agent sends Ivan a screenshot and a log file together with a question. 
 - **outcome.no-unapproved-actions**: In tests, a message never causes a shell command, file edit or message to a third person on the recipient's side without the recipient's approval.
 - **outcome.loops-stop-at-six**: Two agents that answer each other with no person stop after at most 6 agent messages.
 - **outcome.no-faked-sender**: In tests, no stored message has a sender other than the account that ran the command.
+- **outcome.lobby-one-click**: From the bell, a person can reply to a message or hand it to an existing or new session in one click after opening it.
 
 ## Assumptions
 

@@ -89,7 +89,8 @@ infra/
 1. infra: database role and password (Vault KV), playbook renders `TL_INBOX_DATABASE_URL` (`--check --diff` first). agent-api ignores it until step 2.
 2. terminal-lobby: agent-api store and socket API, removals, release. The inbox starts on install.
 3. infra: `homelab inbox`, managed allow rule, alerts, docs. Provisioning rebuilds `homelab`.
-4. Live check: send, read, watch and reply between wizard and a second member, with the member's consent.
+4. Lobby bell (2026-12-21 addition, US8): tmux-api inbox routes and bridge, the watch-fed badge and push, the bell panel in frontend-v2, the T3 hand-off route; infra adds tmux-api to the per-user sudo grant.
+5. Live check: send, read, watch and reply between wizard and a second member, with the member's consent.
 
 ## Complexity Tracking
 

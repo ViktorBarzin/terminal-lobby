@@ -49,3 +49,7 @@ Body `{"error":"<code>","message":"<sentence for an agent>"}`, plus `"retry_afte
 - `tl_inbox_up` is 1 while the socket serves and the last database ping succeeded, else 0.
 - `tl_inbox_requests_total{route,result}` counts each request by its result code (`ok` or a refusal code).
 - One trace line per request: route, result, sizes, counts, hop. Never the text or file names.
+
+## Lobby routes (tmux-api, 2026-12-21)
+
+The lobby reaches this socket through tmux-api as the signed-in person (research R12). tmux-api adds, under `/api/sessions/inbox/`: `GET list`, `POST read` (`tool: "lobby"`), `POST reply` (`person: true`, `tool: "lobby"`), `GET unread` (the count), and `POST handoff` with `{"message": id, "session": name}` or `{"message": id, "thread": t3 id}`, which sends the R14 prompt. Each passes this socket's answer and status through unchanged, except `handoff`, which answers `{"sent": true}` or the prompt route's error.
