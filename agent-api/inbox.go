@@ -701,18 +701,44 @@ func lookupUIDName(uid uint32) (string, error) {
 	return u.Username, nil
 }
 
+// passwdPath is the account database displayName reads; tests point it at a
+// file of their own.
+var passwdPath = "/etc/passwd"
+
 // displayName is the first word of the account's full name, else the
-// account name (spec Assumptions).
+// account name (spec Assumptions). It reads passwdPath on every call: Go's
+// user.Lookup answers for this process's own account from a copy cached at
+// start, so a full name set later would never show. An account passwdPath
+// does not hold falls back to user.Lookup, for other account sources.
 func displayName(name string) string {
-	u, err := user.Lookup(name)
-	if err != nil {
-		return name
+	full, ok := passwdFullName(name)
+	if !ok {
+		u, err := user.Lookup(name)
+		if err != nil {
+			return name
+		}
+		full = u.Name
 	}
-	full, _, _ := strings.Cut(u.Name, ",")
+	full, _, _ = strings.Cut(full, ",")
 	if f := strings.Fields(full); len(f) > 0 {
 		return f[0]
 	}
 	return name
+}
+
+// passwdFullName is the GECOS field of name's line in passwdPath.
+func passwdFullName(name string) (string, bool) {
+	b, err := os.ReadFile(passwdPath)
+	if err != nil {
+		return "", false
+	}
+	for _, line := range strings.Split(string(b), "\n") {
+		f := strings.Split(line, ":")
+		if len(f) >= 5 && f[0] == name {
+			return f[4], true
+		}
+	}
+	return "", false
 }
 
 // newInboxServer is the socket's HTTP server. A watch clears the read and
