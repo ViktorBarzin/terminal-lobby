@@ -31,5 +31,5 @@
 
 ## Notes
 
-- T3, Inbox project and Supervised mode are named because they are the product the users see, not an implementation choice.
+- `homelab inbox` and Postgres are named because Viktor chose them as the product (2026-12-21), not as an implementation detail.
 - Every decision came from the grilling session of 2026-12-17, so no clarification round is needed.

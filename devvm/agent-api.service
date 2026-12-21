@@ -42,6 +42,14 @@ StartLimitIntervalSec=0
 # pins apply to t3_thread_launch on /mcp, where "inherit" for model and effort
 # writes the box's default model and effort (model and effortLevel in the
 # managed settings) into the call, since T3 has no fallback of its own.
+#
+# TL_INBOX_DATABASE_URL turns on the agent inbox (specs/001-agent-inbox,
+# ADR-0052): the Postgres connection string of the inbox database, whose
+# password makes it a secret, so it belongs in the root-owned 0640 local
+# file. Unset by default, and then the inbox is off and the rest of the
+# service is unaffected. The service applies its own schema at start; a
+# database that does not answer leaves the inbox off, tl_inbox_up at 0 and
+# /v1 serving, and the start is tried again every 30 seconds.
 EnvironmentFile=-/etc/terminal-lobby.conf
 EnvironmentFile=-/etc/terminal-lobby.local.conf
 # Binds 127.0.0.1:8710 always, and TL_AGENT_BIND names any further address to
@@ -121,21 +129,17 @@ LogsDirectoryMode=0700
 # /usr/local/bin/t3-mint <user>`, which needs this account's t3-mint grant;
 # without it /mcp answers 502 and /v1 is unaffected. TL_T3_HOSTS and
 # TL_T3_DOMAIN, from the conf files above, name each user's public T3 host.
-#
-# And inbox.key, the 32-byte key that signs the reply token in every agent
-# inbox message (specs/001-agent-inbox, research R3). The service creates it
-# once at mode 0600 and keeps it across restarts and upgrades, so open
-# conversations keep working; replacing it breaks every reply token in flight.
 StateDirectory=agent-api
 StateDirectoryMode=0700
 
-# /run/agent-api, for the agent inbox socket, inbox.sock, that tl-inbox
-# connects to from inside a person's T3 thread. systemd creates the directory
-# as User= on every start and passes it as $RUNTIME_DIRECTORY; the service
-# cannot create a directory under /run itself, and without it the inbox is off
-# while /v1 keeps serving. The socket is 0666 inside this 0755 directory on
-# purpose: every person with a T3 server must reach it, and the sender is the
-# connection's SO_PEERCRED uid, not whoever can reach the path.
+# /run/agent-api, for the agent inbox socket, inbox.sock, that `homelab inbox`
+# connects to from any person's session. systemd creates the directory as
+# User= on every start and passes it as $RUNTIME_DIRECTORY; the service cannot
+# create a directory under /run itself, and without it the inbox is off while
+# /v1 keeps serving. The socket exists only while TL_INBOX_DATABASE_URL is set
+# and the database answered. It is 0666 inside this 0755 directory on purpose:
+# every person on the roster (/etc/ttyd-user-map) must reach it, and the
+# caller is the connection's SO_PEERCRED uid, not whoever can reach the path.
 # inboxwire.SocketPath names the same directory.
 RuntimeDirectory=agent-api
 RuntimeDirectoryMode=0755

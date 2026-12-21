@@ -1,6 +1,6 @@
 # Agents of different people talk through an inbox, not a T3 link
 
-Status: accepted 2026-12-17. Spec: [001-agent-inbox](../../specs/001-agent-inbox/spec.md).
+Status: accepted 2026-12-17; delivery into T3 superseded 2026-12-21 by [ADR-0052](0052-the-agent-inbox-is-a-stored-inbox-read-through-the-homelab-cli.md), which keeps the decision not to link T3 servers. Spec: [001-agent-inbox](../../specs/001-agent-inbox/spec.md).
 
 Viktor, 2026-12-17: *"I want to be able to pass messages to Ivan's agent and his can talk back to us. Natively."*
 

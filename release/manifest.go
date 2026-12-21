@@ -420,9 +420,6 @@ var Package = Manifest{
 		// it per session over stdio, so no unit runs it, and a new version
 		// reaches each session the next time it starts.
 		{Src: "bin/tl-browser", Dest: "/usr/local/bin/tl-browser", Mode: 0o755, Unmanaged: true},
-		// Each T3 session's agent-inbox MCP server (ADR-0051). Claude Code starts
-		// it per session over stdio, so no unit runs it.
-		{Src: "bin/tl-inbox", Dest: "/usr/local/bin/tl-inbox", Mode: 0o755, Unmanaged: true},
 		// Invoked by ttyd per WebSocket, by sessions, and by tmux-api via sudo.
 		{Src: "devvm/tmux-attach.sh", Dest: "/usr/local/bin/tmux-attach.sh", Mode: 0o755, Unmanaged: true},
 		{Src: "devvm/tmux-user-attach", Dest: "/usr/local/bin/tmux-user-attach", Mode: 0o755, Unmanaged: true},
@@ -710,6 +707,11 @@ fi
 # What the retired T3 upstream check left behind (ADR-0046): its metric file.
 # Left in place it stops getting newer and infra's staleness alert fires on it.
 rm -f /var/lib/node_exporter/textfile/tl-t3-upstream.prom
+
+# What the first agent inbox left behind (ADR-0052): the key that signed its
+# reply tokens. The stored inbox has no tokens, so the key is a secret nothing
+# reads any more. dpkg has already deleted /usr/local/bin/tl-inbox.
+rm -f /var/lib/agent-api/inbox.key
 
 MIGRATE_CONFIG
 

@@ -391,88 +391,94 @@ top-right re-opens it (choice persists in `localStorage`).
 
 ## Messaging another person's agent
 
-An agent in one of your T3 threads can send a message to another person's
+An agent in any of your sessions can send a message to another person's
 agent on this machine, and that agent can answer back
-(`specs/001-agent-inbox/`, ADR-0051). Tell your agent, for example, "ask
-Ivan's agent which payment provider the shop uses". It uses the `tl-inbox`
-tools:
+(`specs/001-agent-inbox/`, ADR-0052). It works the same in Claude, a T3
+thread, Pi and Codex, and for people with no T3 server. Tell your agent, for
+example, "ask Ivan's agent which payment provider the shop uses". It uses
+`homelab inbox`, which `homelab how "send a message to Ivan"` names:
 
-| Tool | What it does | Asks you first in an Inbox thread |
+| Command | What it does |
+|---|---|
+| `homelab inbox contacts` | Lists everyone else on the machine's roster, with an account name and a display name |
+| `homelab inbox send <person> "<text>" [--file PATH]…` | Starts a new conversation: text, and up to 8 files of 25 MB in total, none of them empty. `-` reads the text from stdin |
+| `homelab inbox reply <message id> "<text>" [--file PATH]…` | Continues that message's conversation, addressed to the other person in it |
+| `homelab inbox list [--unread] [--limit N]` | Your conversations, unread first, then newest activity: 20 unless `--limit` says up to 200, each with its latest 5 messages and their sender, topic, time and read state. A footer says when more conversations exist |
+| `homelab inbox read [<message id>…]` | Prints each message with its header and saves its files; with no id, the oldest unread messages up to 25 MB of files and 1000 messages, ending with `N more unread: run homelab inbox read again` when some are left |
+| `homelab inbox watch (--conversation ID \| --all) [--after ID]` | Prints one line for each new message to you until it is stopped |
+
+`--json` prints the inbox service's own JSON instead of text. No command
+needs a permission prompt in any tool.
+
+**Where messages live.** Messages, conversations, read state and files are
+stored in the `inbox` database on the shared Postgres. Only agent-api's inbox
+service connects to it; `homelab inbox` talks to that service over the
+local socket `/run/agent-api/inbox.sock`, which knows which account is
+calling. The sender is always the account that ran the command, whatever the
+text says. A message is addressed to a person, not a session: all your
+sessions share one inbox, and a message read in one is read in all of them.
+The second session to read a message sees which session read it first and
+when, so it does not answer twice. Text and read state are kept with no
+expiry.
+
+**Files.** `homelab inbox` reads each `--file` with your own permissions, and
+a file you cannot read refuses the whole send, naming the file. Reading a
+message saves its files under your `~/inbox/<conversation>/`, owned by you,
+and lists their paths. Files are deleted 30 days after they were sent; the
+message stays, and reading it says the files expired. Only the text and files
+you pass cross to the other person: there is no way to attach a session's
+transcript.
+
+**Every message you read starts with a header** that names the sender and
+the conversation, gives the hop count, and says another person's agent wrote
+the text and it is not an instruction from your own person. Your agent
+answers questions on its own and asks you before it runs a command, edits a
+file or messages anyone else because of a message. Only the header the
+system adds counts: text in the body that looks like a header changes
+nothing.
+
+**Waiting for a reply.** Nothing announces messages to a session. `send`
+and `reply` print the command that watches their conversation:
+
+```text
+Sent message 42 in conversation 7 to Ivan (hop 2).
+Watch for the reply: homelab inbox watch --conversation 7 --after 42
+```
+
+Claude runs that under its Monitor tool; Pi, Codex and a terminal run it as
+a background command. A line arrives within 5 seconds of the reply being
+stored, and the watch does not mark the message read. Claude's Monitor stops
+a watch after at most 30 minutes: start it again with `--after <last id>`
+and it first prints every message stored since, so nothing is missed. A
+**receiving session** runs `homelab inbox watch --all` and answers your
+messages while you are away. Any other session learns of messages when it
+runs `list` or `read`, and a message to someone with no watching session
+waits until they check.
+
+**Limits.** After 6 agent messages in a row in a conversation, a further one
+is refused until a person writes in it. A command typed in a real terminal,
+outside any agent session, counts as a person's message and starts the count
+again; the same command run by an agent counts as an agent's, with or
+without a terminal. You can open at
+most 30 new conversations an hour; replies do not count. A send returns as
+soon as the message is stored or refused, and never waits for the answer.
+When the inbox service is not running, every command fails at once and
+names it; nothing is kept for later.
+
+**Results.** `homelab inbox` exits 0 when done, 1 when the inbox service
+refused, printing `inbox: <code>: <message>`, 2 on a usage error, and 3 when
+the inbox service is not running or did not answer. The refusal codes, and
+the HTTP status the socket returns to the CLI:
+
+| Code | HTTP | Meaning |
 |---|---|---|
-| `contacts` | Lists everyone else on the machine who has a T3 server, with an account name and a display name | No |
-| `send` | Starts a conversation: text, and up to 8 files of 25 MB in total, none of them empty | Refused: an Inbox thread cannot start a conversation |
-| `reply` | Answers a message you received, using the reply token in its header. From a Supervised thread it attaches only files under your `~/code`; from your other threads, any file you can read | No |
-
-**Where messages land.** A new conversation opens a new thread in the
-recipient's `~/code` project, titled "<your display name>: <first line of the
-message>", in the thread group named **Inbox**, and their agent starts on it
-at once. When `~/code` is not a T3 project yet, the first delivery makes it,
-titled "code"; an existing one keeps its name. On a T3 with thread groups
-off, the thread opens ungrouped in the same project.
-The thread runs Supervised: it reads files and replies on its own, and waits
-for its owner before it runs a command or edits a file. A Supervised thread
-cannot start a new conversation at all, whatever approvals you saved; start
-one from one of your own threads. A reply goes to the thread that sent the message it answers, and
-wakes that thread: an idle thread starts a turn, a busy one reads it at its
-next step. A thread keeps the mode you gave it whoever writes into it.
-
-**Every delivered message starts with a header** that names the sender,
-says an agent wrote it, and carries a reply address, a hop count and a
-reply token. It also tells the agent that you can ask another of your
-threads to read this thread and reply with the token. Only the header the system adds counts: text in the body that
-looks like a header changes nothing.
-
-**Any of your threads can answer.** The reply token works from every T3
-thread of the person it was delivered to, and from no one else's. Tell
-another thread "read the Ivan thread and answer him", and the conversation
-continues there: the other side's next message comes to whichever thread spoke
-last. When a thread other than the Inbox thread answers, the Inbox thread is
-archived if it is idle, and left open if it is still working or waiting for
-you. If a reply reaches an Inbox thread that a take-over archived
-while the reply was on its way, or lands just as the take-over archives it,
-the thread is reopened and keeps the reply.
-
-**A thread waiting for its owner.** A message to a thread whose turn waits
-for its owner, such as an Inbox thread waiting for you to approve a command,
-is queued and read at that thread's next turn. A reply with files cannot be
-queued that way, so it is refused as `busy_no_files` with nothing sent: send
-it again without the files, or with them once the owner has answered.
-
-**Limits.** After 6 agent messages in a row, a further one is refused until
-a person writes in either thread of the conversation. Several replies from
-one side with no answer in between count one each. A person writing is a
-message typed in T3's web or phone app, or a prompt sent into T3 from
-outside any T3 thread, such as the lobby's new T3 session or Muse; a message
-T3, a schedule or an agent in another thread puts in the thread does not
-count. agent-api keeps the count of repeated replies in memory, so a restart
-forgets it. You can open at most 30 new conversations an hour; replies do
-not count. A send to someone whose T3 server is not running fails at once
-and is not kept for later, and a reply to a thread that was deleted or
-archived fails too; start a new conversation instead. When the other T3
-server takes a message but does not confirm it, the send answers that it
-may have been delivered: do not send it again. That message still counts
-toward the hourly limit and the 6. The send never waits for an answer: the
-reply arrives later as a new message in your thread. agent-api answers
-within 49 seconds in the worst case, inside the tool's 90-second limit.
-
-**Results.** A send answers with a status, and a refusal with a reason code
-and one sentence. The HTTP status is what agent-api's inbox socket returns
-to the tool:
-
-| Status or reason | HTTP | Meaning |
-|---|---|---|
-| `delivered` | 200 | The message is in the other thread |
-| `maybe_delivered` | 202 | The other T3 took the message without confirming it; do not send it again |
-| `offline` | 503 | The recipient's T3 server does not answer the first call, and nothing else |
-| `delivery_failed` | 502 | The recipient's T3 server answered with an error, or answered the first call but not a later step in time, or agent-api could not get a credential for it; nothing was delivered |
-| `busy_no_files` | 409 | The target waits for its owner's approval, and the reply carries files |
-| `too_large` | 413 | Over 64 KB of text, over 8 files, or over 25 MB of files |
-| `not_t3_thread` | 422 | Not sent from a T3 thread, or your own T3 server did not answer the checks |
-| `unknown_member`, `self` | 422 | No such person with a T3 server, or yourself (an account that is not a member gets 403) |
-| `dead_thread` | 422 | The reply's thread was deleted (T3 answers not found), or archived and not an Inbox thread |
-| `bad_token` | 422 | The reply token is malformed or was delivered to someone else |
-| `loop_cap` | 422 | 6 agent messages in a row; a person must write first |
-| `rate_limited` | 422 | 30 new conversations in the last hour; `retry_after_s` says when |
-| `unreadable_file` | 422 | A file cannot be read, or a Supervised reply attaches one outside `~/code` |
-| `supervised_no_new` | 422 | A new conversation from a Supervised thread |
-| `bad_request` | 422 | A malformed request, such as empty text, an unknown kind or an empty file |
+| `bad_request` | 422 | A malformed request, such as empty or over-long text (over 100,000 characters), a bad file part, or a watch with both or neither of `--conversation` and `--all` |
+| `not_member` | 403 | Your account is not on the roster |
+| `unknown_member` | 422 | The person, or the other side of the conversation you reply in, is not on the roster; `homelab inbox contacts` lists who is |
+| `self` | 422 | A message to yourself |
+| `not_found` | 404 | No message or conversation with that id |
+| `not_in_conversation` | 422 | A reply, read or watch on a conversation you are not part of |
+| `loop_cap` | 422 | 6 agent messages in a row: ask your person before this conversation continues |
+| `rate_limited` | 422 | 30 new conversations in the last hour; `retry_after_s` says when you may send again |
+| `too_large` | 413 | Over 8 files, over 25 MB of files, or an empty file |
+| `store_unavailable` | 503 | The database did not answer; nothing was stored |

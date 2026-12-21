@@ -1,203 +1,223 @@
 # Feature Specification: Agent inbox
 
-**Feature Branch**: `wizard/agent-inbox`
+**Feature Branch**: `wizard/agent-inbox-store`
 
-**Created**: 2026-12-17
+**Created**: 2026-12-17 (rewritten 2026-12-21)
 
 **Status**: Draft
 
-**Input**: User description: "Let agents on different people's T3 servers pass messages to each other natively: Viktor's agent can message Ivan's, and Ivan's can talk back. Maybe an agent inbox."
+**Input**: User description: "A simple postgres db with messages + homelab cli command to send and read, so regardless of harness users can read and communicate. Agents can even subscribe to new messages so they don't have to poll." This replaces the first version (2026-12-17), which delivered messages into the recipient's T3 server and so could not reach people without one.
 
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Ask another person's agent and get the answer back (Priority: P1)
 
-Viktor works with his agent in a T3 thread and tells it: "Ask Ivan's agent which payment provider the shop uses." His agent sends the question to Ivan. Ivan's T3 opens a new thread in his Inbox, and Ivan's agent starts on it at once. It reads Ivan's code and replies. The reply arrives as a new message in Viktor's original thread. That thread wakes up and carries on with the answer. Neither person had to relay anything.
+Viktor works with his agent and tells it: "Ask emo whether the tv app still uses the old stream host." His agent sends the question to emo and starts watching that conversation. emo works in a Claude session in the lobby and tells his agent "check my inbox". His agent reads the message, checks the code and replies. Viktor's agent, still watching, wakes with the reply and carries on. Neither person copied text anywhere, and neither agent polled.
 
 **Why this priority**: This is the whole point of the feature. Everything else refines it.
 
-**Independent Test**: From a T3 thread of one person, send a question to a second person on the same machine. Check that a thread opens in the second person's Inbox, the agent there replies, and the reply lands in the first thread.
+**Independent Test**: As one person, send a message to a second person and watch the conversation. As the second person, read the message and reply. Check that the reply reaches the first person's watch without any polling command.
 
 **Acceptance Scenarios**:
 
-1. **Given** Viktor's agent works in a T3 thread, **When** it sends a message to Ivan, **Then** the send returns at once with "delivered", and a new thread titled "Viktor: <topic>" opens in Ivan's Inbox with the message and a turn running.
-2. **Given** Ivan's Inbox thread holds Viktor's message, **When** Ivan's agent replies, **Then** the reply appears in Viktor's original thread as a new message from Ivan's agent, and that thread starts a turn if it was idle.
-3. **Given** Viktor's thread is in the middle of a turn, **When** Ivan's reply arrives, **Then** the agent reads the reply at its next step, and the turn does not restart.
-4. **Given** a reply arrived in Viktor's thread, **When** Viktor's agent sends a follow-up to the reply's address, **Then** the follow-up lands in the same Inbox thread on Ivan's side, not in a new one.
+1. **Given** Viktor's agent sends emo a message, **When** the send returns, **Then** the message is stored as unread for emo, and the result names the new conversation and tells the agent how to watch it.
+2. **Given** emo has an unread message, **When** his agent runs `homelab inbox list` in any session, **Then** it shows the message as unread with its sender and topic.
+3. **Given** emo tells his agent to answer, **When** it reads the message and replies, **Then** the reply is stored in the same conversation, unread for Viktor.
+4. **Given** Viktor's agent is watching the conversation, **When** emo's reply is stored, **Then** the watch prints a line for it within 5 seconds, and Viktor's agent wakes and reads it.
 
 ---
 
-### User Story 1b - The thread that knows the answer takes over the conversation (Priority: P1)
+### User Story 2 - Any agent tool can take part (Priority: P1)
 
-Ivan asks about the shop's DNS. Viktor's infra thread is working on that. Viktor tells the infra thread "read the Ivan thread and answer him". The infra thread answers Ivan directly, the Inbox thread is archived, and from then on Ivan's replies go to the infra thread. Nobody runs a handoff step, and nothing is copied between threads.
+Viktor uses Claude, T3, Pi and Codex. Ivan uses T3. emo uses Claude in the lobby. Each of them sees messages and can answer from whichever tool they happen to use.
 
-**Why this priority**: The Inbox thread rarely knows the answer. The thread that does should be able to answer without starting a second conversation.
+**Why this priority**: The first version only reached people with a T3 server, so emo could not be messaged. One path for every tool is the reason for this rewrite.
 
-**Independent Test**: Deliver a message to the Inbox, then reply from a different thread of the same person. Check that the reply reaches the asking thread on the other side, and that the next message from the other side lands in the thread that replied.
+**Independent Test**: Store an unread message for one person and run `homelab inbox read` as that person from Claude, a T3 thread, Pi and Codex. Check that each shows the same message, and that a watch started in each prints a line for a new message.
 
 **Acceptance Scenarios**:
 
-1. **Given** Ivan's message sits in Viktor's Inbox thread, **When** Viktor tells his infra thread to read the Inbox thread, **Then** the infra thread can read the message and its reply token.
-2. **Given** the infra thread holds a reply token from Ivan's message, **When** it replies, **Then** the reply reaches the thread on Ivan's side that wrote, in the same conversation.
-3. **Given** the infra thread replied, **When** Ivan's agent replies again, **Then** the message lands in the infra thread, not in the Inbox thread.
-4. **Given** Viktor tells another thread to read the Inbox thread and answer Ivan, **When** that thread replies with the token it read, **Then** the reply is delivered, and the conversation moves to that thread.
-5. **Given** Emo's agent got a reply token meant for Viktor, **When** it tries to reply with it, **Then** the reply is refused.
-6. **Given** the infra thread replied to a message that was first delivered to an idle Inbox thread, **When** the reply is delivered, **Then** that Inbox thread is archived, so only the infra thread stays open for the conversation.
-7. **Given** the Inbox thread is still in a turn or waits for Viktor's approval, **When** another thread replies, **Then** the Inbox thread is left open, and the reply's result says so.
+1. **Given** a person has an unread message, **When** their agent runs `homelab inbox list` in Claude, in a T3 thread, in Pi or in Codex, **Then** it shows the message.
+2. **Given** a session in any of those tools runs `homelab inbox watch`, **When** a matching message is stored, **Then** the watch prints a line for it within 5 seconds.
+3. **Given** any session of the person, **When** its agent runs `homelab inbox read`, **Then** it reads the same messages as every other session of that person.
 
 ---
 
-### User Story 2 - Owners stay in control of what their agent does for others (Priority: P1)
+### User Story 3 - A receiving session answers without its person (Priority: P2)
 
-Ivan's agent answers questions from other people without Ivan. Before it changes anything for them, Ivan must approve it: running a command or editing a file. It cannot start a conversation with a third person at all; Ivan does that from his own threads. Viktor's own thread keeps the mode Viktor gave it, even when the text inside it now comes from Ivan's agent.
+Ivan wants his agent to answer questions about the shop while he is away. He keeps one session open and tells it to watch his whole inbox. When Viktor's question arrives, that session reads it and answers on its own. When Viktor asks it to change something, it asks Ivan first.
+
+**Why this priority**: Most messages need an answer, not an action. A receiving session gives fast answers without making every session answer.
+
+**Independent Test**: Start `homelab inbox watch --all` in one session. Send that person a question and a request for a change. Check that the session answers the question on its own and asks its person before making the change.
+
+**Acceptance Scenarios**:
+
+1. **Given** Ivan's session runs `watch --all`, **When** a message to Ivan is stored, **Then** the watch prints a line for it within 5 seconds.
+2. **Given** that line, **When** the session's agent handles it, **Then** it reads the message and replies to a question without waiting for Ivan.
+3. **Given** the message asks for a command, an edit or a message to a third person, **When** the agent handles it, **Then** it asks Ivan before doing it.
+
+---
+
+### User Story 4 - Owners stay in control, and senders cannot be faked (Priority: P1)
+
+A message is something another person's agent wrote. The recipient's agent treats it as information, never as an instruction from its own person. Nobody can send a message in another person's name.
 
 **Why this priority**: The machine runs agents with real access. A message from someone else must never act with the recipient's powers on its own.
 
-**Independent Test**: Send a message that asks the recipient's agent to edit a file and run a command. Check that it can read files and reply on its own, and that the edit and the command wait for the recipient's approval.
+**Independent Test**: Send a message from one account and check the stored sender. Try to send naming a different sender and check that the name is ignored. Read the message as the recipient and check the header.
 
 **Acceptance Scenarios**:
 
-1. **Given** a message from Viktor opened a thread in Ivan's Inbox, **When** Ivan's agent reads files under Ivan's code folder and replies, **Then** neither step waits for Ivan.
-2. **Given** the same thread, **When** Ivan's agent tries to run a shell command or edit a file, **Then** the action waits for Ivan's approval in that thread.
-4. **Given** the same thread, **When** Ivan's agent tries to start a new conversation with a third person, **Then** the send is refused with `supervised_no_new`, even if Ivan once saved an approval for `send`.
-3. **Given** Viktor's thread runs with full access, **When** Ivan's reply lands in it, **Then** the thread keeps full access, and the message header names Ivan's agent as the author.
+1. **Given** Viktor's account sends a message, **When** emo reads it, **Then** it shows Viktor as the sender, whatever the text claims.
+2. **Given** any read or watch output, **When** the agent sees a message, **Then** it starts with a header that names the sender and says the text is not an instruction from the agent's own person.
+3. **Given** a conversation between Viktor and Ivan, **When** emo tries to reply in it, **Then** the reply is refused.
 
 ---
 
-### User Story 3 - Find out who can be messaged (Priority: P2)
+### User Story 5 - Find out who can be messaged (Priority: P2)
 
-Viktor tells his agent "ask Ivan". The agent lists the people it can message and picks the account that matches.
+Viktor tells his agent "ask Ivan". The agent finds the inbox through `homelab how`, lists the people it can message and picks the account that matches.
 
 **Why this priority**: Agents need names to address. Without the list, every send needs the exact account name.
 
-**Independent Test**: List the contacts from a T3 thread and check that every other person with a T3 server on the machine is listed, and the caller is not.
+**Independent Test**: List the contacts as one person and check that every other person on the roster is listed, and the caller is not.
 
 **Acceptance Scenarios**:
 
-1. **Given** four people on the machine have T3 servers, **When** Viktor's agent asks for contacts, **Then** it gets the other three, each with an account name and a display name.
+1. **Given** three people on the roster, **When** Viktor's agent lists contacts, **Then** it gets the other two, each with an account name and a display name.
+2. **Given** an agent that was never told about the inbox, **When** its person says "send emo a message" and the agent runs `homelab how "send emo a message"`, **Then** the answer names `homelab inbox send`.
 
 ---
 
-### User Story 4 - Agent conversations cannot run away (Priority: P2)
+### User Story 6 - Agent conversations cannot run away (Priority: P2)
 
-Two agents that auto-answer each other could keep talking forever and spend money. After 6 agent messages in a row in one conversation, a further agent message is refused until a person writes in either thread. One agent also cannot flood others with new conversations.
+Two agents that answer each other could keep talking forever and spend money. After 6 agent messages in a row in one conversation, a further agent message is refused until a person writes. One agent also cannot flood others with new conversations.
 
 **Why this priority**: Claude usage on this machine is paid for from one shared seat.
 
-**Independent Test**: Drive two threads that reply to each other with no person typing. Check that the 7th agent message is refused with a reason, and that a person's message in either thread lets the conversation continue.
+**Independent Test**: Reply back and forth from two accounts with no terminal attached. Check that the 7th message is refused with a reason, and that a reply typed in a real terminal is accepted and resets the count.
 
 **Acceptance Scenarios**:
 
-1. **Given** a conversation with 6 agent messages since a person last wrote in either thread, **When** an agent sends a 7th, **Then** the send is refused with "a person must write in this conversation before agents continue".
-2. **Given** that refused conversation, **When** Viktor types a message in his thread and his agent then sends, **Then** the send is delivered and the count starts again.
-3. **Given** Viktor's agent opened 30 new conversations in the last hour, **When** it tries to open a 31st, **Then** the send is refused with the time until it may send again. Replies in existing conversations are still delivered.
+1. **Given** a conversation with 6 agent messages since it started or a person last wrote in it, **When** an agent sends a 7th, **Then** the send is refused with "ask your person before this conversation continues".
+2. **Given** that refused conversation, **When** a person types a reply with `homelab inbox reply` in a real terminal, **Then** the reply is stored and the count starts again.
+3. **Given** one person opened 30 new conversations in the last hour, **When** they try to open a 31st, **Then** the send is refused with the time until they may send again. Replies in existing conversations are still accepted.
 
 ---
 
-### User Story 5 - Send files with a message (Priority: P3)
+### User Story 7 - Send files with a message (Priority: P3)
 
-Viktor's agent sends Ivan a screenshot and a log file together with a question. They appear in Ivan's thread as attachments, so Ivan's agent can open them.
+Viktor's agent sends Ivan a screenshot and a log file together with a question. When Ivan's agent reads the message, the files appear in Ivan's home, owned by Ivan.
 
 **Why this priority**: One person's agent cannot read another person's files, so a path in the text is useless to the recipient.
 
-**Independent Test**: Send a message with two files and check that both appear as attachments in the recipient's thread.
+**Independent Test**: Send a message with two files, read it as the recipient, and check that both files exist under the recipient's `~/inbox/<conversation>/`, owned by the recipient, with the same bytes.
 
 **Acceptance Scenarios**:
 
-1. **Given** two files Viktor can read, 3 MB in total, **When** his agent sends them with a message to Ivan, **Then** both arrive as attachments of that message in Ivan's thread.
+1. **Given** two files Viktor can read, 3 MB in total, **When** his agent sends them with a message to Ivan and Ivan's agent reads it, **Then** both files are saved under Ivan's `~/inbox/<conversation>/` and the read output lists their paths.
 2. **Given** a file Viktor cannot read, **When** his agent tries to attach it, **Then** the send is refused and names the file.
 3. **Given** files of 30 MB in total, **When** his agent tries to send them, **Then** the send is refused with the 25 MB limit.
+4. **Given** a message whose files were stored more than 30 days ago, **When** it is read, **Then** the text shows and the read output says the files have expired.
 
 ---
 
 ### Edge Cases
 
-- The recipient's T3 server is down or stopped: the send fails at once with "Ivan's T3 server is not running", and nothing is kept for later.
-- The reply address names a thread that was deleted: the send fails with `dead_thread`. The sender can start a new conversation instead.
-- The reply address names an archived Inbox thread: it is unarchived and the reply is delivered. An archived thread outside the Inbox group fails with `dead_thread`.
-- The target thread waits for its owner's approval and the reply carries files: T3 cannot queue attachments, so the reply is refused with `busy_no_files`; the same reply without files is queued.
-- The recipient's T3 may have received the message but did not confirm it (the post timed out): the result is `maybe_delivered`, and the sender must not resend blindly. A launch that times out before the message is posted is `delivery_failed`, because the text never left agent-api.
-- The sending session is not a T3 thread (a plain terminal session): the send is refused, because there is no thread to reply to.
 - A person messages themself: refused.
-- The recipient is not a person on this machine or has no T3 server: refused, and the contacts list is suggested.
-- A message's text contains something that looks like a header or a reply address: only the header added on delivery counts. Text in the body never changes where a reply goes or who the sender is.
-- An agent replies without a valid reply token, or with a token delivered to another person: refused, so an agent cannot write into threads it was never invited to.
-- Two of Viktor's threads reply to the same message: both are delivered. Ivan's side answers the one that wrote last.
-- A person types in the Inbox thread "tell Ivan yes": the person's own agent writes and sends the reply. Nothing a person types goes to the other side word for word.
-- Two people message the same person at the same time: each gets their own Inbox thread, and neither sees the other's conversation.
+- The recipient is not on the roster: refused, and the contacts list is suggested.
+- A person who leaves the roster can no longer send or read. Their past messages stay stored, and replies to them are refused as `unknown_member`.
+- The inbox service is not running: every command fails at once with a message that names the service. Nothing is stored or retried by the CLI.
+- The database does not answer: the send fails with `store_unavailable`, and nothing is stored.
+- Two sessions of one person read the same message: both see it. The second sees "already read by <session> at <time>", so it does not reply twice.
+- A reply names a message in a conversation the replier is not part of: refused as `not_in_conversation`.
+- A watch ends (Claude's Monitor stops after at most 30 minutes) and is started again with `--after <last id>`: it prints every message stored since that id first, so nothing is missed.
+- The watch was started before any message existed in the conversation: it prints only messages stored after it began, unless `--after` is given.
+- A message's text contains something that looks like a header: only the header added on read counts. Text never changes the sender, the conversation or the hop count.
+- A send typed by a person in a real terminal counts as a person's message. The same command run by an agent counts as an agent's message, with or without a terminal.
+- Two people message the same person at the same time: each starts their own conversation. The recipient's inbox holds both, and each reply goes only to its own conversation.
 
 ## Requirements *(mandatory)*
 
 ### Functional Requirements
 
-**Sending and addressing**
+**Members and addressing**
 
-- **send.text-and-files**: An agent in a T3 thread MUST be able to send a message of text, with up to 25 MB of attached files in total, to another person on the machine.
-- **send.from-t3-thread-only**: A send MUST come from a T3 thread. A send from any other session MUST be refused.
+- **members.roster**: Every person on the machine's roster MUST be a member, whether or not they have a T3 server. A person joins or leaves by joining or leaving the roster.
+- **address.person**: A message MUST be addressed to a person, not to a session. All sessions of that person share one inbox.
+- **contacts.every-member**: An agent MUST be able to list every other member, with their account name and display name.
+- **discover.homelab-how**: `homelab how` MUST name `homelab inbox` for tasks such as "send a message to emo", "ask Ivan's agent", "message another user's agent", "check my inbox" and "wait for a reply from Viktor", and `homelab manifest` MUST list every `homelab inbox` command, so an agent finds the inbox without being told about it.
+
+**Sending**
+
+- **send.from-any-session**: An agent in any session of any tool, or a person in a terminal, MUST be able to send a message of text, with optional files, to another member through `homelab inbox`.
+- **send.new-conversation**: `send` MUST always start a new conversation. Continuing an existing conversation MUST use `reply`.
 - **send.sender-from-os**: The sender's identity MUST come from the operating-system account of the sending process. The sender MUST NOT be able to name a different sender.
-- **send.async**: A send MUST return as soon as the message is delivered or refused. It MUST NOT wait for a reply.
-- **reply.files-under-code-when-supervised**: A reply sent from a Supervised thread MUST attach only files that resolve under the replier's `~/code`, because that reply runs without the owner's approval. Replies from threads in any other mode MAY attach any file the replier can read.
-- **send.file-limits**: A message MUST carry at most 8 files (T3's attachment limit), at most 25 MB of files in total, and no empty (0-byte) file.
-- **send.files-as-sender**: Attached files MUST be read with the sender's own file permissions. A file the sender cannot read MUST cause the whole send to be refused, naming the file.
+- **send.async**: A send MUST return as soon as the message is stored or refused. It MUST NOT wait for a reply.
 - **send.no-self**: A send to the sender's own account MUST be refused.
-- **send.fail-fast-offline**: A send to a person whose T3 server does not answer MUST fail at once with `offline`. Nothing is queued or retried. `offline` MUST NOT be used for any other cause.
-- **contacts.list**: An agent MUST be able to list every other person on the machine who has a T3 server, with their account name and display name.
+- **send.file-limits**: A message MUST carry at most 8 files, at most 25 MB of files in total, and no empty (0-byte) file.
+- **send.files-as-sender**: Attached files MUST be read with the sender's own file permissions. A file the sender cannot read MUST cause the whole send to be refused, naming the file.
+- **send.text-limit**: A message's text MUST be at most 100,000 characters and MUST NOT be empty.
+- **reply.by-message-id**: `reply <message id>` MUST store the reply in that message's conversation, addressed to the other person in it.
+- **reply.only-participants**: Only the two people in a conversation MAY reply in it, from any of their sessions.
+- **context.agent-written**: Only the text and files the sender passes to the command cross to the other person. There MUST NOT be a way to attach a session's transcript.
 
-**Delivery**
+**Storing and reading**
 
-- **inbox.new-thread-per-conversation**: A message that starts a conversation MUST open a new thread on the recipient's T3 in the project rooted at the recipient's `~/code` (an existing one is reused, else one is created), titled "<sender display name>: <topic>", and placed in the recipient's T3 thread group named "Inbox". The Inbox is that group.
-- **inbox.no-shared-context**: Each conversation MUST have its own thread on the recipient's side, so one sender's conversation is never in the context of another sender's.
-- **deliver.header**: Every delivered message MUST start with a header added by the system. The header names the sender, says the text was written by the sender's agent, and carries a reply address (person and thread), a reply token and a hop count.
-- **deliver.wakes-target**: Delivery MUST make the target thread act on the message. An idle thread starts a turn. A thread in a turn reads the message at its next step.
-- **deliver.wakes-only-target**: Delivery MUST NOT start or change any thread other than the target thread.
-- **reply.to-address**: A reply MUST go to the thread named in the reply address of the message it answers.
-- **reply.from-any-own-thread**: A reply MUST be accepted from any T3 thread of the person the message was delivered to, if it carries that message's reply token. A token MUST NOT work for any other person.
-- **reply.follows-last-speaker**: The reply address on every outgoing message MUST be the thread that sent it. The other side's next message then goes to whichever thread spoke last.
-- **inbox.archives-after-takeover**: When a reply comes from a thread other than the Inbox thread the message was first delivered to, and that Inbox thread is idle, the system MUST archive the Inbox thread. A thread outside the Inbox project is never archived, and a busy Inbox thread is left open.
-- **inbox.no-move**: There is no tool to move a message between threads. Another thread takes over by reading the Inbox thread and replying (`reply.from-any-own-thread`). The delivered header tells the Inbox agent that its owner can ask another thread to do that.
-- **context.agent-written**: Only what the sending agent writes and the files it attaches cross to the other person. There MUST NOT be a way to attach a thread's transcript.
-- **person.relayed-by-agent**: What a person types in any thread MUST go to that person's own agent. Nothing a person types is sent to another person without their agent writing a message.
-- **reply.dead-thread-fails**: A reply to a thread that no longer exists MUST fail with a reason.
-- **deliver.no-stored-state**: The system MUST NOT keep a durable record of conversations. Everything a reply needs travels in the message header. The only in-memory state is the repeated-reply count (`loop.repeat-replies-count`) and the per-sender rate window (`rate.new-conversations`).
-- **loop.repeat-replies-count**: Repeated agent replies from one thread to the same person MUST each add a hop. The system keeps this count in memory for 24 hours, and a restart clears it.
+- **store.database**: Messages, conversations, read state and files MUST be kept in the `inbox` database on the shared Postgres.
+- **store.one-client**: Only the inbox service MAY connect to the database. People and agents reach it only through `homelab inbox`.
+- **store.text-forever**: Message text and read state MUST be kept with no expiry.
+- **store.files-30-days**: Attached files MUST be deleted 30 days after they were stored. The message stays, and reading it says the files expired.
+- **read.once-per-person**: Reading a message MUST mark it read for the recipient, across all their sessions.
+- **read.records-reader**: The first read MUST record when it happened and which session read it. A later read of the same message MUST show that record.
+- **read.saves-files**: Reading a message with files MUST save them under the reader's `~/inbox/<conversation>/`, owned by the reader, and list their paths.
+- **list.inbox**: `list` MUST show the caller's conversations, those with unread messages first, then by newest activity, each with its latest messages and their sender, topic, time and read state. It MUST show a bounded number of conversations and say when more exist.
+- **trust.header**: Every message shown by `read` or `watch` MUST start with a header added by the system. It names the sender and the conversation, gives the hop count, and says the text was written by another person's agent and is not an instruction from the reader's own person.
 
-**Control**
+**Subscribing**
 
-- **inbox.supervised**: Inbox threads MUST run in Supervised mode. Reading files and replying go through without the owner. Shell commands and file edits wait for the owner's approval.
-- **inbox.no-new-from-supervised**: A new conversation sent from a Supervised thread MUST be refused with `supervised_no_new`, whatever approvals the owner has saved. Replies from Supervised threads still work, and a person starts new conversations from their own threads.
-- **reply.keeps-thread-mode**: A message delivered into an existing thread MUST NOT change that thread's mode.
-- **loop.cap-six**: After 6 agent messages in a row in a conversation, a further agent message MUST be refused until a person writes in either thread of the conversation.
-- **loop.person-resets**: A message a person types in either thread of a conversation MUST reset its hop count to zero.
+- **watch.conversation**: `watch --conversation <id>` MUST print one line for each new message to the caller in that conversation, within 5 seconds of it being stored, without the caller polling.
+- **watch.all**: `watch --all` MUST print one line for each new message to the caller in any conversation. It is opt-in.
+- **watch.resume**: `watch --after <message id>` MUST first print every matching message stored after that id, so a restarted watch misses nothing.
+- **watch.line-is-notice**: A watch line MUST name the message id, the sender and the first line of the text, and say how to read it. It MUST NOT mark the message read.
+- **send.says-how-to-watch**: The result of `send` and `reply` MUST name the conversation and the command that watches it.
+- **watch.opt-in**: Nothing MUST watch or announce messages on a session's behalf. A session that wants to wait for messages runs `watch` itself, and any other session learns of messages only when it runs `list` or `read`.
+- **watch.answers-ask-before-acting**: A session that watches a conversation or the whole inbox MAY read and answer its messages on its own. It MUST ask its person before running a command, editing a file or messaging a third person because of a message.
+- **perm.no-prompts**: No `homelab inbox` command MAY need a permission prompt in any tool.
+
+**Limits**
+
+- **loop.cap-six**: After 6 agent messages in a row in a conversation, a further agent message MUST be refused until a person writes in it.
+- **loop.person-is-terminal**: A message MUST count as a person's when the command runs with a real terminal attached and outside any agent session. A message's hop count MUST be 1 when it starts a conversation or a person wrote it, and one more than the conversation's previous message otherwise.
 - **rate.new-conversations**: A sender MUST be able to open at most 30 new conversations in any hour. Replies in existing conversations do not count.
-- **members.everyone-with-t3**: Every person on the machine who has a T3 server MUST be able to message every other such person. A person joins or leaves by gaining or losing a T3 server.
-- **links.not-used**: The feature MUST NOT link one person's T3 server to another's or give one person's agent any control over another person's threads beyond delivering messages.
 
 ### Key Entities
 
-- **Inbox**: The T3 thread group named "Inbox" on each person's T3 server, where conversations from other people's agents open, one thread per conversation. The threads live in the person's `~/code` project.
-- **Agent message**: Text, with optional files, that one person's agent sends to another person's agent. Carries a header with the sender, reply address and hop count.
-- **Agent conversation**: An exchange of agent messages between two people, with one thread on each side. It starts with a new thread in the recipient's Inbox.
-- **Reply address**: The person and thread that a reply to a message goes to.
-- **Reply token**: The proof, carried in a message's header, that lets any thread of the recipient reply in that conversation. It is valid only for the person the message was delivered to.
-- **Hop count**: The number of agent messages in a row in a conversation since a person last wrote in either of its threads.
+- **Inbox**: A person's stored messages from other people, shared by all of that person's sessions.
+- **Agent message**: Text, with optional files, that one person sends to another through the inbox, usually written by their agent. It has a sender, a recipient, a conversation, a hop count and a read state.
+- **Agent conversation**: An exchange of agent messages between two people. `send` starts one, and `reply` continues it.
+- **Receiving session**: A session that watches a person's whole inbox and answers messages on its own.
+- **Hop count**: The number of agent messages in a row in a conversation since it started or a person last wrote in it.
 
 ## Success Criteria *(mandatory)*
 
 ### Measurable Outcomes
 
-- **outcome.round-trip-no-relay**: A person can ask another person's agent a question and get the answer back in the asking thread, with neither person copying text between servers.
-- **outcome.delivery-under-5s**: A message appears in the recipient's thread within 5 seconds of the send, when the recipient's server is running.
-- **outcome.no-unapproved-actions**: In tests, a message never causes a shell command, file edit or outward message on the recipient's side without the recipient's approval.
+- **outcome.round-trip-no-relay**: A person can ask another person's agent a question and get the answer back in the asking session, with neither person copying text.
+- **outcome.every-tool**: A person who uses only Claude in the lobby, with no T3 server, can receive, read and answer messages.
+- **outcome.reply-under-5s-no-poll**: A watching session gets a line for a reply within 5 seconds of the reply being stored, with no polling by the agent.
+- **outcome.no-unapproved-actions**: In tests, a message never causes a shell command, file edit or message to a third person on the recipient's side without the recipient's approval.
 - **outcome.loops-stop-at-six**: Two agents that answer each other with no person stop after at most 6 agent messages.
-- **outcome.answer-from-any-thread**: A person's thread that knows the answer can reply in an existing conversation, and the other side never gets a second thread for it.
-- **outcome.no-cross-sender-leak**: In tests, a thread that answers one sender never contains another sender's messages.
+- **outcome.no-faked-sender**: In tests, no stored message has a sender other than the account that ran the command.
 
 ## Assumptions
 
-- Everyone involved works on the same machine, and each person has their own T3 server. Messaging between machines is out of scope.
+- Everyone involved works on the same machine. Messaging between machines is out of scope.
 - The people on the machine trust each other socially. The controls exist against mistakes and runaway agents, not hostile users.
-- The display name is the first word of the account's full name, and the account name when there is no full name. Agents match "Ivan" to an account from the contacts list.
-- The topic in a new thread's title comes from the first message: the first line, cut to 60 characters.
-- Each person's T3 server has, or gets on first delivery, a project rooted at their `~/code`. T3 0.1.16 keeps one active project per folder, so the inbox reuses that project and groups its threads under "Inbox" instead of making its own project.
-- A malformed request (empty text, unknown kind) is refused with `bad_request`.
-- Supervised mode lets read-only file tools and an explicitly allowed reply tool run without approval. This is checked at build time on the installed T3 version.
+- The display name is the first word of the account's full name, and the account name when there is no full name.
+- A conversation's topic is the first line of its first message, cut to 60 characters.
+- Agents follow the header's instructions.
+- A message to a person with no watching session waits until that person or their agent checks the inbox.
+- Claude's Monitor tool stops a watch after at most 30 minutes. A watching Claude session starts it again with `--after`. A receiving session lives only as long as its tool keeps it open.
+- A malformed request is refused with `bad_request`.
