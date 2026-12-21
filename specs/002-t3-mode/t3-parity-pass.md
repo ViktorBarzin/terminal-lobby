@@ -27,4 +27,21 @@ Differences found:
 4. Archiving a thread removes its lobby row; unarchiving it in T3 does not bring the row back (`list.stays-until-closed`).
 5. When T3 moves to another thread by itself after Settle or Archive, the lobby header keeps the old title until a row is selected.
 
-Not checked in this pass: chat.plan-mode, chat.subagents, panel.device, preview recording and screen capture, cap.passkey, cap.top-navigation, delete, duplicate, fork, handoff, transfer, snooze, export, the routes outside settings, usage, scheduled-tasks and archived, and section G on the phone.
+## Second pass, the items the first did not reach
+
+| item | verdict |
+|---|---|
+| chat.plan-mode: the "Proposed plan" card and its menu (copy, download, save to workspace) | same |
+| chat.subagents: a background subagent shows live, reports, opens in the right panel | same |
+| preview recording (started by the agent) and its playback; "Take control" while another viewer holds it | same |
+| cap.screen: the frame passes display-capture; the browser waits for a person to pick a screen | same |
+| cap.top-navigation: T3 never touches the outer window; Authentik's sign-in loads inside the pane | same |
+| fork, delete, snooze, handoff and transfer (cancelled: no linked machines) | same |
+| route.home, threads-alt, draft (keeps its text over a reload), linked, chat, connect, connect-agent, approve-agent, welcome, pair, guest, pull-requests, issues, workflows | same |
+| duplicate, export, /projects, /browser, /diffs, /worktrees, /snap-shot | not in this T3 build, at either address |
+
+The checklist lists some items this build does not have: no Plan/Build switch (plan mode comes from the agent's plan tools), no record button in the preview (the agent records), and the routes and actions in the last row above. Still not checked: approving a plan (no control without composer plan mode), panel.device (agent device access is off), cap.passkey (needs a T3 Connect sign-in), and section G (the iPhone rig did not answer on 2026-12-21).
+
+## First pass gaps
+
+Not checked in the first pass: chat.plan-mode, chat.subagents, panel.device, preview recording and screen capture, cap.passkey, cap.top-navigation, delete, duplicate, fork, handoff, transfer, snooze, export, the routes outside settings, usage, scheduled-tasks and archived, and section G on the phone.
