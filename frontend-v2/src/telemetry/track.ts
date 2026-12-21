@@ -49,6 +49,10 @@ export type TlEvent =
   // A link named a session the first list did not have; the lobby went home
   // and said so. tl.kind own | foreign.
   | "session.link_missing"
+  // A T3 thread did not open in the T3 pane (specs/002-t3-mode,
+  // observe.t3-open-failures). tl.cause timeout | error, once per
+  // attempt. tmux-api counts it as tl_t3_open_failures_total{user,cause}.
+  | "t3.open_failed"
   | "session.attached"
   // Opening a transcript in Text mode: did this device already hold it, how
   // many events did it seed from, and how many did the server still send.

@@ -9,7 +9,8 @@
  *      ranking), then
  *   3. the body: while a session is active, its live pane command — "claude —
  *      worktree" — falling back to "tmux: <user>/<session>" until the poll knows
- *      a command; with nothing active, the base title.
+ *      a command; a T3 thread reads "T3: <title>"; with nothing active, the
+ *      base title.
  *
  * Both functions are PURE and unit-tested. The count of unseen-done is supplied
  * by an injectable predicate, so this module stays pure: notifications.ts passes
@@ -43,6 +44,8 @@ export type TitleSession = {
    * for anyone who has been shared a session.
    */
   owner?: string;
+  /** A T3 thread: the tab names it as T3, never as a tmux session. */
+  t3?: boolean;
 };
 
 export interface TitleCounts {
@@ -92,15 +95,19 @@ export function composeTitle(p: TitleParts): string {
   // exactly the shape sessionLabel takes, with the line the person typed
   // standing in for a title as it does on the card.
   const labelFor = (name: string): string =>
-    sessionLabel(p.sessions.find((x) => x.name === name) ?? { name, title: promptLineFor(name) ?? undefined });
+    sessionLabel(
+      p.sessions.find((x) => x.name === name) ?? { name, title: promptLineFor(name) ?? undefined },
+    );
   const attention = p.attentionSession ? "● " + labelFor(p.attentionSession) + " " : "";
   const active =
     p.activeSession != null ? p.sessions.find((s) => s.name === p.activeSession) : undefined;
   const cmd = active?.pane_current_command;
   const body = p.activeSession
-    ? cmd
-      ? cmd + " — " + labelFor(p.activeSession) // em dash
-      : "tmux: " + p.osUser + "/" + labelFor(p.activeSession)
+    ? active?.t3
+      ? "T3: " + labelFor(p.activeSession)
+      : cmd
+        ? cmd + " — " + labelFor(p.activeSession) // em dash
+        : "tmux: " + p.osUser + "/" + labelFor(p.activeSession)
     : p.baseTitle;
   return attention + badge + body;
 }

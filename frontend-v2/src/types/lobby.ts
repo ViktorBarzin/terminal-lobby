@@ -229,6 +229,14 @@ export interface Session {
   url?: string;
   /** Opens the thread in the T3 app (`t3code://threads/...`). */
   appUrl?: string;
+  /**
+   * What the T3 mode needs of a T3 row (specs/002-t3-mode/contracts/lobby-api.md).
+   * `url` is the deep link `https://<t3 host>/<environmentId>/<threadId>` the
+   * pane frames, sent only to the row's owner (`mode.owner-only`); the pane
+   * reads this and never the plain `url` above. `stale` is true while the
+   * owner's T3 missed the last poll and the row shows its last known state.
+   */
+  t3?: { url?: string; stale?: boolean };
 }
 
 /** Is this row a T3 thread rather than a tmux session? */

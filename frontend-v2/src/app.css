@@ -9050,3 +9050,83 @@ body.tl-kb-up {
     opacity: 0.8;
   }
 }
+
+/* ---- The T3 pane (specs/002-t3-mode, components/T3Pane.tsx) ---------------
+   One per tab, beside the session slots in the shell body. The frame takes
+   every pixel the bar leaves; the overlay sits on top of it while the frame
+   did not load, so the frame keeps loading under it and Retry has nothing to
+   rebuild. A load takes the overlay away. */
+.tl-t3-pane {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  position: relative;
+}
+.tl-t3-frame {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  border: 0;
+  display: block;
+  background: var(--bg-page);
+}
+.tl-t3-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.tl-t3-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 6px;
+}
+.tl-t3-note {
+  padding: 24px 20px;
+  color: var(--text-muted);
+}
+/* A stale row: tmux-api's MCP poll of T3 failed. A note above the frame,
+   which stays usable (mode.unreachable). */
+.tl-t3-stale {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: calc(13px * var(--tl-text-scale, 1));
+}
+.tl-t3-stale span {
+  flex: 1 1 auto;
+}
+.tl-t3-unreachable {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  background: var(--bg-page);
+  color: var(--text-primary);
+}
+.tl-t3-unreachable p {
+  margin: 0;
+  font-size: calc(15px * var(--tl-text-scale, 1));
+}
+/* A framed page's own viewport does not move with the on-screen keyboard
+   (mobile/viewport.ts), so the pane gives up the keyboard's height at its foot
+   and T3 lays its message box out above it. `--kb-offset` comes from the
+   shell's viewport sync, which sees the top-level viewport shrink while focus
+   is inside the frame (mode.phone-keyboard). */
+@media (pointer: coarse) {
+  .tl-t3-pane {
+    box-sizing: border-box;
+    padding-bottom: var(--kb-offset, 0px);
+  }
+}

@@ -1,17 +1,17 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, fireEvent, cleanup } from "@solidjs/testing-library";
 import { SessionCard, PreloadHoverContext } from "../src/components/SessionCard";
-import { T3OpenSheet } from "../src/components/T3OpenSheet";
-import { closeT3Sheet, t3Nav, t3Sheet } from "../src/lib/t3-open";
+import { closeShare, shareTarget } from "../src/store/share-dialog";
 import type { Session } from "../src/types/lobby";
 import type { LobbyStore } from "../src/store/lobby";
 
 /**
  * A T3 row in the sidebar (docs/plans/2026-10-31-t3-hosts-claude-design.md,
  * "The list", decisions 5, 7 and 8): a thread in the user's own T3 Code,
- * listed beside the tmux sessions with a T3 mark and the usual state dot. It
- * opens in T3, never in a terminal here, and its menu offers the two ways to
- * open it, Rename and Archive.
+ * listed beside the tmux sessions with a T3 mark and the usual state dot. A
+ * click selects it, which shows it in the lobby's T3 pane (specs/002-t3-mode),
+ * never in a terminal and never in a new tab. Its menu offers the two ways to
+ * open it elsewhere, Rename, Share link and Archive.
  */
 
 const t3Row = (over: Partial<Session> = {}): Session => ({
@@ -28,6 +28,7 @@ const t3Row = (over: Partial<Session> = {}): Session => ({
   t3ThreadId: "mcp:1",
   url: "https://t3.example.test/env/mcp%3A1",
   appUrl: "t3code://threads/env/mcp:1",
+  t3: { url: "https://t3.example.test/env/mcp%3A1", stale: false },
   ...over,
 });
 
@@ -39,7 +40,12 @@ function cardStore(over: Partial<LobbyStore> = {}): LobbyStore {
     whoami: () => ({ authentik: "wizard", osUser: "wizard" }),
     hold: () => () => {},
     workingSince: () => null,
-    layout: () => ({ version: 1, projects: [{ name: "p", sessions: [] }], ungrouped: [], ungroupedIndex: 0 }),
+    layout: () => ({
+      version: 1,
+      projects: [{ name: "p", sessions: [] }],
+      ungrouped: [],
+      ungroupedIndex: 0,
+    }),
     killing: () => false,
     select: vi.fn(),
     kill: vi.fn(async () => {}),
@@ -99,7 +105,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
-  closeT3Sheet();
+  closeShare();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -119,45 +125,16 @@ describe("<SessionCard> — a T3 row", () => {
     expect(card.querySelector(".tl-card-t3")).toBeNull();
   });
 
-  it("opens in a new tab with a mouse, and selects nothing", () => {
-    const { card, store } = mount(t3Row());
-    fireEvent.click(card);
-    expect(opened).toEqual([["https://t3.example.test/env/mcp%3A1", "_blank", "noopener"]]);
-    expect(store.select).not.toHaveBeenCalled();
-    expect(t3Sheet()).toBeNull();
-  });
-
-  it("offers the app or the browser on a touch screen", () => {
-    pointer(false);
-    const { card, store } = mount(t3Row());
-    fireEvent.click(card);
-    expect(opened).toEqual([]);
-    expect(store.select).not.toHaveBeenCalled();
-    expect(t3Sheet()).toMatchObject({
-      url: "https://t3.example.test/env/mcp%3A1",
-      appUrl: "t3code://threads/env/mcp:1",
-    });
-
-    const toApp = vi.spyOn(t3Nav, "toApp").mockImplementation(() => {});
-    const target = t3Sheet()!;
-    const sheet = render(() => <T3OpenSheet target={target} />);
-    const button = (label: string) =>
-      [...sheet.container.querySelectorAll("button")].find((b) => b.textContent === label)!;
-    fireEvent.click(button("Open in T3 app"));
-    expect(toApp).toHaveBeenCalledWith("t3code://threads/env/mcp:1");
-    expect(t3Sheet()).toBeNull();
-  });
-
-  it("the sheet's browser row opens the web client", () => {
-    const sheet = render(() => (
-      <T3OpenSheet target={{ url: "https://t3.example.test/x", appUrl: "t3code://x" }} />
-    ));
-    const browser = [...sheet.container.querySelectorAll("button")].find(
-      (b) => b.textContent === "Open in browser",
-    )!;
-    fireEvent.click(browser);
-    expect(opened).toEqual([["https://t3.example.test/x", "_blank", "noopener"]]);
-  });
+  it.each([true, false])(
+    "mode.in-pane: a click selects the row and opens no tab (fine pointer: %s)",
+    (fine) => {
+      pointer(fine);
+      const { card, store } = mount(t3Row());
+      fireEvent.click(card);
+      expect(store.select).toHaveBeenCalledWith("t3_abcdefghijkl", undefined);
+      expect(opened).toEqual([]);
+    },
+  );
 
   it("is never preloaded on hover: it has no terminal", () => {
     const { card, hover } = mount(t3Row());
@@ -170,16 +147,32 @@ describe("<SessionCard> — a T3 row", () => {
     expect(card.classList.contains("tl-card-unseen")).toBe(false);
   });
 
-  it("offers Open in T3, Open in T3 app, Rename and Archive, and nothing about a terminal", () => {
+  it("offers Open in T3, Open in T3 app, Rename, Share link and Archive, and nothing about a terminal", () => {
     const { container, card } = mount(t3Row());
     fireEvent.click(card.querySelector(".tl-card-actions")!);
-    expect(menuItems(container)).toEqual(["Open in T3", "Open in T3 app", "Rename", "Archive"]);
+    expect(menuItems(container)).toEqual([
+      "Open in T3",
+      "Open in T3 app",
+      "Rename",
+      "Share link…",
+      "Archive",
+    ]);
   });
 
   it("leaves Open in T3 app out when the row has no app link", () => {
     const { container, card } = mount(t3Row({ appUrl: undefined }));
     fireEvent.click(card.querySelector(".tl-card-actions")!);
-    expect(menuItems(container)).toEqual(["Open in T3", "Rename", "Archive"]);
+    expect(menuItems(container)).toEqual(["Open in T3", "Rename", "Share link…", "Archive"]);
+  });
+
+  it("share.t3-links: Share link… opens the Share dialog on the row", () => {
+    const { container, card } = mount(t3Row());
+    fireEvent.click(card.querySelector(".tl-card-actions")!);
+    const item = [...container.querySelectorAll("[role=menuitem]")].find(
+      (b) => b.textContent?.trim() === "Share link…",
+    )!;
+    fireEvent.click(item);
+    expect(shareTarget()).toMatchObject({ name: "t3_abcdefghijkl" });
   });
 
   it("Open in T3 opens the web client even on a touch screen", () => {
@@ -193,7 +186,7 @@ describe("<SessionCard> — a T3 row", () => {
     expect(opened).toEqual([["https://t3.example.test/env/mcp%3A1", "_blank", "noopener"]]);
   });
 
-  it("Archive archives at once, with no confirm and no kill", () => {
+  it("mode.row-names-thread: Archive goes to the store, which asks first, and never kills", () => {
     const ask = vi.spyOn(window, "confirm");
     const { container, card, store } = mount(t3Row());
     fireEvent.click(card.querySelector(".tl-card-actions")!);
@@ -203,6 +196,8 @@ describe("<SessionCard> — a T3 row", () => {
     fireEvent.click(archive);
     expect(store.archive).toHaveBeenCalledWith("t3_abcdefghijkl");
     expect(store.kill).not.toHaveBeenCalled();
+    // The confirm is the store's (store/lobby.ts archive), so every way of
+    // closing a T3 row asks the same question; the card adds no second one.
     expect(ask).not.toHaveBeenCalled();
   });
 

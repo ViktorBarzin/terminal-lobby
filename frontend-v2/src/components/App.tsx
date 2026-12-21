@@ -112,11 +112,7 @@ import { createDockStore } from "../store/dock";
 import { createSidebarWidthStore } from "../store/sidebar-width";
 import { textColumn, textColumnDragging } from "../store/text-column";
 import { columnCss } from "../store/text-column.logic";
-import {
-  createCoarsePointer,
-  createMobileFlip,
-  isMobileFlip,
-} from "../mobile/pointer";
+import { createCoarsePointer, createMobileFlip, isMobileFlip } from "../mobile/pointer";
 import { installSwipe } from "../mobile/swipe";
 import { installViewportSync } from "../mobile/viewport";
 import { installSoftKeysReserve } from "../mobile/softkeys-reserve";
@@ -136,8 +132,8 @@ import { actAsUrl, lensTarget } from "../lib/act-as";
 import { ACT_AS } from "../lib/config";
 import { ShareDialog } from "./ShareDialog";
 import { closeShare, openShare, shareTarget } from "../store/share-dialog";
-import { T3OpenSheet } from "./T3OpenSheet";
-import { t3Sheet } from "../lib/t3-open";
+import { T3Pane } from "./T3Pane";
+import { isT3Selection, t3PaneTarget, tmuxMounts, type T3PaneInput } from "./t3pane.logic";
 import { canShare } from "./links.logic";
 import { revokeSessionLinks } from "../lib/links-api";
 import { availableCommands, getWorkspaces, listUsers, putWorkspaces } from "../lib/lobby-api";
@@ -737,6 +733,10 @@ export const App: Component = () => {
   const initialSelected = readInitialSelection();
   const rememberedSession = readLastSession();
 
+  /** Bumped on every activation, so the T3 pane can re-open a thread the
+   *  person moved away from inside T3 (components/T3Pane.tsx). */
+  const [t3Nonce, setT3Nonce] = createSignal(0);
+
   const store = createLobbyStore({
     initialSelected,
     initialSelectedId: readInitialSelectionId(),
@@ -760,6 +760,7 @@ export const App: Component = () => {
     // when it boots.
     onActivate: () => {
       if (isMobileFlip()) setCollapsed(true);
+      setT3Nonce((n) => n + 1);
       window.__tlFocusSession?.();
     },
     // Manual / created / last-active, roamed. The store owns the sort so the
@@ -1053,7 +1054,8 @@ export const App: Component = () => {
   // (palette action / 🖼 button / forwarded chord) opens it over any view. It
   // fetches the SELECTED session's images on open; switching sessions closes it.
   const gallery = createGalleryStore({
-    session: () => store.selected()?.name ?? null,
+    // A T3 thread has no images here: its files live in T3 (specs/002-t3-mode).
+    session: () => (selectionIsT3() ? null : (store.selected()?.name ?? null)),
     notify,
   });
 
@@ -1416,6 +1418,32 @@ export const App: Component = () => {
   const selectedKey = createMemo(() => {
     const sel = selectedSession();
     return sel ? keyOf(sel) : null;
+  });
+
+  // ---- the T3 pane (specs/002-t3-mode) --------------------------------------
+  // A T3 row selects like a tmux one, and shows in the one T3 pane rather than
+  // in a slot. Its alias must never reach a SessionView: attaching to a name
+  // CREATES a tmux session of that name.
+  const t3Input = (sel: Selected | null): T3PaneInput => ({
+    sel,
+    sessions: store.sessions,
+    me: store.me(),
+    pending: store.pendingT3(),
+    lens: lens(),
+  });
+  /** The selected T3 thread, or null when the selection is not one. */
+  const selectedT3 = createMemo(() => t3PaneTarget(t3Input(selectedSession())));
+  /** True or false, and nothing in between: the keepalive effect reads this,
+   *  and a poll that only refreshes the row must not re-run it. */
+  const selectionIsT3 = createMemo(() => selectedT3() !== null);
+  /** What the pane is shown: nothing until the first list has answered, so a
+   *  thread named by the URL is not called gone while the list loads. */
+  const t3PaneShown = (): ReturnType<typeof selectedT3> =>
+    store.polls() > 0 ? selectedT3() : null;
+  /** Mounted on the first T3 selection, then kept, like a slot. */
+  const [t3PaneMounted, setT3PaneMounted] = createSignal(false);
+  createEffect(() => {
+    if (selectionIsT3()) setT3PaneMounted(true);
   });
 
   // The focused slot's two connection channels, published to the ONE status
@@ -2068,7 +2096,7 @@ export const App: Component = () => {
   const mounted = createMemo(() => mountList(kept().list, preload.preloaded()));
 
   createEffect(() => {
-    const sel = selectedSession();
+    const selected = selectedSession();
     // A session named by the URL mounts once the first list has said it
     // exists. Mounting attaches, and attaching to a name creates it, so a link
     // to a killed session would otherwise bring back an empty one.
@@ -2080,7 +2108,12 @@ export const App: Component = () => {
     // and coming back costs nothing, and the TTL collects them like any other.
     // Appended in the workspace's own member order, after the selection, so the
     // list still only ever grows at the end.
-    const members = tiles()?.keys ?? [];
+    // NOTHING OF T3 MOUNTS A TERMINAL: not the selection, and not a T3 card
+    // dropped into a workspace. A member's T3-ness is read untracked, so a poll
+    // that only refreshes the rows does not re-run this effect.
+    const t3 = (s: Selected): boolean => untrack(() => isT3Selection(t3Input(s)));
+    const sel = selectionIsT3() ? null : selected;
+    const members = tmuxMounts(null, (tiles()?.keys ?? []).map(sessionOf), t3);
     // BOTH WRITES, IN THIS ORDER, IN ONE BATCH. Keepalive takes the session on
     // first and the preload slot empties second, so the mount list never sees a
     // moment where the promoted session is in neither — which would unmount the
@@ -2090,7 +2123,7 @@ export const App: Component = () => {
       setKept((state) => {
         const now = Date.now();
         let next = keepSelected(state, sel, now);
-        for (const key of members) next = keepSelected(next, sessionOf(key), now);
+        for (const m of members) next = keepSelected(next, m, now);
         return next;
       });
       preload.select(sel);
@@ -2113,7 +2146,7 @@ export const App: Component = () => {
       // already had: the mount list is keepalive's rows plus the one preload,
       // and emptying the slot first would leave the promoted session in neither
       // for an instant, which unmounts the row and throws away the attach.
-      for (const key of members) preload.select(sessionOf(key));
+      for (const m of members) preload.select(m);
     });
   });
   /**
@@ -2229,29 +2262,33 @@ export const App: Component = () => {
         });
       }
       if (cur) {
-        acts.push(
-          {
-            label: "Rename current session",
-            hint: cur,
-            run: () => run("session.rename.current"),
-          },
-          {
-            label: "Open image gallery",
-            hint: cur,
-            run: () => run("gallery.open"),
-          },
-          {
-            label: "Paste into terminal",
-            hint: cur,
-            run: () => run("terminal.paste"),
-          },
-          {
-            label: "Kill current session",
-            hint: cur,
-            danger: true,
-            run: () => run("session.kill.current"),
-          },
-        );
+        acts.push({
+          label: "Rename current session",
+          hint: cur,
+          run: () => run("session.rename.current"),
+        });
+        // A T3 thread has no image gallery and no terminal in the lobby: its
+        // files and its composer are T3's own, in the pane (specs/002-t3-mode).
+        if (!selectionIsT3())
+          acts.push(
+            {
+              label: "Open image gallery",
+              hint: cur,
+              run: () => run("gallery.open"),
+            },
+            {
+              label: "Paste into terminal",
+              hint: cur,
+              run: () => run("terminal.paste"),
+            },
+          );
+        // Closing a T3 thread archives it, and its confirm says so.
+        acts.push({
+          label: selectionIsT3() ? "Archive current thread" : "Kill current session",
+          hint: cur,
+          danger: true,
+          run: () => run("session.kill.current"),
+        });
       }
       return acts;
     },
@@ -3142,6 +3179,32 @@ export const App: Component = () => {
               );
             }}
           </For>
+          {/* THE T3 PANE (specs/002-t3-mode): one for the tab, beside the
+              slots and never in one, so a T3 alias never reaches a terminal.
+              Mounted on the first T3 selection and kept, so its one iframe
+              follows the selection instead of being rebuilt; hidden like a
+              slot while a tmux session is on screen. */}
+          <Show when={t3PaneMounted()}>
+            <T3Pane
+              target={t3PaneShown}
+              visible={selectionIsT3() && (!flip() || collapsed())}
+              nonce={t3Nonce}
+              barHost={barHost}
+              leading={
+                <Show when={flip()}>
+                  <button
+                    type="button"
+                    class="tl-back-btn"
+                    aria-label="Back to sessions"
+                    onClick={backToList}
+                  >
+                    <BackGlyph />
+                  </button>
+                </Show>
+              }
+              onRetry={() => void store.refresh()}
+            />
+          </Show>
           {/* THE SKELETON, over the slots and holding none of them. Nested
               @corvu/resizable nodes with nothing inside them, transparent
               except for the dividers, which is the only way a resize library
@@ -3337,10 +3400,6 @@ export const App: Component = () => {
           />
         )}
       </Show>
-
-      {/* A T3 row's two ways in, on a touch screen (lib/t3-open.ts). Once for
-          the app, like the Share dialog, since a row or the composer opens it. */}
-      <Show when={t3Sheet()}>{(t) => <T3OpenSheet target={t()} />}</Show>
 
       <Show when={palette.isOpen()}>
         <CommandPalette controller={palette} />

@@ -9,7 +9,13 @@ import {
   type Component,
 } from "solid-js";
 import { Portal } from "solid-js/web";
-import { sessionLabel, type LinkTTL, type LinkView, type Session } from "../types/lobby";
+import {
+  isT3Session,
+  sessionLabel,
+  type LinkTTL,
+  type LinkView,
+  type Session,
+} from "../types/lobby";
 import {
   LINK_TTLS,
   TTL_LABELS,
@@ -234,8 +240,10 @@ export const ShareDialog: Component<{
           <h2 class="tl-schelp-title">Share {label()}</h2>
           <div class="tl-schelp-scroll">
             {/* Other accounts on this box, who may open the session live
-                (ADR-0043). Any session of yours; a public link needs Claude. */}
-            <Show when={session()}>
+                (ADR-0043). Any tmux session of yours; a public link needs
+                Claude. Not a T3 thread: its guests come in through T3's own
+                guest share, in the T3 pane (`guest.t3-native-share`). */}
+            <Show when={session() && !isT3Session(session()) ? session() : undefined}>
               {(s) => <SharePeople name={s().name} me={props.me} id={s().id} />}
             </Show>
             <Show when={!session() || canLink(session() ?? {})}>

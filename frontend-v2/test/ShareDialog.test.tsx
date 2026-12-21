@@ -123,4 +123,53 @@ describe("ShareDialog", () => {
       ),
     );
   });
+
+  const T3_ROW: Session = {
+    name: "t3_abcdefghijkl",
+    title: "In T3",
+    attached: 0,
+    lastActivity: 0,
+    created: 0,
+    tool: "claude",
+    owner: "viktor",
+    backend: "t3",
+    t3: { url: "https://t3.example.test/env/t", stale: false },
+  };
+  const mountT3 = () =>
+    render(() => (
+      <ShareDialog
+        target={{ name: T3_ROW.name }}
+        me="viktor"
+        sessions={() => [T3_ROW]}
+        onClose={() => {}}
+      />
+    ));
+
+  it("guest.t3-native-share: a T3 row has no People section, only public links", async () => {
+    stubApi([]);
+    mountT3();
+    await screen.findByText("No public links to this session.");
+    expect(screen.queryByText("People")).toBeNull();
+    expect(screen.getByText("Public links")).toBeTruthy();
+  });
+
+  it("share.t3-links: creates a link on the T3 alias, and shows a 409 as it came", async () => {
+    const calls: Call[] = [];
+    const refusal = "This thread has no transcript yet. Send it a message, then try again.";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const method = init?.method ?? "GET";
+        calls.push({ url, method, body: init?.body as string | undefined });
+        if (method === "POST") return new Response(refusal, { status: 409 });
+        return new Response("[]", { status: 200 });
+      }),
+    );
+    mountT3();
+    await screen.findByText("No public links to this session.");
+    fireEvent.click(screen.getByRole("button", { name: "Create link" }));
+    expect(await screen.findByText(`Could not create the link: ${refusal}`)).toBeTruthy();
+    const post = calls.find((c) => c.method === "POST");
+    expect(JSON.parse(post?.body ?? "{}")).toMatchObject({ name: "t3_abcdefghijkl" });
+  });
 });
