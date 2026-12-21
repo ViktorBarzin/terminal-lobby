@@ -1,0 +1,21 @@
+{
+  "name": "t3parity",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.ts",
+    "typecheck": "tsc --noEmit",
+    "run": "node src/run.ts",
+    "generate": "node src/generate.ts"
+  },
+  "dependencies": {
+    "playwright": "1.58.0"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "typescript": "5.9.3"
+  }
+}

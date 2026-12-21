@@ -39,4 +39,5 @@ With `t3Thread` set, the receiver records `(user, t3Thread) -> transcript`. The 
 - Selecting a T3 row sets the single T3 iframe's `src` to the row's `t3.url` (`mode.in-pane`, `mode.follows-selection`). It never calls `window.open`.
 - The iframe has `allow="publickey-credentials-get; clipboard-read; clipboard-write"`.
 - The pane header offers "Open in new tab" and "Open in T3 app" (`mode.open-elsewhere`).
-- If the frame does not load within 10 s, or the row is `t3.stale`, the pane shows "T3 is not answering" with Retry (`mode.unreachable`). Each failed open counts in `tl_t3_open_failures_total{user,cause}` (`observe.t3-open-failures`).
+- If the frame does not load within 10 s, or fires `error`, the pane covers it with "T3 is not answering" and Retry (`mode.unreachable`). Each such failed open counts in `tl_t3_open_failures_total{user,cause}` with cause `timeout` or `error` (`observe.t3-open-failures`).
+- A `t3.stale` row means tmux-api's MCP poll failed, which a busy T3 also causes while its web page works. The pane shows a note with Retry above the frame, never covers or reloads it, and counts nothing; `T3LobbyCallsFailing` covers failed polls.
