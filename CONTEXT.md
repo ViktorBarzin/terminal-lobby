@@ -170,7 +170,7 @@ _Avoid_: chat, channel, room, thread (a T3 thread is a session)
 **Inbox**:
 A person's stored **agent messages** from other people. All of that person's
 sessions, in any agent tool, share it: a message read in one session is read
-for all of them.
+for all of them. The lobby's sidebar bell shows the person their **Inbox**.
 _Avoid_: mailbox, queue
 
 **Receiving session**:
