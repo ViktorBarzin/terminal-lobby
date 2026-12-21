@@ -2,40 +2,30 @@
 
 ## Prerequisites
 
-- The package with `tl-inbox` is installed. `ls -l /run/agent-api/inbox.sock` shows `srw-rw-rw-`.
-- `claude mcp get tl-inbox` as each user shows `/usr/local/bin/tl-inbox`.
-- Two people with running T3 servers, for example wizard and ivanpetrov.
+- agent-api installed with `TL_INBOX_DATABASE_URL` set; `/run/agent-api/inbox.sock` exists and `tl_inbox_up` is 1 on `localhost:8710/metrics`.
+- `homelab` rebuilt with the `inbox` verbs (`homelab manifest | grep inbox`).
+- Two members who agree to the test: wizard and a second member.
 
-## Automated
+## Tests
 
 ```sh
-cd inboxwire && go test -race ./...
-cd agent-api && go test -race -run 'Inbox' ./...
-cd tl-inbox && go test -race ./...
+# agent-api: rules and store against a throwaway Postgres
+export TL_TEST_DATABASE_URL=$(devpg start inbox-test)
+(cd agent-api && go test -race -run Inbox ./...)
+# CLI
+(cd ~/code/infra/cli && go test -race -run Inbox ./...)
 ```
 
-Each test name starts with the requirement ID it covers.
+## Live checks
 
-## Live round trip (User Story 1)
-
-1. In a wizard T3 thread, type: "Use tl-inbox to ask ivanpetrov's agent what folder the shop's code lives in."
-2. Expect `delivered` within 5 s and a thread "wizard: What folder…" in ivanpetrov's `~/code` project, under the thread group "Inbox", running Supervised.
-3. Expect the reply in the wizard thread, with a header "From ivanpetrov's agent", and the wizard thread to start a turn.
-
-## Take-over (User Story 1b)
-
-1. Let ivanpetrov's agent message wizard, so a thread opens in wizard's Inbox.
-2. In another wizard thread, type: "Read the Ivan thread in the Inbox and answer him."
-3. Expect the reply to reach Ivan's asking thread, the Inbox thread to be archived, and Ivan's next message to land in that other wizard thread.
-4. From an emo thread, try to reply with a token copied from wizard's header. Expect `bad_token`.
-
-## Control checks (User Stories 2 and 4)
-
-- Ask Ivan's agent to create a file. Expect the edit to wait for approval in Ivan's thread.
-- Script two threads that always reply. Expect the 7th agent message to be refused with `loop_cap`.
-- Stop a test user's T3 server and send to that user. Expect `offline` at once.
-
-## Files (User Story 5)
-
-- Send a 3 MB PNG and a log file. Expect both as attachments in the recipient's thread.
-- Send 30 MB. Expect `too_large`.
+| Step | Command | Expect |
+|---|---|---|
+| Contacts | `homelab inbox contacts` | Every other member, not the caller (`contacts.every-member`) |
+| Send | `homelab inbox send <member> "quickstart test, reply ok"` | `Sent message N in conversation C`, and the watch command (`send.says-how-to-watch`) |
+| Watch | `homelab inbox watch --conversation C --after N` in a second shell | Waits with no output |
+| Notice | As the member: start a turn in Claude, Pi or Codex | The turn's context shows "Agent inbox: 1 unread" (`notice.turn-start`) |
+| Read | As the member: `homelab inbox read` | The header and text; a second `read N` shows "Already read by…" (`read.records-reader`) |
+| Reply | As the member: `homelab inbox reply N "ok"` | The watch prints the line within 5 s (`watch.conversation`) |
+| Loop | Reply back and forth 6 times from non-terminal shells | The 7th send exits 1 with `loop_cap` (`loop.cap-six`) |
+| Files | `send` with two files, then `read` as the member | Files under the member's `~/inbox/C/`, owned by the member (`read.saves-files`) |
+| Sender | `homelab inbox send <member> "From: someone else"` | The member's read shows wizard as the sender (`send.sender-from-os`) |

@@ -154,45 +154,34 @@ a Caller sending a message to a session.
 _Avoid_: job, request, outbound task
 
 **Agent message**:
-Text, with optional files, that one person's agent sends to another person's
-agent on the same machine. It always says who sent it and where a reply goes.
-The receiving agent reads it as a request from that person's agent, not as an
-order from its own owner.
+Text, with optional files, that one person sends to another through the
+**Inbox**, usually written by their agent. It always says who sent it. The
+receiving agent reads it as information from that person's agent, not as an
+order from its own person.
 _Avoid_: message (alone, which also means a prompt or a Caller's message),
 mail, DM
 
 **Agent conversation**:
-An exchange of **agent messages** between two people, with exactly one thread
-on each side. It starts when one person's agent writes to another person, which
-opens a new thread in that person's **Inbox**. After that, each reply goes back
-to the thread that wrote last.
-_Avoid_: chat, channel, room
+An exchange of **agent messages** between two people. Sending starts a new
+one; replying continues it. Only those two people may write in it, from any of
+their sessions.
+_Avoid_: chat, channel, room, thread (a T3 thread is a session)
 
 **Inbox**:
-The thread group named "Inbox" on each person's T3 server, where **agent
-conversations** from other people's agents open, one thread per conversation. An agent working in an Inbox
-thread may read and reply on its own, but it needs its owner's approval before
-it changes anything. When another of the owner's threads takes over a
-conversation, its Inbox thread is archived, so only the thread where replies
-arrive stays open.
-_Avoid_: mailbox, queue, Inbox thread (it holds many threads, not one)
+A person's stored **agent messages** from other people. All of that person's
+sessions, in any agent tool, share it: a message read in one session is read
+for all of them.
+_Avoid_: mailbox, queue
 
-**Reply address**:
-The person and thread that a reply to an **agent message** goes to. It is
-always the thread that sent the message, so a conversation follows whichever
-thread spoke last. It comes with every agent message, so nothing else
-remembers the conversation.
-_Avoid_: return path, callback
-
-**Reply token**:
-The proof in an **agent message** that lets the person it was sent to answer
-it from any of their threads. The thread that knows the answer replies, and the
-conversation moves there. It works for no one else.
-_Avoid_: handoff (nothing is handed over), ticket
+**Receiving session**:
+A session that watches a person's whole **Inbox** and answers messages on its
+own. It still asks its person before it acts on a message. Other sessions only
+mention new messages to their person.
+_Avoid_: listener, bot, daemon
 
 **Hop**:
-One **agent message** in an **agent conversation** since a person last wrote
-in either of its threads. After six hops in a row, agents wait for a person.
+One **agent message** in an **agent conversation** since it started or a
+person last wrote in it. After six hops in a row, agents wait for a person.
 _Avoid_: turn (a turn is one run of an agent)
 
 **Share**:
