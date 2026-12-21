@@ -97,6 +97,11 @@ type modHello struct {
 	// Ops are the command ops this mod runs. A mod from before the field
 	// sends none, and is sent nothing it would answer "unknown op" to.
 	Ops []string `json:"ops"`
+	// T3Thread is T3CODE_THREAD_ID from the Claude process's environment,
+	// set when T3 started it (specs/002-t3-mode, share.t3-from-agent-files).
+	// A hello with it and no pane or session is a T3 hello (t3Hello); a tmux
+	// hello ignores it.
+	T3Thread string `json:"t3Thread"`
 }
 
 // modCommand is one command for the mod. One struct for every op.
@@ -280,6 +285,9 @@ type modHub struct {
 	// conversation held for the next one in its pane (held.go).
 	files heldFiles
 	carry map[string]heldCarry // user\x00pane
+	// t3 keeps the transcripts each T3 thread's Claude wrote, for public
+	// links on T3 threads (t3Hello). nil records nothing.
+	t3 *sessionio.T3ThreadStore
 }
 
 func newModHub(rg *registry, stamp sessionio.Options) *modHub {
@@ -449,8 +457,15 @@ func (h *modHub) awaitHello(osUser, session string) (<-chan struct{}, func()) {
 func (h *modHub) handleHello() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var b modHello
-		if json.NewDecoder(http.MaxBytesReader(w, r.Body, hookBodyLimit)).Decode(&b) != nil ||
-			!modSidRe.MatchString(b.SID) || !validModSession(b.Session) || !modPaneRe.MatchString(b.Pane) {
+		if json.NewDecoder(http.MaxBytesReader(w, r.Body, hookBodyLimit)).Decode(&b) != nil {
+			http.Error(w, "bad body (need sid, session, pane)", http.StatusBadRequest)
+			return
+		}
+		if b.T3Thread != "" && b.Pane == "" && b.Session == "" {
+			h.t3Hello(w, r, b)
+			return
+		}
+		if !modSidRe.MatchString(b.SID) || !validModSession(b.Session) || !modPaneRe.MatchString(b.Pane) {
 			http.Error(w, "bad body (need sid, session, pane)", http.StatusBadRequest)
 			return
 		}
@@ -463,6 +478,38 @@ func (h *modHub) handleHello() http.HandlerFunc {
 		token, history := h.hello(who, b)
 		writeJSON(w, map[string]any{"token": token, "history": history})
 	}
+}
+
+// t3Hello serves a hello from a Claude that T3 started: it has no tmux pane,
+// so no mod connection is built, no token handed out and nothing stamped on
+// tmux. The thread's transcript is recorded for public links on the thread,
+// and only one inside the caller's own projects root.
+func (h *modHub) t3Hello(w http.ResponseWriter, r *http.Request, b modHello) {
+	if !modSidRe.MatchString(b.SID) || !sessionio.ValidT3ThreadID(b.T3Thread) {
+		http.Error(w, "bad body (need sid, t3Thread)", http.StatusBadRequest)
+		return
+	}
+	who, err := peerUser(r)
+	if err != nil {
+		log.Printf("mod T3 hello for %s: cannot identify the caller: %v", b.T3Thread, err)
+		http.Error(w, "cannot identify the calling account", http.StatusForbidden)
+		return
+	}
+	if b.Transcript != "" {
+		if !sessionio.WithinProjects(h.rg.user(who).sm.Root(), b.Transcript) {
+			http.Error(w, "transcript is not one of the caller's", http.StatusBadRequest)
+			return
+		}
+		if h.t3 != nil {
+			if err := h.t3.Note(who, b.T3Thread, b.Transcript); err != nil {
+				log.Printf("mod T3 hello %s/%s: %v", who, b.T3Thread, err)
+			}
+		}
+	}
+	events.Emit("mod.hello", who, telemetry.Attrs{
+		"tl.kind": "t3", "tl.version": b.Version, "tl.mod": b.Mod, "tl.count": b.Dropped,
+	})
+	writeJSON(w, map[string]any{"t3": true})
 }
 
 // hello registers a mod and returns its token, and whether it should send the

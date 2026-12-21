@@ -9,18 +9,32 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"terminal-lobby/t3client"
 )
 
-// withT3 installs a poller over f for the test, with one poll done so the
-// fake's threads are in the alias map.
+// withT3 installs a poller over f for the test. A poll a request started
+// is stopped before the test's other globals are put back, since a poll
+// reads the layout store.
 func withT3(t *testing.T, f *fakeT3) *t3Poller {
 	t.Helper()
-	p, _, _ := testPoller(f)
+	p, _, _ := testPoller(t, f)
 	old := t3PollerInstance
 	t3PollerInstance = p
 	t.Cleanup(func() { t3PollerInstance = old })
+	t.Cleanup(func() {
+		p.mu.Lock()
+		p.window = -time.Hour
+		users := make([]string, 0, len(p.users))
+		for u := range p.users {
+			users = append(users, u)
+		}
+		p.mu.Unlock()
+		for _, u := range users {
+			waitForT3(t, "the poll to stop", func() bool { return !p.polling(u) })
+		}
+	})
 	return p
 }
 
@@ -398,4 +412,254 @@ func TestT3Toplevel(t *testing.T) {
 	if got := dotGitToplevel(plain + "/"); got != plain {
 		t.Errorf("dotGitToplevel(%q) = %q, want the dir itself", plain, got)
 	}
+}
+
+func TestT3CloseArchives(t *testing.T) {
+	setup := func(t *testing.T, archErr error) (string, *fakeT3, *t3Poller) {
+		t.Helper()
+		me, _ := twoLocalUsers(t)
+		withUserMap(t, "authself="+me+"\n")
+		withLayoutStore(t)
+		f := newFakeT3()
+		f.has = map[string]bool{me: true}
+		f.threads = []t3client.Thread{thread("mcp:a", "A", "idle"), thread("mcp:b", "B", "idle")}
+		f.archErr = archErr
+		p := withT3(t, f)
+		p.poll(me)
+		if err := layoutStoreInstance.save(me, Layout{Version: 1, Projects: []Project{
+			{Name: "work", Sessions: []string{t3client.Alias("mcp:a"), t3client.Alias("mcp:b")}},
+		}, Ungrouped: []string{}}); err != nil {
+			t.Fatal(err)
+		}
+		return me, f, p
+	}
+	del := func(alias string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		handleSessionByName(w, sessionReq(http.MethodDelete, "/sessions/"+alias, "", "authself"))
+		return w
+	}
+
+	t.Run("list.close-archives: DELETE archives then drops the entry and layout place", func(t *testing.T) {
+		me, f, p := setup(t, nil)
+		if w := del(t3client.Alias("mcp:a")); w.Code != http.StatusNoContent {
+			t.Fatalf("status = %d (%s)", w.Code, w.Body)
+		}
+		if strings.Join(f.archived, ",") != "mcp:a" {
+			t.Fatalf("archived %q", f.archived)
+		}
+		if got := listedIDs(t, p, me); strings.Join(got, ",") != "mcp:b" {
+			t.Fatalf("list = %q, want a gone", got)
+		}
+		if got := rowNames(p.rows(me, nil)); strings.Join(got, ",") != "mcp:b" {
+			t.Fatalf("rows = %q", got)
+		}
+		l, _ := layoutStoreInstance.load(me)
+		if strings.Join(l.Projects[0].Sessions, ",") != t3client.Alias("mcp:b") {
+			t.Fatalf("layout = %q, want a's place dropped", l.Projects[0].Sessions)
+		}
+	})
+
+	t.Run("list.close-archives: on T3 refusal the entry and row stay and the error is returned", func(t *testing.T) {
+		me, f, p := setup(t, errors.New("connection refused"))
+		w := del(t3client.Alias("mcp:a"))
+		if w.Code != http.StatusBadGateway || !strings.Contains(w.Body.String(), "connection refused") {
+			t.Fatalf("status = %d (%s), want 502 with T3's error", w.Code, w.Body)
+		}
+		if strings.Join(f.archived, ",") != "mcp:a" {
+			t.Fatalf("archived %q", f.archived)
+		}
+		if got := listedIDs(t, p, me); strings.Join(got, ",") != "mcp:a,mcp:b" {
+			t.Fatalf("list = %q, want both kept", got)
+		}
+		if got := rowNames(p.rows(me, nil)); strings.Join(got, ",") != "mcp:a,mcp:b" {
+			t.Fatalf("rows = %q, want both kept", got)
+		}
+		l, _ := layoutStoreInstance.load(me)
+		if len(l.Projects[0].Sessions) != 2 {
+			t.Fatalf("layout = %q, want both kept", l.Projects[0].Sessions)
+		}
+	})
+
+	t.Run("list.close-archives: a close during a poll is not undone by that poll", func(t *testing.T) {
+		me, f, p := setup(t, nil)
+		// The poll has T3's open list, a still in it, when the close lands.
+		f.set(func(f *fakeT3) {
+			f.onList = func() {
+				if w := del(t3client.Alias("mcp:a")); w.Code != http.StatusNoContent {
+					t.Errorf("close status = %d (%s)", w.Code, w.Body)
+				}
+				f.set(func(f *fakeT3) { f.threads = []t3client.Thread{thread("mcp:b", "B", "idle")} })
+			}
+		})
+		p.poll(me)
+		if got := listedIDs(t, p, me); strings.Join(got, ",") != "mcp:b" {
+			t.Fatalf("list = %q, want a kept off", got)
+		}
+		if got := rowNames(p.rows(me, nil)); strings.Join(got, ",") != "mcp:b" {
+			t.Fatalf("rows = %q, want a kept off", got)
+		}
+		l, _ := layoutStoreInstance.load(me)
+		if strings.Join(l.Projects[0].Sessions, ",") != t3client.Alias("mcp:b") || len(l.Ungrouped) != 0 {
+			t.Fatalf("layout = %+v, want a's place gone", l)
+		}
+		// T3 lists a again later (unarchived there): it joins as any open
+		// thread a person started does.
+		f.set(func(f *fakeT3) { f.threads = append(f.threads, thread("mcp:a", "A", "idle")) })
+		p.poll(me)
+		if got := listedIDs(t, p, me); strings.Join(got, ",") != "mcp:b,mcp:a" {
+			t.Fatalf("list = %q, want a back after T3 lists it again", got)
+		}
+	})
+
+	t.Run("list.close-archives: a settled entry can be closed", func(t *testing.T) {
+		me, f, p := setup(t, nil)
+		f.set(func(f *fakeT3) {
+			f.threads = []t3client.Thread{thread("mcp:b", "B", "idle")}
+			f.info = map[string]t3client.ThreadMeta{"mcp:a": settledMeta("mcp:a", "A")}
+		})
+		p.poll(me)
+		if w := del(t3client.Alias("mcp:a")); w.Code != http.StatusNoContent {
+			t.Fatalf("status = %d (%s)", w.Code, w.Body)
+		}
+		if got := listedIDs(t, p, me); strings.Join(got, ",") != "mcp:b" {
+			t.Fatalf("list = %q", got)
+		}
+	})
+}
+
+func TestT3LaunchJoinsTheList(t *testing.T) {
+	t.Run("list.new-in-group: a lobby launch joins the list (via=lobby) and lands in the requested project", func(t *testing.T) {
+		me, _ := twoLocalUsers(t)
+		withUserMap(t, "authself="+me+"\n")
+		withManagedSettings(t, `{"model":"claude-opus-5-5"}`)
+		withLayoutStore(t)
+		if err := layoutStoreInstance.save(me, Layout{Version: 1, Projects: []Project{{Name: "lobby"}, {Name: "other"}}}); err != nil {
+			t.Fatal(err)
+		}
+		f := newFakeT3()
+		f.has = map[string]bool{me: true}
+		f.project = t3client.Project{ID: "p1"}
+		f.launch = t3client.Launched{ThreadID: "mcp:new", ProjectID: "p1"}
+		p := withT3(t, f)
+		p.changed = nil
+
+		w := httptest.NewRecorder()
+		handleT3Create(w, sessionReq(http.MethodPost, "/sessions/t3", `{"dir":"/srv/a","prompt":"hi","project":"lobby"}`, "authself"))
+		if w.Code != http.StatusCreated {
+			t.Fatalf("status = %d (%s)", w.Code, w.Body)
+		}
+		d, _, err := p.list.load(me)
+		if err != nil || len(d.Threads) != 1 {
+			t.Fatalf("list = %+v, %v", d, err)
+		}
+		if e := d.Threads[0]; e.ThreadID != "mcp:new" || e.Via != t3ViaLobby || e.EnvironmentID != "env-1" {
+			t.Fatalf("entry = %+v, want mcp:new via lobby in env-1", e)
+		}
+		// T3 lists a thread MCP launched as an agent's; it stays on the list
+		// because the lobby launched it.
+		launched := thread("mcp:new", "hi", "running")
+		launched.CreatedBy = "agent"
+		f.set(func(f *fakeT3) { f.threads = []t3client.Thread{launched} })
+		p.poll(me)
+		l, err := layoutStoreInstance.load(me)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if rows := p.rows(me, l.Projects); len(rows) != 1 || rows[0].T3ThreadID != "mcp:new" {
+			t.Fatalf("rows = %+v, want the launched thread", rows)
+		}
+		if len(l.Projects[0].Sessions) != 1 || l.Projects[0].Sessions[0] != t3client.Alias("mcp:new") {
+			t.Fatalf("layout = %+v, want the thread in lobby", l.Projects)
+		}
+	})
+}
+
+func TestT3LaunchGrace(t *testing.T) {
+	t.Run("list.new-in-group: a thread just launched that T3 does not know yet keeps its entry and group", func(t *testing.T) {
+		me, _ := twoLocalUsers(t)
+		withUserMap(t, "authself="+me+"\n")
+		withManagedSettings(t, `{"model":"claude-opus-5-5"}`)
+		withLayoutStore(t)
+		if err := layoutStoreInstance.save(me, Layout{Version: 1, Projects: []Project{{Name: "tv"}}}); err != nil {
+			t.Fatal(err)
+		}
+		f := newFakeT3()
+		f.has = map[string]bool{me: true}
+		f.project = t3client.Project{ID: "p1"}
+		f.launch = t3client.Launched{ThreadID: "mcp:new", ProjectID: "p1"}
+		p := withT3(t, f)
+		c := &clock{t: time.Unix(1_800_000_000, 0)}
+		p.now = c.now
+		p.changed = nil
+		p.poll(me)
+
+		w := httptest.NewRecorder()
+		handleT3Create(w, sessionReq(http.MethodPost, "/sessions/t3", `{"dir":"/srv/a","prompt":"hi","project":"tv"}`, "authself"))
+		if w.Code != http.StatusCreated {
+			t.Fatalf("status = %d (%s)", w.Code, w.Body)
+		}
+		// T3's read side lags: the open list leaves the thread out and a read
+		// says thread_not_found.
+		c.advance(time.Second)
+		p.poll(me)
+		if got := listedIDs(t, p, me); strings.Join(got, ",") != "mcp:new" {
+			t.Fatalf("list = %q, want the launch kept", got)
+		}
+		l, _ := layoutStoreInstance.load(me)
+		if strings.Join(l.Projects[0].Sessions, ",") != t3client.Alias("mcp:new") {
+			t.Fatalf("layout = %+v, want the launch kept in tv", l.Projects)
+		}
+		if got := rowNames(p.rows(me, nil)); strings.Join(got, ",") != "mcp:new" {
+			t.Fatalf("rows = %q, want the launch", got)
+		}
+
+		// Past the grace a thread T3 still does not know leaves, once T3 has
+		// said so t3GoneAfter times in a row.
+		c.advance(t3LaunchGrace)
+		for range t3GoneAfter {
+			p.poll(me)
+		}
+		if got := listedIDs(t, p, me); len(got) != 0 {
+			t.Fatalf("list = %q, want the unknown thread gone after the grace", got)
+		}
+	})
+}
+
+func TestT3ActAsList(t *testing.T) {
+	t.Run("mode.admin-act-as: an act-as list carries the target's t3.url", func(t *testing.T) {
+		admin, other := actAsFixture(t)
+		withLayoutStore(t)
+		oldP, oldS := projectStoreInstance, shareStoreInstance
+		projectStoreInstance = newProjectStore(t.TempDir() + "/projects.json")
+		shareStoreInstance = newShareStore(t.TempDir() + "/shares.json")
+		t.Cleanup(func() { projectStoreInstance, shareStoreInstance = oldP, oldS })
+		oldCache := sessionsCacheInstance
+		sessionsCacheInstance = newSessionsCache(sessionsTTL)
+		t.Cleanup(func() { sessionsCacheInstance = oldCache })
+		withTmuxStub(t, "exit 1")
+
+		f := newFakeT3()
+		f.has = map[string]bool{admin: true, other: true}
+		f.locs = map[string]t3client.Location{
+			admin: {User: admin, EnvironmentID: "env-admin", Host: "t3-admin.example.test"},
+			other: {User: other, EnvironmentID: "env-other", Host: "t3-other.example.test"},
+		}
+		f.userThreads = map[string][]t3client.Thread{
+			admin: {thread("mcp:mine", "Mine", "idle")},
+			other: {thread("mcp:theirs", "Theirs", "idle")},
+		}
+		p := withT3(t, f)
+		p.poll(admin)
+		p.poll(other)
+
+		w := httptest.NewRecorder()
+		handleSessions(w, sessionReq(http.MethodGet, "/sessions?as="+other, "", "adminauth"))
+		var rows []Session
+		if err := json.Unmarshal(w.Body.Bytes(), &rows); err != nil {
+			t.Fatalf("body %q: %v", w.Body, err)
+		}
+		if len(rows) != 1 || rows[0].T3 == nil || rows[0].T3.URL != "https://t3-other.example.test/env-other/mcp%3Atheirs" {
+			t.Fatalf("act-as rows = %s, want the target's thread on the target's host", w.Body)
+		}
+	})
 }

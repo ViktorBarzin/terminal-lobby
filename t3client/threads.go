@@ -66,6 +66,76 @@ func (c *Client) ListThreads(ctx context.Context, user string) ([]Thread, error)
 	return all, err
 }
 
+// Admit is the lobby list's membership rule for a thread seen in T3
+// (list.people-threads-only, list.cutover-open-only): a person started it, it
+// is not a subagent, and T3 has not settled it. A thread the lobby launched
+// joins the list without asking this.
+func Admit(t Thread) bool {
+	return t.CreatedBy == "user" && !t.Settled && t.RelationshipToParent != "subagent"
+}
+
+// AdmitAtCutover is the rule for the open threads a user's list starts
+// with (list.cutover-open-only): every open top-level thread a person or the
+// lobby started, which is what the lobby listed before the list existed. T3
+// records a thread the lobby launched over MCP as an agent's, with an id
+// starting "mcp:", and an imported session as "system". A scheduled task's
+// run thread is also an agent's and top-level, but its id starts "thread:"
+// (all 373 of wizard's on 2026-12-21): it stays off the list, because closing
+// it here would archive the thread the task reuses (list.people-threads-only).
+func AdmitAtCutover(t Thread) bool {
+	if t.Settled || t.ParentThreadID != "" || t.RelationshipToParent == "subagent" {
+		return false
+	}
+	return t.CreatedBy != "agent" || strings.HasPrefix(t.ThreadID, "mcp:")
+}
+
+// KnownCreator reports whether createdBy is a value the lobby's rules know:
+// "user" (a person), "agent" (an agent or the lobby's own launch) or
+// "system" (an import). The lobby counts the other values it sees, so a T3
+// release that renames the field shows up before people miss their threads
+// (adapter.upgrade-free).
+func KnownCreator(createdBy string) bool {
+	switch createdBy {
+	case "user", "agent", "system":
+		return true
+	}
+	return false
+}
+
+// ThreadMeta is one thread as t3_thread_read reports it: the list row's
+// fields plus whether the thread is archived, which no list row carries,
+// since an archived thread is left out of every list.
+type ThreadMeta struct {
+	Thread
+	Archived bool `json:"archived"`
+}
+
+// ErrThreadGone is ThreadInfo's answer for a thread T3 no longer has.
+var ErrThreadGone = errors.New("t3client: thread is gone")
+
+// ThreadInfo reads one thread's state, settled or not, with the smallest
+// read T3 allows: one item cut to one character. A thread T3 does not know
+// is ErrThreadGone.
+func (c *Client) ThreadInfo(ctx context.Context, user, threadID string) (ThreadMeta, error) {
+	raw, err := c.Read(ctx, user, threadID, ReadOptions{Limit: 1, MaxCharsPerItem: 1})
+	if IsToolError(err, "thread_not_found") {
+		return ThreadMeta{}, ErrThreadGone
+	}
+	if err != nil {
+		return ThreadMeta{}, err
+	}
+	var out struct {
+		Thread *ThreadMeta `json:"thread"`
+	}
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return ThreadMeta{}, fmt.Errorf("t3client: t3_thread_read: %w", err)
+	}
+	if out.Thread == nil || out.Thread.ThreadID == "" {
+		return ThreadMeta{}, errors.New("t3client: t3_thread_read returned no thread")
+	}
+	return *out.Thread, nil
+}
+
 // pages calls a cursor-paged tool until nextCursor is null. T3 sends the
 // cursor as a non-negative integer offset. each decodes a page and returns
 // its nextCursor.

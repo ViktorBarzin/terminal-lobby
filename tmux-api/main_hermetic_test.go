@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"terminal-lobby/authuser"
+	"terminal-lobby/sessionio"
 )
 
 // TestMain keeps the suite hermetic. The gate's default map path is
@@ -35,6 +36,10 @@ func TestMain(m *testing.M) {
 	// The public-link store, so no test reads or writes the box's real
 	// links.json.
 	linkStoreInstance = newLinkStore(filepath.Join(dir, "links.json"))
+	// The layouts and the T3 thread store, so a test that drops a T3 row's
+	// place or reads a thread's transcripts never touches the box's own.
+	layoutStoreInstance = newLayoutStore(filepath.Join(dir, "layout"))
+	t3ThreadStoreInstance = sessionio.NewT3ThreadStore(filepath.Join(dir, "t3threads"), dir)
 	// A guest's watch attach rewraps the owner's tmux bindings
 	// (sessionio.GuardReadOnly). Run for real, it reaches the tmux server of
 	// whoever runs the suite and rewrites their live bindings, and on a runner

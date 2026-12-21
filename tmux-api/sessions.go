@@ -186,7 +186,11 @@ func buildSessionsBody(osUser string) []byte {
 
 	// The user's T3 threads, from the poller's last good result (t3.go). Never
 	// a T3 call here, so a slow T3 cannot hold the list up.
-	result = append(result, t3RowsFor(osUser)...)
+	// annotateViewers above saw only tmux rows; a T3 row's link readers are
+	// counted here.
+	t3 := t3RowsFor(osUser)
+	annotateViewers(osUser, t3)
+	result = append(result, t3...)
 
 	// Preserve the historic "tmux down and nothing to show" signal.
 	if own == nil && len(result) == 0 {

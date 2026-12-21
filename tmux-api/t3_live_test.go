@@ -43,6 +43,8 @@ func TestT3LiveSessionsList(t *testing.T) {
 	getenv := func(k string) string { return env[k] }
 	old := t3PollerInstance
 	t3PollerInstance = newT3Poller(t3ClientAPI{newT3Client(getenv)})
+	t3PollerInstance.list = newT3ListStore(t.TempDir())
+	withLayoutStore(t)
 	t3PollerInstance.changed = func(u string) { sessionsCacheInstance.invalidate(u) }
 	t.Cleanup(func() { t3PollerInstance = old })
 	oldDefaults := t3DefaultUsers

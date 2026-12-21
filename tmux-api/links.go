@@ -38,6 +38,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -46,6 +47,7 @@ import (
 	"unicode"
 
 	"terminal-lobby/sessionio"
+	"terminal-lobby/t3client"
 	"terminal-lobby/telemetry"
 )
 
@@ -59,8 +61,11 @@ type Link struct {
 	Owner          string `json:"owner"`
 	SessionID      string `json:"sessionId"`
 	SessionCreated int64  `json:"sessionCreated"`
-	Note           string `json:"note,omitempty"`
-	CreatedAt      int64  `json:"createdAt"`
+	// T3Thread is the T3 thread a link names instead of a tmux session
+	// (links_t3.go). Exactly one of SessionID and T3Thread is set.
+	T3Thread  string `json:"t3Thread,omitempty"`
+	Note      string `json:"note,omitempty"`
+	CreatedAt int64  `json:"createdAt"`
 	// ExpiresAt is a unix second; 0 means until revoked.
 	ExpiresAt int64 `json:"expiresAt"`
 	// Transcripts are the Claude transcripts the session wrote while this link
@@ -70,6 +75,11 @@ type Link struct {
 	Title string `json:"title,omitempty"`
 	// EndedAt is when the session ended, 0 while it runs.
 	EndedAt int64 `json:"endedAt,omitempty"`
+	// Frozen is, for an ended T3 link, how many lines of each transcript it
+	// shows: a T3 thread brought back resumes the same Claude session and
+	// writes on in the same file (share.t3-archived-frozen). Nil shows every
+	// line.
+	Frozen []int `json:"frozen,omitempty"`
 }
 
 // LinkSet is the whole link document.
@@ -221,13 +231,18 @@ func validateLinkSet(ls LinkSet) error {
 		if len(l.TokenHash) != 64 {
 			return fmt.Errorf("invalid token hash on link %s", l.ID)
 		}
-		if !sessionNameRe.MatchString(l.Owner) || !sessionIDRe.MatchString(l.SessionID) {
+		tmuxRef := l.T3Thread == "" && sessionIDRe.MatchString(l.SessionID)
+		t3Ref := l.SessionID == "" && sessionio.ValidT3ThreadID(l.T3Thread)
+		if !sessionNameRe.MatchString(l.Owner) || !(tmuxRef || t3Ref) {
 			return fmt.Errorf("invalid link ref on %s", l.ID)
 		}
 		for _, p := range l.Transcripts {
 			if !filepath.IsAbs(p) || filepath.Ext(p) != ".jsonl" {
 				return fmt.Errorf("invalid transcript path on link %s", l.ID)
 			}
+		}
+		if l.Frozen != nil && (len(l.Frozen) != len(l.Transcripts) || slices.ContainsFunc(l.Frozen, func(n int) bool { return n < 0 })) {
+			return fmt.Errorf("invalid frozen line counts on link %s", l.ID)
 		}
 	}
 	return nil
@@ -379,6 +394,7 @@ func listLinks(w http.ResponseWriter, osUser string) {
 	}
 	noteLinkTranscripts(osUser, live)
 	pruneLinks(osUser, live)
+	syncT3Links(osUser)
 	ls, err := linkStoreInstance.load()
 	if err != nil {
 		logAndFail(w, "link load for %s failed: %v", osUser, err)
@@ -387,6 +403,10 @@ func listLinks(w http.ResponseWriter, osUser string) {
 	out := []LinkView{}
 	for _, l := range ls.Links {
 		if l.Owner != osUser {
+			continue
+		}
+		if l.T3Thread != "" {
+			out = append(out, viewOf(l, liveSession{Name: t3client.Alias(l.T3Thread), Title: l.Title}))
 			continue
 		}
 		if l.EndedAt != 0 {
@@ -434,36 +454,42 @@ func createLink(w http.ResponseWriter, r *http.Request, osUser string) {
 		http.Error(w, "invalid lifetime: 1h, 24h, 7d or never", http.StatusBadRequest)
 		return
 	}
-	live, err := listLiveSessions(osUser)
-	if err != nil {
-		logAndFail(w, "link create for %s failed: %v", osUser, err)
-		return
-	}
-	// Only your OWN running session (decision 1). listLiveSessions reads the
-	// caller's own tmux server, so a session shared with you is not in it.
-	s, ok := findLiveByName(live, name)
-	if !ok {
-		http.Error(w, "no such running session", http.StatusNotFound)
-		return
-	}
-	// A link shares a conversation, so a session with none (a plain shell)
-	// has nothing to share (ADR-0041).
-	if s.Transcript == "" {
-		http.Error(w, "this session is not running Claude, so it has no conversation to share", http.StatusConflict)
-		return
+	var l Link
+	var s liveSession
+	if t3client.IsAlias(name) {
+		// Only your own T3 thread: threadFor reads the caller's own list.
+		if l, s, ok = newT3Link(w, osUser, name); !ok {
+			return
+		}
+	} else {
+		live, err := listLiveSessions(osUser)
+		if err != nil {
+			logAndFail(w, "link create for %s failed: %v", osUser, err)
+			return
+		}
+		// Only your OWN running session (decision 1). listLiveSessions reads the
+		// caller's own tmux server, so a session shared with you is not in it.
+		if s, ok = findLiveByName(live, name); !ok {
+			http.Error(w, "no such running session", http.StatusNotFound)
+			return
+		}
+		// A link shares a conversation, so a session with none (a plain shell)
+		// has nothing to share (ADR-0041).
+		if s.Transcript == "" {
+			http.Error(w, "this session is not running Claude, so it has no conversation to share", http.StatusConflict)
+			return
+		}
+		l = Link{SessionID: s.ID, SessionCreated: s.Created, Title: titleOrName(s)}
+		l.appendTranscript(s.Transcript)
 	}
 	now := linkNow()
 	token := randomToken(16)
-	l := Link{
-		ID: newLinkID(), TokenHash: hashToken(token), Owner: osUser,
-		SessionID: s.ID, SessionCreated: s.Created,
-		Note: cleanNote(body.Note), CreatedAt: now.Unix(), Title: titleOrName(s),
-	}
-	l.appendTranscript(s.Transcript)
+	l.ID, l.TokenHash, l.Owner = newLinkID(), hashToken(token), osUser
+	l.Note, l.CreatedAt = cleanNote(body.Note), now.Unix()
 	if d > 0 {
 		l.ExpiresAt = now.Add(d).Unix()
 	}
-	err = linkStoreInstance.update(func(ls *LinkSet) error {
+	err := linkStoreInstance.update(func(ls *LinkSet) error {
 		n := 0
 		for _, o := range ls.Links {
 			if o.Owner == osUser {
@@ -484,7 +510,7 @@ func createLink(w http.ResponseWriter, r *http.Request, osUser string) {
 		logAndFail(w, "link create for %s failed: %v", osUser, err)
 		return
 	}
-	log.Printf("link: %s created link %s to %s (%s), expires %d", osUser, l.ID, s.Name, s.ID, l.ExpiresAt)
+	log.Printf("link: %s created link %s to %s (%s%s), expires %d", osUser, l.ID, s.Name, l.SessionID, l.T3Thread, l.ExpiresAt)
 	events.EmitContext(r.Context(), "link.created", osUser, telemetry.Attrs{"tl.session": s.Name, "tl.kind": ttl})
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
@@ -528,6 +554,19 @@ func revokeSessionLinks(w http.ResponseWriter, r *http.Request, osUser string) {
 	name := strings.TrimSpace(r.URL.Query().Get("session"))
 	if !sessionNameRe.MatchString(name) {
 		http.Error(w, "session required", http.StatusBadRequest)
+		return
+	}
+	if t3client.IsAlias(name) {
+		n, err := revokeLinks(func(l Link) bool {
+			return l.Owner == osUser && l.T3Thread != "" && t3client.Alias(l.T3Thread) == name
+		})
+		if err != nil {
+			logAndFail(w, "link revoke for %s failed: %v", osUser, err)
+			return
+		}
+		events.EmitContext(r.Context(), "link.revoked", osUser, telemetry.Attrs{"tl.session": name, "tl.kind": "session"})
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]int{"revoked": n})
 		return
 	}
 	live, err := listLiveSessions(osUser)
@@ -590,9 +629,10 @@ func revokeLinks(match func(Link) bool) (int, error) {
 // with its session. live must be a successful reading.
 func pruneLinks(owner string, live []liveSession) {
 	now := linkNow()
+	// A T3 link is never gone by tmux's reading; syncT3Links ends it.
 	gone := func(l Link) bool {
 		_, ok := findLiveByID(live, l.SessionID, l.SessionCreated)
-		return l.EndedAt == 0 && !ok
+		return l.T3Thread == "" && l.EndedAt == 0 && !ok
 	}
 	if _, err := revokeLinks(func(l Link) bool {
 		if l.Owner != owner {
@@ -651,6 +691,9 @@ func sweepLinksOnce() {
 		}
 	}
 	for owner := range owners {
+		// T3 links need no tmux, so a tmux that does not answer holds them up
+		// in nothing.
+		syncT3Links(owner)
 		live, err := listLiveSessions(owner)
 		if err != nil {
 			continue // unknown is not ended: keep everything until a clean read
@@ -737,6 +780,11 @@ func resolveLink(match func(Link) bool) (Link, liveSession, bool) {
 	}
 	if l.EndedAt != 0 {
 		return l, liveSession{}, true
+	}
+	if l.T3Thread != "" {
+		// The sweep keeps a T3 link's transcripts current and ends it; a
+		// thread that left the list writes nothing more meanwhile.
+		return l, liveSession{Name: t3client.Alias(l.T3Thread), Title: l.Title}, true
 	}
 	live, err := listLiveSessions(l.Owner)
 	if err != nil {
