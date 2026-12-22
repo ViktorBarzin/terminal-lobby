@@ -1128,6 +1128,19 @@ T3 thread. Distinct from the lobby's **Guest**, which drives a tmux session.
 _Avoid_: guest link (ambiguous with the lobby's own), share link (a public
 link is read-only)
 
+**T3 project**:
+A folder registered with a user's T3 server. Each **T3 thread** works in one,
+and the agent reads that folder's instructions file. One folder makes one T3
+project. Not a lobby **Project**: a lobby Project is a group a person makes by
+hand and needs no folder, so every session in it may run in the same one.
+_Avoid_: project, unqualified, when the lobby's own could be meant
+
+**T3 thread group**:
+A named group of **T3 threads** that a person makes by hand, with an icon and
+a colour, independent of folders. T3 shows each group as a heading in its
+sidebar. The T3 feature closest to a lobby **Project**.
+_Avoid_: T3 project (that is a folder), workspace
+
 **Parity checklist**:
 `specs/002-t3-mode/t3-features.md`, the list of every T3 route, keybinding
 command, thread action and browser capability, with its results file
