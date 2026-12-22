@@ -21,7 +21,7 @@ Lobby 0.142.38 against T3 v0.1.17-nightly.20261218.6412, headless Chrome 145, na
 
 Differences found:
 
-1. "Open in T3 app" on a desktop left the lobby tab unresponsive. Fixed: the app link now goes through a hidden frame on a desktop (`frontend-v2/src/lib/t3-open.ts`, `launchApp`).
+1. "Open in T3 app" on a desktop left the lobby tab unresponsive in headless Chrome: row clicks stopped selecting, even after a reload, and only a new tab worked. Launching the app link through a hidden frame (`frontend-v2/src/lib/t3-open.ts`, `launchApp`, lobby 0.142.40) did not change that on 2026-12-22, so the likely cause is headless Chrome's external-protocol prompt, which it can never show. Not yet checked in a real desktop Chrome.
 2. Notifications are refused in any cross-origin frame (`cap.notifications`).
 3. Browser permissions belong to the lobby's address inside the pane, so a permission granted to T3's own address asks once more there.
 4. Archiving a thread removes its lobby row; unarchiving it in T3 does not bring the row back (`list.stays-until-closed`).
