@@ -87,6 +87,19 @@ func TestBoxText(t *testing.T) {
 	}
 }
 
+// A prompt recalled from history under a "History N/M" rule was sent before:
+// nobody typed it, so it is no draft. Read as one it came back into the Text
+// box as a stale question (switch record 2026-12-22).
+func TestBoxTextLeavesOutAHistoryRecall(t *testing.T) {
+	recalled := "\x1b[38;5;244m─── History 100/100 ────────────────\x1b[39m\n" +
+		"\x1b[39m❯ reply with the single word ok\x1b[7m \x1b[27m\n" +
+		"\x1b[38;5;244m────────────────\n"
+	got, ok := BoxText("history\n" + recalled)
+	if got != "" || !ok {
+		t.Errorf("BoxText = %q, %v; want \"\", true", got, ok)
+	}
+}
+
 // The line is emptied after a Text send only while it holds what the Text box
 // took from it: a wrap or a space the box drew does not matter, a word typed
 // since in the Terminal does.

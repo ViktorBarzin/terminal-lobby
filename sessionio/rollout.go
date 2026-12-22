@@ -87,13 +87,21 @@ func BoxDraft(styled string) (draft, ok bool) {
 // there is a box at all: every row down to the rule that closes it, each row's
 // wrap indent dropped and the rows joined by a space, and dimmed text left out.
 // Claude wraps a long draft at a word, so the space is where the wrap was.
+// A prompt recalled from history (historyRule above the box) was sent before,
+// so it reads as an empty box: taken as a draft, an Up pressed or scrolled in
+// the Terminal put an answered question back into the Text box (switch record
+// 2026-12-22).
 func BoxText(styled string) (string, bool) {
 	lines := strings.Split(styled, "\n")
 	for i := len(lines) - 1; i > 0; i-- {
 		line := strings.TrimPrefix(lines[i], "\x1b[39m")
 		rest, found := strings.CutPrefix(line, promptMark)
-		if !found || !isBoxRule(sgrRe.ReplaceAllString(lines[i-1], "")) {
+		above := sgrRe.ReplaceAllString(lines[i-1], "")
+		if !found || !isBoxRule(above) {
 			continue
+		}
+		if historyRule.MatchString(above) {
+			return "", true
 		}
 		rows := []string{undimmed(rest)}
 		for j := i + 1; j < len(lines) && !isBoxRule(sgrRe.ReplaceAllString(lines[j], "")); j++ {

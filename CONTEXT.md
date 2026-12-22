@@ -1177,7 +1177,8 @@ _Avoid_: switch log, screen capture (a capture is the Copy key's)
 
 **Terminal draft**:
 Words typed on Claude's input line in the Terminal and not yet sent. The
-**Text view** reads them (GET /pane?draft=1, the dim suggestion left out) each
+**Text view** reads them (GET /pane?draft=1, the dim suggestion and a prompt
+recalled from history left out) each
 time it comes on screen and puts them in its own box while that box is empty,
 a stored file's path as a chip. It offers the same words once: cleared from
 the box, they stay out, remembered per session in the browser. A send from
