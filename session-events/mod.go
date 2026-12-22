@@ -224,6 +224,9 @@ type modConn struct {
 	settling bool
 	// planPolls are the plans whose menu watchPlan is reading off the pane.
 	planPolls map[*modDialog]bool
+	// idleCompactT is the t of the newest idle_compact event logged, so a
+	// resent batch logs its outcome once (takeIdleCompact).
+	idleCompactT int64
 }
 
 // alive reports whether the mod is still there to keep the session's state
@@ -288,6 +291,9 @@ type modHub struct {
 	// t3 keeps the transcripts each T3 thread's Claude wrote, for public
 	// links on T3 threads (t3Hello). nil records nothing.
 	t3 *sessionio.T3ThreadStore
+	// idleCompact is the machine-wide idle-compaction setting, sent in each
+	// hello reply (idlecompact.go). The zero value, in tests, is off.
+	idleCompact idleCompactConfig
 }
 
 func newModHub(rg *registry, stamp sessionio.Options) *modHub {
@@ -476,7 +482,7 @@ func (h *modHub) handleHello() http.HandlerFunc {
 			return
 		}
 		token, history := h.hello(who, b)
-		writeJSON(w, map[string]any{"token": token, "history": history})
+		writeJSON(w, map[string]any{"token": token, "history": history, "idleCompact": h.idleCompact.mod()})
 	}
 }
 
@@ -850,6 +856,11 @@ func (c *modConn) apply(evs []sessionio.ModEvent) {
 	c.applyMu.Lock()
 	defer c.applyMu.Unlock()
 	h := c.hub
+	// Idle-compaction outcomes are logged and go no further: they are not
+	// part of the conversation or its state. They are taken out before the
+	// return below, so a Claude that does not hold its session still has
+	// its outcome logged.
+	evs = c.takeIdleCompact(evs)
 	c.mu.Lock()
 	ls, sid, stamps, newMod := c.ls, c.sid, c.stamps, c.instance != ""
 	c.mu.Unlock()
@@ -1013,6 +1024,31 @@ func (c *modConn) source() *sessionio.FileSource {
 		return nil
 	}
 	return c.ls.fs
+}
+
+// takeIdleCompact logs the batch's idle_compact events and returns the rest.
+// A batch resent after its POST outlived the mod's fetch cap carries the
+// same events again, so an outcome no newer than the last one logged is
+// skipped.
+func (c *modConn) takeIdleCompact(evs []sessionio.ModEvent) []sessionio.ModEvent {
+	rest := evs[:0:0]
+	for _, ev := range evs {
+		if ev.Type != sessionio.ModIdleCompactEvent {
+			rest = append(rest, ev)
+			continue
+		}
+		c.mu.Lock()
+		seen := ev.T <= c.idleCompactT
+		if !seen {
+			c.idleCompactT = ev.T
+		}
+		user, session := c.user, c.session
+		c.mu.Unlock()
+		if !seen {
+			emitIdleCompact(user, session, "claude", ev.Outcome, ev.Tokens, ev.Reason)
+		}
+	}
+	return rest
 }
 
 func (c *modConn) sessionName() string {

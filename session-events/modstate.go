@@ -310,7 +310,11 @@ func (s *stampState) apply(ev sessionio.ModEvent, now time.Time) stampWrite {
 		// The mod's whole view at one moment replaces what was folded from
 		// edges before it. A dialog it still lists keeps the body it came
 		// with; one it does not list is over.
-		s.turnOpen = ev.Running || ev.Compacting
+		// The mod's idle compaction is outside any turn (compact.silent): read
+		// as one, it would push the last turn again when it ended and show the
+		// session working in the sidebar. A person's /compact keeps the
+		// session running (L-F10).
+		s.turnOpen = ev.Running || (ev.Compacting && !ev.IdleCompacting)
 		s.tool = ev.Tool
 		s.agents = ev.Agents
 		s.asks = s.asks[:0:0]

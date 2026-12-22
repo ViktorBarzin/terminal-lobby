@@ -20,12 +20,46 @@ func TestEmittedNamesAreCatalogued(t *testing.T) {
 		{"skill.edited", "skills-api/handlers.go, the skill editor's write"},
 		{"watch.switched", "frontend-v2/src/store/watchmode.ts saveWatch, via the browser intake"},
 		{"notify.tap", "frontend-v2/public/sw.js notificationclick, via the browser intake"},
+		// compact.logs-each-run: one record per idle-compaction outcome.
+		{"session.idle_compacted", "session-events/idlecompact.go (claude, pi)"},
+		{"session.idle_compact_skipped", "session-events/idlecompact.go (claude, pi)"},
+		{"session.idle_compact_failed", "session-events/idlecompact.go (claude, pi)"},
 	}
 	for _, e := range emitted {
 		if !IsKnown(e.name) {
 			t.Errorf("%q is emitted from %s but is not in the catalog, so Emit drops it", e.name, e.site)
 		}
 	}
+}
+
+// Idle compaction logs one record per outcome (specs/003-idle-compaction). The
+// lobby causes these, not a person, so they reach the journal and Loki but are
+// not Product events.
+func TestIdleCompactEvents(t *testing.T) {
+	t.Run("compact.logs-each-run: the three outcome names are catalogued and are not product events", func(t *testing.T) {
+		for _, name := range []string{"session.idle_compacted", "session.idle_compact_skipped", "session.idle_compact_failed"} {
+			if !IsKnown(name) {
+				t.Errorf("%q is not in the catalog, so Emit drops it", name)
+			}
+			if _, ok := productNames[name]; ok {
+				t.Errorf("%q is a product event; the lobby causes it, not a person", name)
+			}
+		}
+	})
+	t.Run("compact.logs-each-run: an outcome record carries the session, harness, tokens and reason", func(t *testing.T) {
+		c := &capture{}
+		New("session-events", "v1", c).Emit("session.idle_compact_skipped", "emo", Attrs{
+			"tl.session": "ha-updates", "tl.harness": "claude", "tl.tokens": 152000, "tl.reason": "below-threshold",
+		})
+		if len(c.lines) != 1 {
+			t.Fatalf("want one record, got %q", c.lines)
+		}
+		for _, want := range []string{`"session.idle_compact_skipped"`, `"tl.session":"ha-updates"`, `"tl.harness":"claude"`, `"tl.tokens":152000`, `"tl.reason":"below-threshold"`, `emo`} {
+			if !strings.Contains(c.lines[0], want) {
+				t.Errorf("record %q lacks %s", c.lines[0], want)
+			}
+		}
+	})
 }
 
 // The browser intake takes event names from a tab, so a name it accepts has to

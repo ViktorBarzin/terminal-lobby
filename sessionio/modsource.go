@@ -59,6 +59,10 @@ const (
 	// ModCommandFailedEvent says a command the mod acked did not take effect
 	// after all: a prompt a hook dropped, a slash command that failed.
 	ModCommandFailedEvent = "command_failed"
+	// ModIdleCompactEvent is one idle-compaction outcome (mod 0.9.0,
+	// specs/003-idle-compaction): Outcome, Tokens and Reason. session-events
+	// logs it as a TLEVENT and never feeds it to the log or the state fold.
+	ModIdleCompactEvent = "idle_compact"
 )
 
 // ModEvent is one event the mod posts. One struct for every type, because the
@@ -100,14 +104,19 @@ type ModEvent struct {
 	Plan         string          `json:"plan,omitempty"`
 	PlanFilePath string          `json:"planFilePath,omitempty"`
 	Input        json.RawMessage `json:"input,omitempty"`
-	// Reason is why a permission prompt asks, or why a bye came (the
-	// engine's SessionEndReason).
+	// Reason is why a permission prompt asks, why a bye came (the engine's
+	// SessionEndReason), or why an idle compaction was skipped or failed.
 	Reason string `json:"reason,omitempty"`
 	By     string `json:"by,omitempty"`
 
 	// bye: the conversation it ends, from mod 0.3.0. A bye still queued when
 	// /clear made a new conversation must not end the new one's connection.
 	Sid string `json:"sid,omitempty"`
+
+	// idle_compact: compacted | skipped | failed, and the context size
+	// before compaction in tokens (0 when unknown). Reason says why.
+	Outcome string `json:"outcome,omitempty"`
+	Tokens  int64  `json:"tokens,omitempty"`
 
 	// model
 	Model  string `json:"model,omitempty"`
@@ -123,6 +132,10 @@ type ModEvent struct {
 	// Compacting says a compaction runs, which keeps the session busy with
 	// no turn open.
 	Compacting bool `json:"compacting,omitempty"`
+	// IdleCompacting says that compaction is the mod's own idle compaction
+	// (specs/003-idle-compaction, compact.silent), which leaves the session's
+	// state alone.
+	IdleCompacting bool `json:"idleCompacting,omitempty"`
 	// Asks are the tool ids of the dialogs open now, oldest first. Their
 	// bodies came in earlier ask, plan and permission events.
 	Asks []string `json:"asks,omitempty"`

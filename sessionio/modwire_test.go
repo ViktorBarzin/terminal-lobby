@@ -45,6 +45,7 @@ func TestEveryGoldenModEventDecodesWithNoKeyLeftOver(t *testing.T) {
 		ModHistoryEvent, ModRowEvent, ModResultEvent, ModTurnStartEvent, ModDeltaEvent, ModTurnEndEvent,
 		ModPromptEvent, ModAskEvent, ModPlanEvent, ModPermissionEvent, ModSettledEvent, ModModelEvent,
 		ModAgentsEvent, ModAckEvent, ModByeEvent, ModSummaryEvent, ModLevelEvent, ModCommandFailedEvent,
+		ModIdleCompactEvent,
 	} {
 		if !types[typ] {
 			t.Errorf("no golden file for %q", typ)
@@ -64,4 +65,26 @@ func TestAFailedCommandIsANoticeInTheLog(t *testing.T) {
 	if !strings.Contains(evs[0].Body, "prompt") || !strings.Contains(evs[0].Body, "a hook refused it") {
 		t.Fatalf("notice = %q, want the op and the reason", evs[0].Body)
 	}
+}
+
+// The mod reports each idle-compaction outcome on its event queue, and
+// session-events turns it into a TLEVENT. The golden is the shape both sides
+// agree on.
+func TestIdleCompactGoldenDecodesToAnOutcome(t *testing.T) {
+	t.Run("compact.logs-each-run: the idle_compact golden carries the outcome, the context size and the reason", func(t *testing.T) {
+		raw, err := os.ReadFile(filepath.Join("..", "testdata", "mod-wire", "idle_compact.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		dec := json.NewDecoder(bytes.NewReader(raw))
+		dec.DisallowUnknownFields()
+		var ev ModEvent
+		if err := dec.Decode(&ev); err != nil {
+			t.Fatal(err)
+		}
+		want := ModEvent{Type: ModIdleCompactEvent, T: 1790900000000, Outcome: "skipped", Tokens: 152000, Reason: "below-threshold"}
+		if ev.Type != want.Type || ev.T != want.T || ev.Outcome != want.Outcome || ev.Tokens != want.Tokens || ev.Reason != want.Reason {
+			t.Fatalf("decoded %+v, want %+v", ev, want)
+		}
+	})
 }

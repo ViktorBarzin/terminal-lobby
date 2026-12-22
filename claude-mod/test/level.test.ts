@@ -76,6 +76,17 @@ test('a main turn end clears the tools it left in flight', () => {
   assert.equal(snap(lv).tool, '');
 });
 
+test('compact.silent: the mod idle compaction is marked on the level, and only it', () => {
+  const { lv } = tracked();
+  lv.compacting(true, true);
+  assert.equal(snap(lv).compacting, true);
+  assert.equal(snap(lv).idleCompacting, true);
+  lv.compacting(false);
+  assert.equal(snap(lv).idleCompacting, undefined);
+  lv.compacting(true);
+  assert.equal(snap(lv).idleCompacting, undefined);
+});
+
 test('compaction shows in the level while it runs', () => {
   const { lv } = tracked();
   lv.compacting(true);

@@ -38,6 +38,17 @@ What it does, in short:
 - Asks haiku for a short title on the first prompt the lobby sends into a fresh
   conversation, and sends it as a `summary` event. Claude Code titles only
   prompts somebody typed.
+- Compacts a quiet conversation of 100k tokens or more 5 minutes before its
+  one-hour prompt cache expires, at most once between two turns, and sends
+  each outcome as an `idle_compact` event (`hooks/lib/idlecompact.ts`,
+  [spec](../specs/003-idle-compaction/spec.md)). The hello reply's
+  `idleCompact` turns it on; a reply without it, or a 5-minute cache, leaves
+  it off. A turn that ends with a background shell, Monitor or agent still
+  running keeps the conversation busy until the next turn ends with none.
+  An interrupted, denied or failed turn lists no background work and keeps
+  what the last turn end listed; a background shell or Monitor started in
+  that turn goes unseen, since the session's idle state sees a background
+  agent but not a background shell.
 - In a Claude that T3 started (`T3CODE_THREAD_ID` set, no tmux pane), sends
   only a hello naming the thread and the transcript, once per conversation
   as its transcript appears (`hooks/lib/t3hello.ts`), so a public link to the
@@ -54,6 +65,7 @@ What it does, in short:
 | `hooks/state.d.ts` | the types contract: what the mod keeps in `$.state` |
 | `hooks/lib/wire.ts` | the wire's event types, mirroring Go's json tags; `MOD_VERSION` |
 | `hooks/lib/link.ts` | hello, the events sender and the command poll, with injected I/O |
+| `hooks/lib/idlecompact.ts` | when an idle session is compacted before its prompt cache expires, and the outcome it reports |
 | `hooks/lib/t3hello.ts` | the one-way hello of a Claude that T3 started: which thread, which transcript |
 | `hooks/lib/queue.ts` | the outgoing queue: delta merging, one level, and the cap |
 | `hooks/lib/level.ts` | the main turn, tool, compaction, open dialogs and workflow runs, as the `level` event sends them |

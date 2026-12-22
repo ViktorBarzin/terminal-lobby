@@ -20,7 +20,7 @@ func postPiUsage(t *testing.T, rec spendRecorder, remote, body string) *httptest
 	w := httptest.NewRecorder()
 	r := httptest.NewRequest("POST", "/hooks/pi-usage", strings.NewReader(body))
 	r.RemoteAddr = remote
-	localhostOnly(handlePiUsage(rec))(w, r)
+	localhostOnly(handlePiUsage(rec, idleCompactConfig{}))(w, r)
 	return w
 }
 
@@ -35,8 +35,8 @@ func TestPiUsageIsLoopbackOnly(t *testing.T) {
 		remote string
 		want   int
 	}{
-		{"127.0.0.1:5000", http.StatusNoContent},
-		{"[::1]:5000", http.StatusNoContent},
+		{"127.0.0.1:5000", http.StatusOK},
+		{"[::1]:5000", http.StatusOK},
 		{"192.168.1.40:5000", http.StatusForbidden},
 		{"203.0.113.7:5000", http.StatusForbidden},
 	} {
@@ -44,7 +44,7 @@ func TestPiUsageIsLoopbackOnly(t *testing.T) {
 		if w := postPiUsage(t, rec, tc.remote, piReading); w.Code != tc.want {
 			t.Errorf("%s: code %d, want %d (%s)", tc.remote, w.Code, tc.want, w.Body.String())
 		}
-		if tc.want != http.StatusNoContent && len(rec.got) != 0 {
+		if tc.want != http.StatusOK && len(rec.got) != 0 {
 			t.Errorf("%s: a refused request recorded a reading", tc.remote)
 		}
 	}
@@ -52,8 +52,8 @@ func TestPiUsageIsLoopbackOnly(t *testing.T) {
 
 func TestPiUsageRecordsAReadingAsPi(t *testing.T) {
 	rec := &memRecorder{}
-	if w := postPiUsage(t, rec, "127.0.0.1:5000", piReading); w.Code != http.StatusNoContent {
-		t.Fatalf("code %d, want 204 (%s)", w.Code, w.Body.String())
+	if w := postPiUsage(t, rec, "127.0.0.1:5000", piReading); w.Code != http.StatusOK {
+		t.Fatalf("code %d, want 200 (%s)", w.Code, w.Body.String())
 	}
 	if len(rec.got) != 1 {
 		t.Fatalf("recorded %d readings, want 1", len(rec.got))
@@ -119,7 +119,7 @@ func TestPiUsageRejectsWhatCannotBeStored(t *testing.T) {
 func TestPiUsageKeepsTheSpendOfAnOddModel(t *testing.T) {
 	rec := &memRecorder{}
 	body := strings.Replace(piReading, `anthropic/claude-opus-5`, `<b>odd</b>`, 1)
-	if w := postPiUsage(t, rec, "127.0.0.1:5000", body); w.Code != http.StatusNoContent {
+	if w := postPiUsage(t, rec, "127.0.0.1:5000", body); w.Code != http.StatusOK {
 		t.Fatalf("code %d (%s)", w.Code, w.Body.String())
 	}
 	if len(rec.got) != 1 || rec.got[0].Model != "" || rec.got[0].CostUSD != 0.4125 {
@@ -150,7 +150,7 @@ func TestPiUsageRouteIsGated(t *testing.T) {
 	if line == "" {
 		t.Fatal("main.go does not register POST /hooks/pi-usage")
 	}
-	for _, want := range []string{"localhostOnly(", "peerOwnsClaim(", "handlePiUsage(spend)"} {
+	for _, want := range []string{"localhostOnly(", "peerOwnsClaim(", "handlePiUsage(spend, idleCompact)"} {
 		if !strings.Contains(line, want) {
 			t.Errorf("POST /hooks/pi-usage lacks %s:\n%s", want, line)
 		}
@@ -168,12 +168,12 @@ func TestPiUsageRouteIsGated(t *testing.T) {
 func TestPiUsageReachesTheOnDiskStore(t *testing.T) {
 	store := spendstore.New(t.TempDir())
 	for i := 0; i < 3; i++ {
-		if w := postPiUsage(t, store, "127.0.0.1:5000", piReading); w.Code != http.StatusNoContent {
+		if w := postPiUsage(t, store, "127.0.0.1:5000", piReading); w.Code != http.StatusOK {
 			t.Fatalf("post %d: code %d (%s)", i, w.Code, w.Body.String())
 		}
 	}
 	later := strings.Replace(piReading, `0.4125`, `0.5`, 1)
-	if w := postPiUsage(t, store, "127.0.0.1:5000", later); w.Code != http.StatusNoContent {
+	if w := postPiUsage(t, store, "127.0.0.1:5000", later); w.Code != http.StatusOK {
 		t.Fatalf("later post: code %d", w.Code)
 	}
 	doc, err := store.Load("wizard")

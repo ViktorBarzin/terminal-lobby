@@ -41,8 +41,9 @@ const full: { [K in ModEventType]: Required<Extract<ModEvent, { type: K }>> } = 
   command_failed: { type: 'command_failed', t: 1, id: 'c', op: 'prompt', error: 'e' },
   summary: { type: 'summary', t: 1, text: 'x' },
   bye: { type: 'bye', t: 1, reason: 'clear', sid: 's' },
+  idle_compact: { type: 'idle_compact', t: 1, outcome: 'skipped', tokens: 1, reason: 'below-threshold' },
   level: {
-    type: 'level', t: 1, running: true, compacting: false, tool: '', agents: [], asks: [], reply: { t: 1, text: 'r' },
+    type: 'level', t: 1, running: true, compacting: false, idleCompacting: true, tool: '', agents: [], asks: [], reply: { t: 1, text: 'r' },
     notice: { t: 1, text: 'n' },
   },
 };

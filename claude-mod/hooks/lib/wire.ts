@@ -12,7 +12,7 @@ import type {
 // run an old copy (fixed by restarting them). .claude-plugin/plugin.json says
 // the same; test/version.test.ts keeps them equal and asks for a bump when
 // hooks/ changed.
-export const MOD_VERSION = '0.8.0';
+export const MOD_VERSION = '0.9.0';
 
 export type AgentStatus = 'pending' | 'running' | 'waiting' | 'idle' | 'completed' | 'failed' | 'killed';
 
@@ -83,6 +83,9 @@ export type LevelEvent = {
   t: number;
   running: boolean;
   compacting: boolean;
+  // The compaction running is the mod's own idle compaction
+  // (compact.silent); left out otherwise.
+  idleCompacting?: boolean;
   tool: string;
   agents: ModAgent[];
   asks: string[];
@@ -93,10 +96,17 @@ export type LevelEvent = {
   notice?: TerminalLobbyText;
 };
 
+// One idle compaction's outcome (lib/idlecompact.ts, 0.9.0): `tokens` is the
+// context size before, 0 when unknown; `reason` says why a run was skipped
+// (one of a closed set) or what failed, and is absent on `compacted`.
+export type IdleCompactEvent = {
+  type: 'idle_compact'; t: number; outcome: 'compacted' | 'skipped' | 'failed'; tokens: number; reason?: string;
+};
+
 export type ModEvent =
   | RowEvent | ResultEvent | DeltaEvent | TurnStartEvent | TurnEndEvent | PromptEvent | ModelEvent | AgentsEvent
   | HistoryEvent | AskEvent | PlanEvent | PermissionEvent | SettledEvent | AckEvent | CommandFailedEvent | SummaryEvent
-  | ByeEvent | LevelEvent;
+  | ByeEvent | LevelEvent | IdleCompactEvent;
 
 export type ModEventType = ModEvent['type'];
 

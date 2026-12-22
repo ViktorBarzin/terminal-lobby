@@ -1400,6 +1400,25 @@ without the flag, and session-events marks the door's user row that is not a
 harness row (ADR-0036).
 _Avoid_: compaction message, summary bubble
 
+**Cold return**:
+A message sent to a Session after its harness's prompt cache has expired, so
+the whole conversation goes to the model again at the price of writing it to
+the cache. The cache clock starts at the session's last model request, which
+is usually the end of its last turn; a person only watching the session does
+not reset it. On 2026-12-21, cold returns made up 11% of emo's spend: 97
+rewrites in 30 days, median context 124k tokens.
+_Avoid_: cold resume (resuming is `claude --resume` after a **Suspended
+session**, which a cold return need not involve)
+
+**Idle compaction**:
+Compacting a Session's conversation after it has sat idle with a large context,
+before the person comes back to a cold prompt cache. A later **Cold return** then sends a
+short summary instead of the whole conversation. It differs from the
+harness's own auto-compaction, which fires when the context window fills,
+whether the session is idle or not. It leaves a **Compaction marker** like
+any other compaction.
+_Avoid_: auto-compact, cache compaction, resume compaction
+
 **Command receipt**:
 The `<local-command-stdout>` record Claude writes when a slash command it
 answers itself (`/compact`, `/model`, `/effort`, `/clear`) has finished: the

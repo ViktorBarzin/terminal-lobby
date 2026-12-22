@@ -633,3 +633,45 @@ test('takeHeld stops asking a server without the route until the next hello', as
   await link.takeHeld();
   assert.equal(server.of('take').length, 2);
 });
+
+test('compact.off-switch: the hello reply is handed over once its token is taken', async () => {
+  const replies: unknown[] = [];
+  const { clock, server, link } = setup({ onHelloReply: (body) => { replies.push(body); } });
+  const body = { token: 'tok1', history: false, idleCompact: { enabled: true, minTokens: 100000 } };
+  server.replies.hello = [{ status: 500, body: null }, { status: 200, body }];
+  link.start();
+  await clock.advance(5000);
+  assert.deepEqual(replies, [body]);
+});
+
+test('a hello reply the callback cannot take still leaves the link up', async () => {
+  const { clock, server, link } = setup({ onHelloReply: () => { throw new Error('boom'); } });
+  link.send(row('a'));
+  link.start();
+  await clock.advance(100);
+  assert.equal(server.of('events').length, 1);
+});
+
+test('compact.logs-each-run: an idle_compact outcome survives the snapshot a hello asks for', async () => {
+  const { clock, server, link } = setup();
+  server.replies.hello = [{ status: 200, body: { token: 'tok1', history: true } }];
+  link.send(row('a'));
+  link.send({ type: 'idle_compact', t: 0, outcome: 'compacted', tokens: 150000 });
+  link.start();
+  await clock.advance(100);
+  const events = (server.of('events')[0]?.body as { events: { type: string }[] }).events;
+  assert.deepEqual(events.map((e) => e.type), ['history', 'idle_compact']);
+});
+
+test('compact.logs-each-run: forgetting the conversation keeps a queued idle_compact outcome', async () => {
+  const { clock, server, link } = setup();
+  server.defaults.hello = new Error('down');
+  link.start();
+  link.send(ack('c1'));
+  link.send({ type: 'idle_compact', t: 0, outcome: 'skipped', tokens: 5, reason: 'below-threshold' });
+  link.forgetConversation();
+  server.defaults.hello = { status: 200, body: { token: 'tok1', history: false } };
+  await clock.advance(2000);
+  const events = (server.of('events')[0]?.body as { events: { type: string }[] }).events;
+  assert.deepEqual(events.map((e) => e.type), ['idle_compact']);
+});

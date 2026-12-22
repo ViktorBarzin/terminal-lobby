@@ -20,6 +20,7 @@ import { type CommandDeps, OPS, runCommand } from './lib/commands.ts';
 import { endSession } from './lib/lifecycle.ts';
 import { portOf, trustedListener } from './lib/listener.ts';
 import { T3Hello, t3HelloBody, t3ThreadOf } from './lib/t3hello.ts';
+import { IdleCompact, parseIdleCompact } from './lib/idlecompact.ts';
 import { type EventBody, type LevelEvent, type ModEvent, MOD_VERSION, toAgents } from './lib/wire.ts';
 import {
   isOwnDialog, planApprovalContext, shapeDelta, shapeModel, shapePrompt, shapeResult, shapeRow, shapeTurnEnd,
@@ -40,6 +41,10 @@ const LEVEL_STATE = { plugin: 'terminal-lobby', key: 'level' } as const;
 // One set per module instance: a hot reload starts over with a fresh
 // session.start, and what must survive it is in `level`, saved to $.state.
 let link: Link | null = null;
+// Compacts the conversation before its cache expires once the session is idle
+// (lib/idlecompact.ts). Set with `link` only, so a T3 thread, `claude -p` and
+// a Claude outside tmux are never compacted by it (compact.skips-others).
+let idle: IdleCompact | null = null;
 // In a Claude that T3 started: sends the hello for the conversation now, once
 // its transcript exists (lib/t3hello.ts). `link` stays null there, so every
 // other hook below is inert.
@@ -229,6 +234,18 @@ async function startLink($: EngineInterface, startCwd: string, pane: string): Pr
     return { status: r.status, body: parsed };
   };
 
+  idle = new IdleCompact({
+    usage: async () => {
+      const u = await $.session.usage();
+      return { tokens: u.context.tokens, promptCache: u.promptCache };
+    },
+    state: async () => (await $.session.info()).state?.status,
+    after: (ms, fn) => $.clock.after(ms, fn),
+    compact: () => $.session.compact(),
+    send,
+    now,
+  });
+
   link = new Link({
     post: (path, body) => call('POST', path, body),
     get: (path) => call('GET', path),
@@ -270,6 +287,7 @@ async function startLink($: EngineInterface, startCwd: string, pane: string): Pr
     open: () => level.dialogs(),
     level: () => levelEvent($),
     onCommand: (c) => { if (commandDeps) void runCommand(commandDeps, c as Command); },
+    onHelloReply: (body) => { idle?.setConfig(parseIdleCompact(body)); },
   });
   $.clock.after(1, () => link?.start());
   $.clock.every(LEVEL_EVERY_MS, () => {
@@ -363,6 +381,8 @@ export const register: Register = (on) => {
         reminderPlanFile = '';
         lastModel = '';
         lastMainUuid = '';
+        // The next conversation starts its own quiet spell.
+        idle?.onTurnStart({});
       },
       rehello: (sid) => {
         endedSid = sid;
@@ -412,6 +432,7 @@ export const register: Register = (on) => {
   on('turn.start', async ($, e, next) => {
     if (link) {
       try {
+        idle?.onTurnStart(e);
         level.turnStarted(e.turnId);
         send(shapeTurnStart(e, now()));
         sendLevel();
@@ -448,14 +469,67 @@ export const register: Register = (on) => {
   // A precompute installs nothing and can run while the session waits.
   on('session.compact', async ($, e, next) => {
     if (!link || e.agentId !== undefined || e.trigger === 'precompute') return next(e);
-    level.compacting(true);
+    level.compacting(true, e.trigger === 'plugin' && idle?.compacting === true);
     sendLevel();
     try {
-      return await next(e);
+      const r = await next(e);
+      // Ours (trigger `plugin`) or Claude's own: once the turn has ended the
+      // session needs no idle compaction until its next turn
+      // (compact.built-in-first). IdleCompact ignores one inside a turn.
+      if (r.messages !== undefined) {
+        try {
+          idle?.onCompacted();
+        } catch { /* reporting only */ }
+      }
+      return r;
     } finally {
       level.compacting(false);
       sendLevel();
     }
+  });
+
+  // Observe only: idle with nothing waiting arms the idle compaction, anything
+  // else clears it.
+  on('session.state', ($, e, next) => {
+    if (idle) {
+      try {
+        idle.onState(e.status, e.waitingFor);
+      } catch { /* reporting only */ }
+    }
+    return next(e);
+  });
+
+  // Observe only: session.state stays idle while a background shell or a
+  // Monitor runs, and the turn end's background_tasks is the one place that
+  // says so (compact.idle-means-quiet).
+  on('classic.Stop', ($, e, next) => {
+    if (idle) {
+      try {
+        idle.onTurnEnd(Array.isArray(e.background_tasks) ? e.background_tasks.length : 'unlisted');
+      } catch { /* reporting only */ }
+    }
+    return next(e);
+  });
+
+  // Observe only: a turn that Esc, a denied permission or a rewind ended
+  // raises Interrupt, and one an API error ended raises StopFailure, in place
+  // of Stop (compact.when-idle-and-large).
+  on('classic.Interrupt', ($, e, next) => {
+    if (idle) {
+      try {
+        idle.onTurnEnd('unlisted');
+      } catch { /* reporting only */ }
+    }
+    return next(e);
+  });
+
+  on('classic.StopFailure', ($, e, next) => {
+    if (idle && e.agent_id === undefined) {
+      try {
+        idle.onTurnEnd('unlisted');
+      } catch { /* reporting only */ }
+    }
+    return next(e);
   });
 
   on('turn.step', async function* ($, e, next) {

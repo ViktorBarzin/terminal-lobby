@@ -347,6 +347,37 @@ would fire at a rate nobody has checked.
 A row that vanishes reads as a bug and cannot be asked about, which is why it
 degrades instead of disappearing.
 
+## Idle compaction
+
+A lobby session that goes quiet with a large context is compacted shortly
+before its prompt cache expires, so a person who comes back later sends a
+summary and not the whole conversation. It covers Claude Code and pi. Claude
+compacts 5 minutes before the cache expiry it reports, and only on a one-hour
+cache. pi compacts after a fixed delay on any cache (see
+below). All three keys ship commented out in `/etc/terminal-lobby.conf`.
+Override them in `/etc/terminal-lobby.local.conf` and restart `session-events`.
+Why the lobby compacts and not the harness:
+[adr/0054-the-lobby-compacts-idle-sessions-itself.md](adr/0054-the-lobby-compacts-idle-sessions-itself.md).
+
+| variable | default | read by | what it sets |
+|---|---|---|---|
+| `TL_IDLE_COMPACT` | `on` | session-events | `off`, `false`, `0` or `no` turns idle compaction off for every session. Any other value leaves it on |
+| `TL_IDLE_COMPACT_MIN_TOKENS` | `100000` | session-events | the smallest context that is compacted |
+| `TL_PI_IDLE_COMPACT_AFTER` | `55m` | session-events | how long a pi session is quiet before it is compacted, sent to the pi extension in the `POST /hooks/pi-usage` reply |
+
+A token count that is not a positive integer, or a delay that is not a positive
+Go duration, is logged and the default stands. session-events sends Claude the
+setting in the mod's hello reply, so a running Claude picks up a change at its
+next hello. Each outcome is a TLEVENT:
+`{job="devvm-journal"} |= "TLEVENT" |= "idle_compact"`.
+
+pi compacts 55 minutes after a settle on any cache lifetime. Its compaction
+sends the conversation with caching off, so it costs the same on a warm or a
+cold cache. A pi session with a pi-subagents background run still going is
+skipped with `tl.reason` `busy`.
+
+Codex sessions are not compacted. See the ADR for why.
+
 ## The container
 
 The single-user image is built and published by `.github/workflows/container.yml`,

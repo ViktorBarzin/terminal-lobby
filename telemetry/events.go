@@ -132,6 +132,19 @@ var knownEvents = map[string]bool{
 	// spent suspended, tl.resumeMs for the respawn call itself — Claude's own
 	// boot happens after the pane exists and is the client's to measure.
 	"session.resumed": true,
+	// Idle compaction (specs/003-idle-compaction, ADR-0054): a large, quiet
+	// session compacted before its prompt cache expired, a timer that fired
+	// and was declined, or a compaction that failed. One record per outcome;
+	// a timer a new turn cleared emits nothing. tl.session, tl.harness
+	// (claude | pi), tl.tokens (context before, 0 when unknown), and
+	// tl.reason on skipped (below-threshold, busy, already-compacted,
+	// short-ttl, cache-cold, vetoed, other) and failed (the error text, at
+	// most 200 runes). session-events emits them
+	// (session-events/idlecompact.go). The lobby causes them, so they are not
+	// product events.
+	"session.idle_compacted":       true,
+	"session.idle_compact_skipped": true,
+	"session.idle_compact_failed":  true,
 	// A person's Restart from the session menu: the same stop and resume, on
 	// demand, so the session's Claude loads a new binary or new settings on
 	// the same conversation (tmux-api/restart.go). tl.session, tl.from (the

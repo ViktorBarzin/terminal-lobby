@@ -433,7 +433,16 @@ func main() {
 	// What a pi conversation has spent, posted by the lobby's pi extension when a
 	// turn settles (piusage.go). The same two gates as its neighbour, and the
 	// same store: a reading is tool "pi" beside Claude's.
-	root.HandleFunc("POST /hooks/pi-usage", localhostOnly(peerOwnsClaim(handlePiUsage(spend))))
+	//
+	// Its reply carries the idle-compaction setting (idlecompact.go), read
+	// once here from the unit's EnvironmentFile; the mod's hello reply carries
+	// the same.
+	idleCompact := idleCompactConfigFrom(os.Getenv)
+	rg.mods.idleCompact = idleCompact
+	root.HandleFunc("POST /hooks/pi-usage", localhostOnly(peerOwnsClaim(handlePiUsage(spend, idleCompact))))
+	// Each idle-compaction outcome the pi extension reports, logged as a
+	// TLEVENT (idlecompact.go). The same two gates as its neighbour.
+	root.HandleFunc("POST /hooks/pi-idle-compact", localhostOnly(peerOwnsClaim(handlePiIdleCompact())))
 	// tmux-user-attach, the moment it claims a pre-warm slot (firstprompt.go):
 	// the slot's mod is asked to say hello under the session's new name before
 	// the first prompt arrives for it. Same two gates as its neighbours.

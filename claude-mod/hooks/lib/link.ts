@@ -32,12 +32,19 @@ export type LinkDeps = {
   // writes every option from it rather than from what it remembers.
   level?: () => Promise<LevelEvent>;
   onCommand: (command: unknown) => void;
+  // The reply to a hello whose token was taken, whole: what the server
+  // tells the mod besides the token (idleCompact, lib/idlecompact.ts).
+  onHelloReply?: (body: unknown) => void;
 };
 
 // What survives a hello that answers history: true. Everything else queued is
 // in the snapshot that follows (wire contract v3, item 5); replaying it behind
 // the snapshot showed the conversation's tail twice and replayed stale turns.
-const KEPT_BY_SNAPSHOT: ReadonlySet<ModEventType> = new Set(['ack', 'summary', 'command_failed']);
+// An idle compaction's outcome is in no snapshot, so it is kept too.
+const KEPT_BY_SNAPSHOT: ReadonlySet<ModEventType> = new Set(['ack', 'summary', 'command_failed', 'idle_compact']);
+// What a /clear or a resume drops: what the snapshot keeps, less the idle
+// compaction outcomes, which are the tmux session's and not the conversation's.
+const ENDS_WITH_CONVERSATION: ReadonlySet<ModEventType> = new Set(['ack', 'summary', 'command_failed']);
 
 export const FLUSH_GAP_MS = 50;
 
@@ -89,7 +96,7 @@ export class Link {
   // summary, command failures) belongs to it and not to the next one, whose
   // hello asks for a snapshot that drops everything else.
   forgetConversation(): void {
-    this.#queue.dropTypes(KEPT_BY_SNAPSHOT);
+    this.#queue.dropTypes(ENDS_WITH_CONVERSATION);
   }
 
   // Forget the token and say hello again, e.g. after the tmux session was
@@ -220,6 +227,11 @@ export class Link {
     if (resent.length > 0) this.#queue.prepend(...resent);
     this.#token = body.token;
     this.#noTake = false;
+    try {
+      this.#deps.onHelloReply?.(body);
+    } catch {
+      // What the reply configures stays as it was; the link goes on.
+    }
     this.#wakeToken();
   }
 

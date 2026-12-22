@@ -63,6 +63,7 @@ export class Level {
   #endedTurn: string | null = null;
   #mainTools: string[] = [];
   #compacting = false;
+  #idleCompacting = false;
   #dialogs = new Map<string, DialogEvent>();
   // The dialogs Claude drew itself, by tool_use_id, with the loop each
   // blocks (undefined for the main loop).
@@ -154,8 +155,9 @@ export class Level {
     return had;
   }
 
-  compacting(on: boolean): void {
+  compacting(on: boolean, idle = false): void {
     this.#compacting = on;
+    this.#idleCompacting = on && idle;
   }
 
   open(ev: DialogEvent): void {
@@ -271,6 +273,7 @@ export class Level {
       agents,
       asks: [...this.#dialogs.keys()],
     };
+    if (this.#idleCompacting) ev.idleCompacting = true;
     if (this.#reply) ev.reply = this.#reply;
     if (this.#notice) ev.notice = this.#notice;
     return ev;
@@ -282,6 +285,7 @@ export class Level {
     this.#endedTurn = null;
     this.#mainTools = [];
     this.#compacting = false;
+    this.#idleCompacting = false;
     this.#dialogs.clear();
     this.#native.clear();
     this.#workflows.clear();

@@ -32,6 +32,9 @@ import (
 
 // piUsageBody is what the extension puts on the wire. User is checked against
 // the calling account by peerOwnsClaim before this handler sees it.
+// SettingOnly marks a post of totals the extension already sent, made only to
+// read the idle-compaction setting: it is answered and not recorded, so the
+// session's last activity stays at its last turn.
 type piUsageBody struct {
 	User        string   `json:"user"`
 	TmuxSession string   `json:"tmux_session"`
@@ -39,6 +42,7 @@ type piUsageBody struct {
 	Model       string   `json:"model"`
 	CostUSD     float64  `json:"costUsd"`
 	Tokens      piTokens `json:"tokens"`
+	SettingOnly bool     `json:"settingOnly"`
 }
 
 // piTokens is pi's Usage split: Input is fresh input only, and CacheRead and
@@ -56,13 +60,20 @@ type piTokens struct {
 // like an id is refused rather than stored.
 var piSessionIDRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:@-]{0,127}$`)
 
-// handlePiUsage records one pi reading. Loopback only and wrapped in
-// peerOwnsClaim in main, for the reason /hooks/usage is.
-func handlePiUsage(rec spendRecorder) http.HandlerFunc {
+// handlePiUsage records one pi reading and answers 200 with the idle-compaction
+// setting the extension follows (idlecompact.go); an extension that predates
+// it ignores the body. A settingOnly post is validated and answered but not
+// recorded. Loopback only and wrapped in peerOwnsClaim in main, for the reason
+// /hooks/usage is.
+func handlePiUsage(rec spendRecorder, idle idleCompactConfig) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		b, err := decodePiUsageBody(r.Body)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		if b.SettingOnly {
+			writeJSON(w, map[string]any{"idleCompact": idle.pi()})
 			return
 		}
 		model := b.Model
@@ -94,7 +105,7 @@ func handlePiUsage(rec spendRecorder) http.HandlerFunc {
 			http.Error(w, "cannot record the reading", http.StatusInternalServerError)
 			return
 		}
-		w.WriteHeader(http.StatusNoContent)
+		writeJSON(w, map[string]any{"idleCompact": idle.pi()})
 	}
 }
 
