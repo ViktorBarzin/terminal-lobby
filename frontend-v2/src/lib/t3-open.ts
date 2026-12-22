@@ -18,11 +18,44 @@ export function openInBrowser(url: string): void {
   window.open(url, "_blank", "noopener");
 }
 
+/** How long the hidden launch frame stays: long enough for the browser to
+ *  hand the link to the app or show its "Open T3 Code?" prompt. */
+const LAUNCH_FRAME_MS = 5_000;
+
+/**
+ * Hand an app link to the T3 app (`mode.open-elsewhere`). On a desktop the
+ * link goes through a hidden frame: pointing the lobby page itself at
+ * t3code:// counts as leaving it in Chrome and drops the lobby's live
+ * connections, so the tab stopped answering after "Open in T3 app". On a
+ * phone the page itself navigates, because iOS Safari opens apps only from a
+ * top-level navigation and the page goes to the background anyway.
+ */
+export function launchApp(
+  appUrl: string,
+  deps: { coarsePointer: boolean; assign: (url: string) => void },
+): void {
+  if (deps.coarsePointer) {
+    deps.assign(appUrl);
+    return;
+  }
+  const frame = document.createElement("iframe");
+  frame.dataset.t3AppLaunch = "";
+  frame.style.display = "none";
+  frame.setAttribute("src", appUrl);
+  document.body.appendChild(frame);
+  setTimeout(() => frame.remove(), LAUNCH_FRAME_MS);
+}
+
 /** How the page hands a link to the T3 app. An object so a test can stand
  *  in for the navigation, which jsdom does not perform. */
 export const t3Nav = {
   toApp(appUrl: string): void {
-    window.location.href = appUrl;
+    launchApp(appUrl, {
+      coarsePointer: window.matchMedia?.("(pointer: coarse)").matches === true,
+      assign: (url) => {
+        window.location.href = url;
+      },
+    });
   },
 };
 

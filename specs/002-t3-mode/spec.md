@@ -179,5 +179,8 @@ Viktor's new sessions run in T3 and open in the T3 mode from the start. After a 
 - The lobby's address and every T3 host share the same parent domain, so the browser sends T3's sign-in cookies inside the pane. A single-user install outside this homelab sets the T3 host address in configuration.
 - Notifications for T3 threads are out of scope. T3 notifies through its own app for users who sign in to T3 Connect.
 - Lobby keyboard shortcuts don't reach the lobby while focus is inside the T3 pane. Forwarding keys would need a T3 patch.
+- Browsers refuse notifications in a cross-origin frame, so T3's own notifications work only through "Open in new tab" or the T3 app. A browser permission T3 asks for inside the pane belongs to the lobby's address, so it is asked once more there (hands-on pass, `t3-parity-pass.md`).
+- When T3 moves to another thread by itself, after Settle or Archive, the lobby header keeps the old title until a row is selected: the lobby cannot read a cross-origin frame's address.
+- Unarchiving a thread in T3 does not put it back on the lobby list.
 - Suspend, restart, the spend panel and the Terminal view stay tmux-only. T3 frees an idle agent process by itself.
 - Emo's ten open tmux sessions on 2026-12-21 finish in tmux. Nothing converts them.
