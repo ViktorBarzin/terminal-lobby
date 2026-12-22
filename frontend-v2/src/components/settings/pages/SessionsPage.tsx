@@ -30,7 +30,7 @@ export const SessionsPage: Component<{
       <Show when={who()?.t3}>
         <Row
           label="New Claude sessions run in"
-          hint="T3 starts each new Claude session as a thread in your own T3 Code, which opens in a new tab. Terminal lobby starts it in a terminal here, as before. Codex, pi and shells always run here. The New session screen offers the other one for a single session."
+          hint="T3 starts each new Claude session as a thread in your own T3 Code, shown here in the T3 pane. Terminal lobby starts it in a terminal here, as before. Codex, pi and shells always run here. The New session screen offers the other one for a single session."
         >
           <Segmented<ClaudeBackend>
             label="New Claude sessions run in"
