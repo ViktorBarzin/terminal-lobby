@@ -175,7 +175,7 @@ Viktor's new sessions run in T3 and open in the T3 mode from the start. After a 
 ## Assumptions
 
 - T3 keeps serving each thread at `/<environmentId>/<threadId>` on the host that runs it, as v0.1.17-nightly.20261218.6412 does. A change there is caught by **observe.t3-open-failures**, not prevented.
-- T3's own sidebar shows inside the pane. Users can collapse it, and T3 remembers that per browser. Hiding it for them would need a T3 patch, which **adapter.no-t3-changes** rules out.
+- T3's own sidebar shows inside the pane. Users can collapse it, and T3 remembers that per browser (localStorage `chat_thread_sidebar_open`, checked on v0.1.17-nightly.20261218). The pane and T3 at its own address share that storage, because both are on viktorbarzin.me, so folding it in one folds it in the other. Hiding it for them would need a T3 patch, which **adapter.no-t3-changes** rules out.
 - The lobby's address and every T3 host share the same parent domain, so the browser sends T3's sign-in cookies inside the pane. A single-user install outside this homelab sets the T3 host address in configuration.
 - Notifications for T3 threads are out of scope. T3 notifies through its own app for users who sign in to T3 Connect.
 - Lobby keyboard shortcuts don't reach the lobby while focus is inside the T3 pane. Forwarding keys would need a T3 patch.
