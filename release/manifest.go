@@ -229,7 +229,7 @@ TL_T3_HOSTS=wizard=t3.viktorbarzin.me
 # until they choose otherwise in Settings > Sessions. Separated by commas.
 # Everyone else starts Claude in tmux and is offered "New in T3". A user listed
 # here who has no T3 server starts in tmux.
-TL_T3_DEFAULT_USERS=wizard,emo
+TL_T3_DEFAULT_USERS=wizard
 
 # Product analytics and error reports (docs/adr/0048-usage-events-reach-the-
 # event-pipeline.md). All off unless set, and nothing leaves the box unless
