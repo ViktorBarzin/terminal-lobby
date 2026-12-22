@@ -51,3 +51,18 @@ works and leaves its files there.
 - T3 never shows the raw Claude screen. He used the lobby's terminal view 55
   times in 30 days. His own judgement in the trial decides whether that blocks
   the move.
+
+## Amendment, 2026-12-22: settings seeded by t3-dispatch
+
+Viktor, the same day: *"is there a way to copy all settings to his devices?
+including the boring tab, chat width etc"*. He chose to have them set the
+first time a browser opens T3, instead of by hand on each device.
+
+`t3-dispatch` now adds a script to every page on emo's host. Once per browser,
+the script writes the fields in infra
+`scripts/t3-dispatch/browser-defaults/emo.json` into T3's localStorage: the
+boring sidebar on, the Labs warning accepted, the full chat width, and the
+manual folder order general, home, vermont, ha-fleet, 3d-print, emerson, tv.
+Notifications stay off. The first Consequences bullet now applies only to
+the T3 desktop and phone apps, which load their own UI and get no script.
+A setting he changes in T3 after that first load stays changed.
