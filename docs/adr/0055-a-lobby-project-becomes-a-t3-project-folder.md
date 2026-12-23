@@ -66,3 +66,22 @@ manual folder order general, home, vermont, ha-fleet, 3d-print, emerson, tv.
 Notifications stay off. The first Consequences bullet now applies only to
 the T3 desktop and phone apps, which load their own UI and get no script.
 A setting he changes in T3 after that first load stays changed.
+
+## Amendment, 2026-12-23: emo starts on T3, and how we see the move
+
+emo sent his first T3 prompts on 2026-12-23 and paired his iPhone himself
+from the laptop (Settings → Sharing & access → Authorized clients → Create
+link). Viktor: *"I want to know how much he uses terminal lobby and how much
+t3. Ideally he should stop using the old one."*
+
+- The move is measured on the Grafana dashboard *Claude Usage*, row *Lobby
+  or T3* (infra 363633f7 and 48a188e2). It counts the prompts a person typed
+  from the `user_prompt` events Claude Code already sends to Loki:
+  `terminal_type` tmux is the lobby, non-interactive is T3. On 2026-12-23 emo
+  sent 52 lobby prompts and 6 T3 prompts.
+- emo's prompt-timestamp hook was removed. It existed to show the time in the
+  lobby terminal, and T3 drew it as a "UserPromptSubmit says" row under every
+  turn. T3 shows each message's time itself.
+- Once emo sends prompts in T3 to a thread that was copied from the lobby, the
+  two copies of that conversation have split. A backfill copies only threads
+  with no T3 turns; Vili-2007 is the first one it now leaves alone.
