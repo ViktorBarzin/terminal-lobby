@@ -687,13 +687,21 @@ func (f *FileSource) LastPromptAt() int64 {
 // measured 2026-10-05), so without this only the device that sent it knew it
 // was waiting. Its row takes it off the queue as it opens its turn, as for a
 // typed one. A slash command runs as one and leaves no prompt row, so it is
-// not queued. Reports whether the prompt was queued.
+// not queued. Nor is the prompt whose row opened the running turn: the mod
+// confirmed it late, after Claude took it (a send landing as the mod says
+// hello again under a renamed session), and the turn is its own. As in
+// feedPrompt, the same words sent again while that turn runs are not queued
+// either. Reports whether the prompt was queued.
 func (f *FileSource) QueueSent(id, text string) bool {
 	text = strings.TrimSpace(text)
 	if f.mod == nil || text == "" || strings.HasPrefix(text, "/") || !f.TurnOpen() {
 		return false
 	}
 	f.mu.Lock()
+	if Unmark(text) == f.mod.opened {
+		f.mu.Unlock()
+		return false
+	}
 	f.mod.queued = append(f.mod.queued, text)
 	f.mod.sent = append(f.mod.sent, sentPrompt{id: id, text: text})
 	f.mu.Unlock()

@@ -292,6 +292,26 @@ func TestModSentPromptWhileTurnRunsIsQueuedAtOnce(t *testing.T) {
 	}
 }
 
+// The mod can confirm a prompt seconds after Claude already took it: a send
+// that lands as the mod says hello again under a renamed session is confirmed
+// only by the new hello, while the turn the prompt opened already runs
+// (measured live 2026-12-24, row at +0.4 s, confirmation at +4.0 s). The open
+// turn is that prompt's own, so nothing waits; queued, it showed as "Queued"
+// under its own answer with no row left to take it off.
+func TestModSentPromptConfirmedAfterItsOwnRowIsNotQueued(t *testing.T) {
+	fs := NewModSource("s", "", nil)
+	fs.Feed(modRow(t, "user", "user", "prompt", []map[string]any{{"type": "text", "text": "leave it as read"}}))
+	if fs.QueueSent("c1", "leave it as read ") {
+		t.Fatal("QueueSent = true for the prompt that opened the running turn")
+	}
+	if got := strings.Join(modKinds(fs.Replay(0)), ","); got != "user" {
+		t.Fatalf("kinds = %s, want the prompt alone", got)
+	}
+	if st := fs.State(0); len(st.Queue) != 0 {
+		t.Fatalf("queue = %q", st.Queue)
+	}
+}
+
 // Two sent behind one turn, each with its own row when the turn ends.
 func TestModSentPromptsLeaveTheQueueOneByOne(t *testing.T) {
 	fs := NewModSource("s", "", nil)
