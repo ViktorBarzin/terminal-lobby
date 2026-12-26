@@ -28,7 +28,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # On the homelab fallback runner (runner=homelab) the image builds on the
+      # cluster's shared buildkitd, whose layer cache stays on its own disk
+      # (infra stacks/woodpecker/buildkitd.tf), so no cache crosses the
+      # internet. GitHub's runners keep the Actions cache.
       - uses: docker/setup-buildx-action@v3
+        with:
+          driver: ${{ inputs.runner == 'homelab' && 'remote' || 'docker-container' }}
+          endpoint: ${{ inputs.runner == 'homelab' && 'tcp://buildkitd.woodpecker.svc.cluster.local:1234' || '' }}
 
       # The smoke test runs against the image BEFORE it is pushed, so a broken
       # one is never published. It is the only automated check on the container,
@@ -39,8 +46,8 @@ jobs:
           context: .
           load: true
           tags: terminal-lobby:ci
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: ${{ inputs.runner != 'homelab' && 'type=gha' || '' }}
+          cache-to: ${{ inputs.runner != 'homelab' && 'type=gha,mode=max' || '' }}
 
       - name: smoke test
         run: IMAGE=terminal-lobby:ci ./docker/smoke.sh --no-build
@@ -69,4 +76,4 @@ jobs:
           tags: |
             ghcr.io/${{ steps.owner.outputs.name }}/terminal-lobby:latest
             ghcr.io/${{ steps.owner.outputs.name }}/terminal-lobby:${{ github.sha }}
-          cache-from: type=gha
+          cache-from: ${{ inputs.runner != 'homelab' && 'type=gha' || '' }}
