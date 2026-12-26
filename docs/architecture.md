@@ -113,7 +113,7 @@ than trusted:
 | Where | What it lists | What holds it right |
 |---|---|---|
 | each `go.mod` | its own `replace` edges | the compiler |
-| `.github/workflows/release.yml`, the `test (go)` step | every module to build and test | `release/releaseworkflow_test.go`, which walks the tree for `go.mod` files and compares |
+| `.github/workflows/release.yml`, the `go-modules` job's derived list, which the `test-go` matrix runs | every module to build and test | `release/releaseworkflow_test.go`, which walks the tree for `go.mod` files, compares, and checks the matrix reads the list |
 | `.github/workflows/container.yml`, the `paths` filter | every directory whose change has to rebuild the image | `release/containerfilter_test.go`, which takes the transitive closure of the Dockerfile's service list over the `replace` edges and compares in both directions |
 
 The container filter is the one worth naming. A paths filter that omits a
