@@ -4,6 +4,13 @@
 # latest rather than pinned: artefacts are versioned and immutable, so a version
 # is never rebuilt -- 1.4.2 is not rebuilt, 1.4.3 is built. Each package records
 # the commit and the toolchains it happened to build with, for forensics.
+#
+# The jobs run side by side and only `publish` waits for all of them: every Go
+# module tests on its own runner, the frontend's vitest suite runs in three
+# shards, and the package builds while the tests run. Until 2026-12-26 all of
+# it was one job of about 14 minutes, of which the Go modules one after the
+# other took 6 and vitest 2.5. Nothing is tagged, published or deployed unless
+# every test job and the build passed, as before.
 name: release
 
 on:
@@ -23,41 +30,21 @@ concurrency:
   group: release
   cancel-in-progress: false
 
+# Every job runs on the box's release, not ubuntu-latest: the live tmux tests
+# encode tmux 3.4's behaviour, and the binaries have to run on the box's glibc.
+# ubuntu-latest moved to 26.04 on 2026-10-28 and failed
+# TestTmuxEscapesControlCharactersButNotTab. ci-route always sends
+# runner=ubuntu-latest for GitHub's runners, so that value is read as 24.04
+# here; "homelab" passes through unchanged.
+
 jobs:
-  release:
-    # The box's release, not ubuntu-latest: the live tmux tests encode tmux 3.4's
-    # behaviour, and the binaries have to run on the box's glibc. ubuntu-latest
-    # moved to 26.04 on 2026-10-28 and failed TestTmuxEscapesControlCharactersButNotTab.
-    # ci-route always sends runner=ubuntu-latest for GitHub's runners, so that
-    # value is read as 24.04 here; "homelab" passes through unchanged.
+  # The module list the Go matrix below runs, derived once.
+  go-modules:
     runs-on: ${{ (inputs.runner == '' || inputs.runner == 'ubuntu-latest') && 'ubuntu-24.04' || inputs.runner }}
-    # A throwaway Postgres for agent-api's inbox store tests
-    # (specs/001-agent-inbox): the test (go) step hands it to them as
-    # TL_TEST_DATABASE_URL, and each test makes and drops its own database.
-    # The password is this container's only and guards nothing.
-    services:
-      postgres:
-        image: postgres:18
-        env:
-          POSTGRES_PASSWORD: test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 2s
-          --health-timeout 5s
-          --health-retries 30
+    outputs:
+      modules: ${{ steps.modules.outputs.modules }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          # svu needs the whole history and every tag to compute the next version.
-          fetch-depth: 0
-          fetch-tags: true
-
-      - uses: actions/setup-go@v5
-        with: { go-version: stable }
-      - uses: actions/setup-node@v4
-        with: { node-version: lts/* }
 
       # A NUL byte anywhere in a source file makes git call the whole file
       # binary, so `git grep` skips it and says nothing. One file had been
@@ -76,33 +63,19 @@ jobs:
             exit 1
           fi
 
-      # The tests that exist today start gating releases. They have never run in
-      # CI, because there has never been CI. All of them, not only the Go ones:
-      # the frontend is where a regression is most likely and least visible, and
-      # the backend HTTP probes on the box cannot see it.
-      - name: test (go)
-        env:
-          PG_PORT: ${{ job.services.postgres.ports['5432'] }}
+      # Derived, not typed. What this replaces was 14 hand-written names
+      # guarded by `[ -f "$mod/go.mod" ] || continue`, which skips a name
+      # with no module and says nothing about a module with no name. So the
+      # guard was loud in the harmless direction and silent in the other:
+      # tl-session-watch/go.mod was added 2026-09-01, reached the list
+      # 2026-09-04, and four commits landed on the module in between with
+      # nothing here compiling or testing it.
+      - name: list the Go modules
+        id: modules
         run: |
           set -euo pipefail
-          # The service container publishes its port on whichever Docker
-          # daemon started it. On GitHub's runners that is this machine. On the
-          # homelab runner (infra .woodpecker/gha-runner.yml) it is the DinD
-          # sidecar named in DOCKER_HOST, so localhost there refuses.
-          pg_host=localhost
-          case "${DOCKER_HOST:-}" in
-            tcp://*) pg_host=${DOCKER_HOST#tcp://}; pg_host=${pg_host%%:*} ;;
-          esac
-          export TL_TEST_DATABASE_URL="postgres://postgres:test@${pg_host}:${PG_PORT}/postgres?sslmode=disable"
-          # Derived, not typed. What this replaces was 14 hand-written names
-          # guarded by `[ -f "$mod/go.mod" ] || continue`, which skips a name
-          # with no module and says nothing about a module with no name. So the
-          # guard was loud in the harmless direction and silent in the other:
-          # tl-session-watch/go.mod was added 2026-09-01, reached the list
-          # 2026-09-04, and four commits landed on the module in between with
-          # nothing here compiling or testing it.
           mods=$(git ls-files '*/go.mod' | xargs -n1 dirname | sort)
-          # A derivation that returns nothing would pass this job in silence,
+          # A derivation that returns nothing would pass the matrix in silence,
           # which is the same hole as the typed list with none of its noise.
           # The floor sits well under 14, so adding or dropping a module needs
           # no edit here, and well over zero, so a broken derivation stops.
@@ -111,34 +84,90 @@ jobs:
             printf '%s\n' "$mods"
             exit 1
           fi
-          for mod in $mods; do
-            echo "==> $mod"
-            (
-              cd "$mod"
-              # gofmt comes with the toolchain setup-go already installs, so
-              # the gate costs no new dependency. Drift is otherwise invisible
-              # until it turns up as noise in somebody else's diff.
-              unformatted=$(gofmt -l .)
-              if [ -n "$unformatted" ]; then
-                echo "not gofmt-clean, fix with: (cd $mod && gofmt -w .)"
-                printf '%s\n' "$unformatted"
-                exit 1
-              fi
-              go vet ./...
-              # -race, not a bare run. The detector was red in tmux-api for a
-              # warmer goroutine that outlived its request, and it stayed
-              # quiet about a rate limiter no test had exercised from two
-              # goroutines. Both are fixed, so the flag turns on here with
-              # them. It costs about 17s on the biggest module against a few
-              # seconds without.
-              go test -race ./...
-            )
-          done
+          echo "modules=$(printf '%s\n' "$mods" | jq -Rnc '[inputs]')" >> "$GITHUB_OUTPUT"
 
-      - name: test (frontend)
+  # One runner per module. The longest, sessionio, takes about 2.5 minutes on
+  # its own (measured 2026-12-26), so it sets the pace of the whole run.
+  test-go:
+    needs: go-modules
+    runs-on: ${{ (inputs.runner == '' || inputs.runner == 'ubuntu-latest') && 'ubuntu-24.04' || inputs.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        module: ${{ fromJSON(needs.go-modules.outputs.modules) }}
+    # A throwaway Postgres for agent-api's inbox store tests
+    # (specs/001-agent-inbox): the test (go) step hands it to them as
+    # TL_TEST_DATABASE_URL, and each test makes and drops its own database.
+    # The password is this container's only and guards nothing. agent-api is
+    # the only module that reads it, so the other runners start no container:
+    # an empty image skips the service.
+    services:
+      postgres:
+        image: ${{ matrix.module == 'agent-api' && 'postgres:18' || '' }}
+        env:
+          POSTGRES_PASSWORD: test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@v4
+      # No Go cache: one per module would take several GB of the repo's 10 GB
+      # Actions cache, which container.yml fills with image layers, and the
+      # slow modules spend their time in the tests, not the compile.
+      - uses: actions/setup-go@v5
+        with: { go-version: stable, cache: false }
+      - name: test (go)
+        working-directory: ${{ matrix.module }}
+        env:
+          PG_PORT: ${{ job.services.postgres.ports['5432'] }}
         run: |
           set -euo pipefail
-          cd frontend-v2
+          if [ -n "${PG_PORT:-}" ]; then
+            # The service container publishes its port on whichever Docker
+            # daemon started it. On GitHub's runners that is this machine. On
+            # the homelab runner (infra .woodpecker/gha-runner.yml) it is the
+            # DinD sidecar named in DOCKER_HOST, so localhost there refuses.
+            pg_host=localhost
+            case "${DOCKER_HOST:-}" in
+              tcp://*) pg_host=${DOCKER_HOST#tcp://}; pg_host=${pg_host%%:*} ;;
+            esac
+            export TL_TEST_DATABASE_URL="postgres://postgres:test@${pg_host}:${PG_PORT}/postgres?sslmode=disable"
+          fi
+          # gofmt comes with the toolchain setup-go already installs, so
+          # the gate costs no new dependency. Drift is otherwise invisible
+          # until it turns up as noise in somebody else's diff.
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "not gofmt-clean, fix with: (cd ${{ matrix.module }} && gofmt -w .)"
+            printf '%s\n' "$unformatted"
+            exit 1
+          fi
+          go vet ./...
+          # -race, not a bare run. The detector was red in tmux-api for a
+          # warmer goroutine that outlived its request, and it stayed
+          # quiet about a rate limiter no test had exercised from two
+          # goroutines. Both are fixed, so the flag turns on here with
+          # them. It costs about 17s on the biggest module against a few
+          # seconds without.
+          go test -race ./...
+
+  # The tests that exist today gate releases. All of them, not only the Go
+  # ones: the frontend is where a regression is most likely and least visible,
+  # and the backend HTTP probes on the box cannot see it.
+  frontend-checks:
+    runs-on: ${{ (inputs.runner == '' || inputs.runner == 'ubuntu-latest') && 'ubuntu-24.04' || inputs.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: lts/* }
+      - name: test (frontend checks)
+        working-directory: frontend-v2
+        run: |
+          set -euo pipefail
           npm ci --include=dev --no-audit --no-fund
           # src AND test. This used to run a src-only config because test/ held
           # 45 errors that would have blocked every release; they were cleared
@@ -167,7 +196,32 @@ jobs:
           # TL_FORMAT_SINCE. That gate is red until the files this repo has
           # already drifted on are formatted, so it lands with that work, not
           # before it.
-          npm run test
+
+  # vitest's own sharding splits the test files between three runners. The
+  # whole suite took 143s in one process (2026-12-26).
+  frontend-tests:
+    runs-on: ${{ (inputs.runner == '' || inputs.runner == 'ubuntu-latest') && 'ubuntu-24.04' || inputs.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: lts/* }
+      - name: test (frontend ${{ matrix.shard }}/3)
+        working-directory: frontend-v2
+        run: |
+          set -euo pipefail
+          npm ci --include=dev --no-audit --no-fund
+          npm run test -- --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+
+  test-misc:
+    runs-on: ${{ (inputs.runner == '' || inputs.runner == 'ubuntu-latest') && 'ubuntu-24.04' || inputs.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: lts/* }
 
       # The session browser's host (ADR-0035), a Node program outside the
       # frontend's workspace, so its tests are a step of their own. The Go half,
@@ -202,6 +256,17 @@ jobs:
           python3 -m pip install --quiet pytest pytest-asyncio aiohttp
           python3 -m pytest scripts/test_qa_harness.py -q
 
+
+  test-e2e:
+    runs-on: ${{ (inputs.runner == '' || inputs.runner == 'ubuntu-latest') && 'ubuntu-24.04' || inputs.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: lts/* }
+      - name: install the frontend
+        working-directory: frontend-v2
+        run: npm ci --include=dev --no-audit --no-fund
+
       # A real browser taps a real notification, and the app has to land on the
       # session the banner named.
       #
@@ -215,8 +280,8 @@ jobs:
       # the browser's own plumbing, and dispatches a real NotificationEvent at
       # the shipped handler.
       #
-      # It runs after `test (frontend)` because that step's npm ci is what the
-      # bundle build here needs; the suite builds frontend-v2/dist itself.
+      # The suite builds frontend-v2/dist itself from the node_modules the
+      # npm ci step above installs.
       #
       # `--with-deps` because a bare runner is missing the shared libraries
       # Chromium links against. The suite drives the FULL Chromium in new
@@ -230,6 +295,28 @@ jobs:
           python3 -m pip install --quiet pytest playwright
           python3 -m playwright install --with-deps chromium
           python3 -m pytest scripts/test_notification_tap_e2e.py -q
+
+
+  # Builds while the tests run. Its package goes nowhere until publish, which
+  # waits for every test job.
+  build:
+    runs-on: ${{ (inputs.runner == '' || inputs.runner == 'ubuntu-latest') && 'ubuntu-24.04' || inputs.runner }}
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # svu needs the whole history and every tag to compute the next version.
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: actions/setup-go@v5
+        with: { go-version: stable }
+      - uses: actions/setup-node@v4
+        with: { node-version: lts/* }
+      # build-deb.sh runs scripts/test_frontend_compat.py as its release gate.
+      - name: install pytest
+        run: python3 -m pip install --quiet pytest
 
       - name: version
         id: version
@@ -276,6 +363,29 @@ jobs:
       - name: verify the package
         run: ./packaging/verify-deb.sh "out/terminal-lobby_${{ steps.version.outputs.version }}_amd64.deb"
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deb
+          path: out/terminal-lobby_${{ steps.version.outputs.version }}_amd64.deb
+          retention-days: 7
+          if-no-files-found: error
+
+  publish:
+    needs: [build, test-go, frontend-checks, frontend-tests, test-misc, test-e2e]
+    runs-on: ${{ (inputs.runner == '' || inputs.runner == 'ubuntu-latest') && 'ubuntu-24.04' || inputs.runner }}
+    steps:
+      # The full history, so the tag below is made on a checkout git can push
+      # from without a shallow-update refusal.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: deb
+          path: out
+
       # Forgejo is canonical (ADR-0003); this repo is a one-way mirror, so the
       # tag is pushed back to the forge the code actually lives on.
       - name: tag on the canonical forge
@@ -284,9 +394,9 @@ jobs:
           FORGEJO_REPO_PATH: ${{ secrets.FORGEJO_REPO_PATH }}
         run: |
           set -euo pipefail
-          git tag "${{ steps.version.outputs.tag }}"
+          git tag "${{ needs.build.outputs.tag }}"
           git push "https://x-access-token:${FORGEJO_GIT_TOKEN}@${FORGEJO_REPO_PATH}" \
-            "${{ steps.version.outputs.tag }}"
+            "${{ needs.build.outputs.tag }}"
 
       - name: publish to the Debian registry
         env:
@@ -296,7 +406,7 @@ jobs:
         run: |
           set -euo pipefail
           curl -sSf --user "${FORGEJO_USER}:${FORGEJO_GIT_TOKEN}" \
-            --upload-file "out/terminal-lobby_${{ steps.version.outputs.version }}_amd64.deb" \
+            --upload-file "out/terminal-lobby_${{ needs.build.outputs.version }}_amd64.deb" \
             "${FORGEJO_DEB_UPLOAD_URL}"
 
       # THE DEPLOY GOES HERE, directly after the registry the box installs from
@@ -347,7 +457,7 @@ jobs:
             -X POST \
             -H "Authorization: Bearer ${WOODPECKER_TOKEN}" \
             -H "Content-Type: application/json" \
-            -d '{"branch":"master","variables":{"PIPELINE":"terminal-lobby-deploy","VERSION":"${{ steps.version.outputs.version }}"}}' \
+            -d '{"branch":"master","variables":{"PIPELINE":"terminal-lobby-deploy","VERSION":"${{ needs.build.outputs.version }}"}}' \
             "${WOODPECKER_PIPELINE_URL}"
 
       # Off-site copy, so a cluster outage cannot block repairing the
@@ -364,9 +474,9 @@ jobs:
           # makes /releases/latest/download/terminal-lobby_amd64.deb resolve,
           # which is the install command the README gives. Without it that URL
           # 404s, because the asset name carries the version.
-          cp "out/terminal-lobby_${{ steps.version.outputs.version }}_amd64.deb" \
+          cp "out/terminal-lobby_${{ needs.build.outputs.version }}_amd64.deb" \
              "out/terminal-lobby_amd64.deb"
-          gh release create "${{ steps.version.outputs.tag }}" \
-            "out/terminal-lobby_${{ steps.version.outputs.version }}_amd64.deb" \
+          gh release create "${{ needs.build.outputs.tag }}" \
+            "out/terminal-lobby_${{ needs.build.outputs.version }}_amd64.deb" \
             "out/terminal-lobby_amd64.deb" \
-            --title "${{ steps.version.outputs.tag }}" --generate-notes
+            --title "${{ needs.build.outputs.tag }}" --generate-notes

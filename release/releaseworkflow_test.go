@@ -27,15 +27,14 @@ import (
 // this package owns the deploy decisions, and the workflow is where several of
 // them are actually written down.
 
-// The go-test step's loop, whatever shape its word list takes. Matched up to
-// the first `; do` so a backslash-continued list over several lines is caught
-// as well as a one-line command substitution.
-var releaseModuleLoop = regexp.MustCompile(`(?s)for mod in (.*?); do`)
-
-// The derivation the loop reads from, when the step keeps it in a variable so
-// the floor check can count it. Expanding the loop's words without this in
-// scope would silently produce no modules at all.
+// The derivation of the module list the Go test matrix runs, in the
+// go-modules job's "list the Go modules" step.
 var releaseModuleAssign = regexp.MustCompile(`(?m)^\s*(mods=\$\(.*\))\s*$`)
+
+// The matrix of the test-go job, which has to read the list that step makes.
+// A typed matrix would bring back the hand-written list this file guards
+// against.
+const releaseModuleMatrix = "module: ${{ fromJSON(needs.go-modules.outputs.modules) }}"
 
 // skipDirs are directories that hold no module of this repo's own. .worktrees
 // matters because the main checkout keeps other branches' trees there, each
@@ -120,19 +119,18 @@ func gitEnumerates(t *testing.T) bool {
 
 func TestReleaseWorkflowCompilesEveryGoModule(t *testing.T) {
 	yml := repoFile(t, ".github", "workflows", "release.yml")
-	step := goTestStep(t, yml)
-	m := releaseModuleLoop.FindStringSubmatch(step)
-	if m == nil {
-		t.Fatal("no `for mod in ...; do` loop in the test (go) step of .github/workflows/release.yml")
+	if !strings.Contains(yml, releaseModuleMatrix) {
+		t.Fatalf("the test-go job's matrix does not read the derived list; want %q in .github/workflows/release.yml", releaseModuleMatrix)
 	}
-	prelude := ""
-	if a := releaseModuleAssign.FindStringSubmatch(step); a != nil {
-		prelude = a[1] + "; "
+	step := workflowStep(t, yml, "name: list the Go modules")
+	a := releaseModuleAssign.FindStringSubmatch(step)
+	if a == nil {
+		t.Fatal("no `mods=$(...)` derivation in the \"list the Go modules\" step of .github/workflows/release.yml")
 	}
 	if !gitEnumerates(t) {
 		t.Skip("git cannot list this tree, so the workflow's own derivation has nothing to return here")
 	}
-	got := shellWords(t, prelude, m[1])
+	got := shellWords(t, a[1]+"; ", "$mods")
 	want := goModuleDirs(t)
 	if strings.Join(got, " ") != strings.Join(want, " ") {
 		t.Errorf("the release workflow compiles\n  %v\nand the tree holds\n  %v", got, want)
@@ -144,18 +142,16 @@ func TestReleaseWorkflowCompilesEveryGoModule(t *testing.T) {
 // is the workflow's own guard against that, so it has to be there.
 func TestReleaseWorkflowFloorsTheModuleCount(t *testing.T) {
 	yml := repoFile(t, ".github", "workflows", "release.yml")
-	step := goTestStep(t, yml)
+	step := workflowStep(t, yml, "name: list the Go modules")
 	if !strings.Contains(step, "-lt") {
-		t.Error("the go step derives its module list with no floor under it, so a derivation that returns nothing would pass")
+		t.Error("the go-modules job derives its module list with no floor under it, so a derivation that returns nothing would pass")
 	}
 }
 
-// goTestStep is the body of the `test (go)` step, which is where both the loop
-// and its gates belong. Reading the whole file instead would pass on a gofmt
-// call that sits in some other job.
-func goTestStep(t *testing.T, yml string) string {
+// workflowStep is the body of the step whose line is marker. Reading the whole
+// file instead would pass on a gofmt call that sits in some other job.
+func workflowStep(t *testing.T, yml, marker string) string {
 	t.Helper()
-	const marker = "name: test (go)"
 	i := strings.Index(yml, marker)
 	if i < 0 {
 		t.Fatalf("no %q step in .github/workflows/release.yml", marker)
@@ -169,7 +165,7 @@ func goTestStep(t *testing.T, yml string) string {
 
 func TestReleaseWorkflowGatesOnGofmt(t *testing.T) {
 	yml := repoFile(t, ".github", "workflows", "release.yml")
-	step := goTestStep(t, yml)
+	step := workflowStep(t, yml, "name: test (go)")
 	if !strings.Contains(step, "gofmt -l") {
 		t.Error("the go step runs no `gofmt -l` gate, so formatting drift reaches master unremarked")
 	}
