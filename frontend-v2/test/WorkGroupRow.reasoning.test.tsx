@@ -158,9 +158,12 @@ describe("<WorkGroupRowView> reasoning first", () => {
     );
   });
 
-  // Emo's switch record, 2026-12-16: the line read "Running python3 - <<'EOF' …"
+  // Emo's switch records: on 2026-12-16 the line read "Running python3 - <<'EOF' …"
   // while the Terminal titled the same call "Fetching video surveillance
-  // dashboard config", from the command's description. He looked and left.
+  // dashboard config", from the command's description. On 2026-12-26 it read
+  // "Ran 1 command · Read the latest messages…" for a command 80 s into its
+  // run, which the Terminal titled "Reading the latest messages". He looked
+  // and left both times.
   it("names a command in flight by its description when it has one", () => {
     const { runs } = mount(
       groupOf([
@@ -180,7 +183,7 @@ describe("<WorkGroupRowView> reasoning first", () => {
       ]),
     );
     expect(runs()[0]!.querySelector(".tl-run-sum")?.textContent).toBe(
-      "Ran 1 command · Fetch dashboard config…",
+      "Ran 1 command · Fetching dashboard config…",
     );
   });
 

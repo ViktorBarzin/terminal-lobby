@@ -1706,6 +1706,73 @@ export function groupSummary(calls: readonly WorkLeaf[]): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+/**
+ * Verbs of two syllables or more that double their last consonant before
+ * "-ing", as one-syllable verbs do: "Committing", "Debugging". The rest of
+ * the longer verbs keep it single: "Opening", "Visiting".
+ */
+const DOUBLING_VERBS = new Set([
+  "admit",
+  "begin",
+  "commit",
+  "compel",
+  "control",
+  "debug",
+  "emit",
+  "equip",
+  "forget",
+  "format",
+  "input",
+  "occur",
+  "omit",
+  "output",
+  "permit",
+  "prefer",
+  "refer",
+  "regret",
+  "rerun",
+  "submit",
+  "transfer",
+  "unpin",
+  "unzip",
+  "upset",
+]);
+
+const VOWEL = /[aeiou]/;
+
+/** A verb as something under way: "Run" -> "Running", "Use" -> "Using". */
+function ingForm(verb: string): string {
+  const lower = verb.toLowerCase();
+  if (lower.endsWith("ie")) return `${verb.slice(0, -2)}ying`;
+  if (/(ee|ye|oe)$/.test(lower)) return `${verb}ing`;
+  if (lower.length > 2 && lower.endsWith("e")) return `${verb.slice(0, -1)}ing`;
+  // "qu" is one consonant sound: "quit" doubles as "hit" does.
+  const sounds = lower.replace(/qu/g, "q");
+  const [a = "", b = "", c = ""] = sounds.slice(-3).padStart(3, " ");
+  const shortEnd = !VOWEL.test(c) && !/[wxy]/.test(c) && VOWEL.test(b) && !VOWEL.test(a);
+  const oneSyllable = (sounds.match(/[aeiouy]+/g) ?? []).length === 1;
+  const doubles = shortEnd && (oneSyllable || DOUBLING_VERBS.has(lower));
+  return doubles ? `${verb}${verb.slice(-1)}ing` : `${verb}ing`;
+}
+
+/**
+ * A command's description, which Claude writes as an order ("Read the latest
+ * messages"), worded as the Terminal titles the command while it runs:
+ * "Reading the latest messages". Shown as written, "Read" passes for done.
+ * Only the first word changes, after any "Re-" style prefix, and only when it
+ * is a plain lowercase word with a vowel: "SSH into the router", "ls -la" and
+ * a phrase already under way ("Listing files") stay as they are.
+ */
+export function doingPhrase(order: string): string {
+  const m = /^([A-Za-z][a-z]*-)?([A-Za-z][a-z]+)(?=$|\s)/.exec(order);
+  if (!m) return order;
+  const verb = m[2] ?? "";
+  const lower = verb.toLowerCase();
+  if (!/[aeiouy]/.test(lower)) return order;
+  if (lower.endsWith("ing") && /[aeiouy]/.test(lower.slice(0, -3))) return order;
+  return `${m[1] ?? ""}${ingForm(verb)}${order.slice(m[0].length)}`;
+}
+
 /** The single progress indicator a running turn gets. */
 function workingRowFor(turn: Turn, work: LeafRow[]): WorkingRow {
   // A running turn gets ONE progress indicator: the working row below.

@@ -13,6 +13,7 @@ import {
   type TimelineRow,
   type WorkGroupRow,
   groupSummary,
+  doingPhrase,
 } from "../src/components/timeline.logic";
 
 const ev = (e: Partial<Event> & Pick<Event, "id" | "kind">): Event => ({
@@ -1118,5 +1119,43 @@ describe("work groups", () => {
     ]);
     const fold = rows.find((r): r is TurnFoldRow => r.kind === "turn-fold")!;
     expect(fold.summary).toBe("Ran 2 commands, edited 1 file, wrote 2 replies");
+  });
+});
+
+// Claude's Terminal titles a command still running by its description as
+// something under way, "Reading the latest messages", while the description
+// itself is an order, "Read the latest messages". Shown as written, "Read"
+// passes for done (emo's switch record, 2026-12-26).
+describe("doingPhrase", () => {
+  it.each([
+    ["Read the latest messages in the chat", "Reading the latest messages in the chat"],
+    ["Run the tests", "Running the tests"],
+    ["Fetch dashboard config", "Fetching dashboard config"],
+    ["Make a backup", "Making a backup"],
+    ["Use the cache", "Using the cache"],
+    ["Re-read the last messages", "Re-reading the last messages"],
+    ["Stop the service", "Stopping the service"],
+    ["Open the file", "Opening the file"],
+    ["Visit the page", "Visiting the page"],
+    ["Commit the change", "Committing the change"],
+    ["Debug the parser", "Debugging the parser"],
+    ["See what changed", "Seeing what changed"],
+    ["Tie up loose ends", "Tying up loose ends"],
+    ["Show working tree status", "Showing working tree status"],
+    ["Fix the build", "Fixing the build"],
+    ["Bring up the VPN", "Bringing up the VPN"],
+    ["Ping the host", "Pinging the host"],
+    ["Install package dependencies", "Installing package dependencies"],
+    ["Quit the app", "Quitting the app"],
+    ["check the logs", "checking the logs"],
+  ])("%s -> %s", (order, doing) => {
+    expect(doingPhrase(order)).toBe(doing);
+  });
+
+  it("leaves a phrase alone when its first word is not a plain verb", () => {
+    expect(doingPhrase("Listing files")).toBe("Listing files");
+    expect(doingPhrase("SSH into the router")).toBe("SSH into the router");
+    expect(doingPhrase("ls -la")).toBe("ls -la");
+    expect(doingPhrase("")).toBe("");
   });
 });
