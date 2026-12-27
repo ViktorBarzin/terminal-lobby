@@ -2146,6 +2146,7 @@ export const SessionView: Component<{
                 onKeys={store.answer}
                 onPane={store.pane}
                 onPaneDraft={store.paneDraft}
+                onOpenRightNow={props.status?.onOpen}
                 onAnswer={store.answerOne}
                 notify={props.notify}
                 onCommands={store.commands}

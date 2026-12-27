@@ -34,7 +34,20 @@ type paneStateReader interface {
 func handlePane(p paneStateReader) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		osUser, session := osUserFrom(r.Context()), r.PathValue("session")
-		text, err := p.CapturePane(osUser, session)
+		q := r.URL.Query()
+		// ?status=1 adds the statusLine rows Claude draws under its input box,
+		// which the Text view shows as chips (spec 004, chips.follow-pane). They
+		// need the styled capture, so the read makes that one capture and
+		// derives the plain pane from it: the poll stays one tmux call.
+		wantStatus := q.Get("status") == "1"
+		var text, styled string
+		var err error
+		if wantStatus {
+			styled, err = p.CapturePaneStyled(osUser, session)
+			text = sessionio.StripEscapes(styled)
+		} else {
+			text, err = p.CapturePane(osUser, session)
+		}
 		if err != nil {
 			http.Error(w, "session not found", http.StatusNotFound)
 			return
@@ -45,17 +58,29 @@ func handlePane(p paneStateReader) http.HandlerFunc {
 		// (switch record 2026-12-15). Opt-in, so the mode walk's repeated reads
 		// do not pay for a second capture.
 		var draft *string
-		if r.URL.Query().Get("draft") == "1" {
-			d := ""
-			if styled, err := p.CapturePaneStyled(osUser, session); err == nil {
-				d, _ = sessionio.BoxText(styled)
+		if q.Get("draft") == "1" {
+			if !wantStatus {
+				if styled, err = p.CapturePaneStyled(osUser, session); err != nil {
+					styled = ""
+				}
 			}
+			d, _ := sessionio.BoxText(styled)
 			draft = &d
 		}
+		// A pointer so "nothing between the box and the mode line" ([]) and
+		// "the foot cannot be read" (absent, the client keeps its last
+		// reading) stay apart, and a read without ?status=1 is unchanged.
+		var status *[]string
+		if wantStatus {
+			if rows := sessionio.StatusLineRows(styled); rows != nil {
+				status = &rows
+			}
+		}
 		writeJSON(w, struct {
-			Pane  string  `json:"pane"`
-			State string  `json:"state"`
-			Draft *string `json:"draft,omitempty"`
-		}{text, p.State(osUser, session), draft})
+			Pane   string    `json:"pane"`
+			State  string    `json:"state"`
+			Draft  *string   `json:"draft,omitempty"`
+			Status *[]string `json:"status,omitempty"`
+		}{text, p.State(osUser, session), draft, status})
 	}
 }

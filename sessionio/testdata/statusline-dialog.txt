@@ -1,0 +1,30 @@
+
+ [38;5;240m▐[48;5;233m▛███▛█[39m[49m   [1m[38;5;242mClaude Code [0m[38;5;240mv2.1.358[39m
+[38;5;240m▝▜[48;5;233m█████[49m█▀  Haiku 5.5 with medium effort · API Usage Billing[39m
+[38;5;240m ▝▝   ▝▝   /tmp/qa-sl[39m
+
+
+
+
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mSelect model[0m
+[1m  [0m[38;5;248mYour pick is the default for new sessions. For other models, use --model.[39m
+
+[38;5;248m    1. [39mDefault (recommended)      [38;5;248mUse the default model (currently [38;5;174mOpus 5.6[38;5;248m) · $4/$20 per Mtok[39m
+[38;5;248m    2. [39mclaude-opus-5-5            [38;5;248mOpus 5.5 · best for everyday, complex tasks[39m
+[38;5;248m    3. [39mclaude-opus-5              [38;5;248mOpus 5 · the previous generation[39m
+[38;5;248m    4. [39mclaude-opus-5[1m]          [38;5;248mOpus 5 with a 1M-token context window[39m
+[38;5;248m    5. [39mclaude-sonnet-5            [38;5;248mSonnet 5 · efficient for routine tasks[39m
+    [38;5;248m6. [39mclaude-haiku-4-5-20251001  [38;5;248mHaiku 4.5 · fastest for quick answers[39m
+    [38;5;248m7. [39mclaude-opus-4-8            [38;5;248mOpus 4.8 · two generations back[39m
+  [38;5;153m❯ [38;5;248m8. [38;5;114mHaiku 5.5 ✔     [39m           [38;5;248mFastest for quick answers (claude-haiku-5-5)[39m
+
+  [38;5;174m◐ [38;5;248mMedium effort (default) ←/→ to adjust[39m
+
+  [38;5;248mUse [1m/fast [0m[38;5;248mto turn on fast mode (Opus 5.5).[39m
+
+  [38;5;248m↑/↓ to navigate · s to use this session only · enter to save · esc to cancel[39m

@@ -480,3 +480,133 @@ func sameJSON(a, b map[string]any) bool {
 	}
 	return true
 }
+
+// --- the Machine card's box -----------------------------------------------------
+
+// boxRing is stallRing with CPU ticks and disk figures on every sample, so the
+// whole box reading has something to say.
+func boxRing(n int, io float64) *healthRing {
+	src := stallRing(n, 10*time.Second, 0.01, io, 0).all()
+	r := newHealthRing()
+	for i, s := range src {
+		// 1000 ticks a sample, 250 of them busy: 25%.
+		s.CPUTotalTicks = uint64(i+1) * 1000
+		s.CPUIdleTicks = uint64(i+1) * 750
+		s.DiskTotalBytes = 400 << 30
+		s.DiskUsedBytes = 100 << 30
+		r.add(s)
+	}
+	return r
+}
+
+func TestMachineBoxIOTierFollowsTheIOStallLines_cardIoFromStall(t *testing.T) {
+	// The IO lines ship at 50% amber and 70% very busy. CPU sits at 1% and
+	// memory at 0 throughout, so only IO can move the word.
+	cases := []struct {
+		name string
+		ring *healthRing
+		want string
+	}{
+		{"quiet disk", boxRing(120, 0.02), healthTierFine},
+		{"past the amber line", boxRing(120, 0.60), healthTierBusy},
+		{"past the very-busy line", boxRing(120, 0.80), healthTierVeryBusy},
+		// Two minutes is under the four the verdict needs for a colour.
+		{"window too short", boxRing(13, 0.80), healthTierUnknown},
+		{"no PSI", loadOnlyRing(120, 100, 32), healthTierUnknown},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			box := machineBoxFrom(c.ring, healthVerdictFrom(c.ring, defaultLimits()), defaultLimits())
+			if box == nil {
+				t.Fatal("no box from a sampled ring")
+			}
+			if box.IOTier != c.want {
+				t.Errorf("ioTier = %q, want %q", box.IOTier, c.want)
+			}
+		})
+	}
+
+	// The tier is the IO row's own, not the verdict's overall one: CPU past
+	// its very-busy line leaves a quiet disk reading "fine".
+	r := stallRing(120, 10*time.Second, 0.5, 0.02, 0)
+	v := healthVerdictFrom(r, defaultLimits())
+	if v.Tier != healthTierVeryBusy {
+		t.Fatalf("setup: overall tier %q, want very-busy", v.Tier)
+	}
+	if box := machineBoxFrom(r, v, defaultLimits()); box.IOTier != healthTierFine {
+		t.Errorf("ioTier = %q under a CPU-bound box with a quiet disk, want fine", box.IOTier)
+	}
+}
+
+func TestMachineBoxFourRows_cardFourRows(t *testing.T) {
+	r := boxRing(120, 0.02)
+	box := machineBoxFrom(r, healthVerdictFrom(r, defaultLimits()), defaultLimits())
+	if box == nil {
+		t.Fatal("no box from a sampled ring")
+	}
+	if box.CPUPct == nil || !closeTo(*box.CPUPct, 25) {
+		t.Errorf("cpuPct = %v, want 25", box.CPUPct)
+	}
+	// stallRing's memory: 32857648 kB total, 13143240 kB available.
+	if box.MemTotalMB != 32857648/1024 || box.MemUsedMB != (32857648-13143240)/1024 {
+		t.Errorf("memory: used=%d total=%d", box.MemUsedMB, box.MemTotalMB)
+	}
+	if box.DiskTotalBytes != 400<<30 || box.DiskUsedBytes != 100<<30 {
+		t.Errorf("disk: used=%d total=%d", box.DiskUsedBytes, box.DiskTotalBytes)
+	}
+	if want := healthEpoch.Add(119 * 10 * time.Second).Unix(); box.At != want {
+		t.Errorf("at = %d, want the newest sample's %d", box.At, want)
+	}
+
+	if box := machineBoxFrom(newHealthRing(), healthVerdictFrom(newHealthRing(), defaultLimits()), defaultLimits()); box != nil {
+		t.Errorf("an empty ring produced a box: %+v", box)
+	}
+}
+
+func TestMachineEndpointCarriesTheBoxInTheBodyOnly_cardWholeBox(t *testing.T) {
+	me, _ := twoLocalUsers(t)
+	withUserMap(t, "wiz="+me)
+	withMachineRing(t, boxRing(120, 0.60))
+
+	_, body := getMachine(t, "wiz")
+	box, ok := body["box"].(map[string]any)
+	if !ok {
+		t.Fatalf("no box object in the reading: %v", body)
+	}
+	for _, k := range []string{"at", "cpuPct", "memUsedMb", "memTotalMb", "diskUsedBytes", "diskTotalBytes", "ioTier"} {
+		if _, ok := box[k]; !ok {
+			t.Errorf("no %q in the box: %v", k, box)
+		}
+	}
+	if box["ioTier"] != healthTierBusy {
+		t.Errorf("ioTier = %v, want busy", box["ioTier"])
+	}
+	if pct, _ := box["cpuPct"].(float64); !closeTo(pct, 25) {
+		t.Errorf("cpuPct = %v, want 25", box["cpuPct"])
+	}
+
+	// The header stays the verdict alone: enums and numbers, no box.
+	hdr := httptest.NewRecorder()
+	setMachineHeader(hdr)
+	header := decodeJSON(t, machineHeader, hdr.Header().Get(machineHeader))
+	for _, k := range []string{"box", "at", "diskUsedBytes", "diskTotalBytes", "ioTier", "memUsedMb"} {
+		if _, ok := header[k]; ok {
+			t.Errorf("X-TL-Machine carries %q: %v", k, header)
+		}
+	}
+
+	// Before the first sample the box is null, and its key is still there.
+	withMachineRing(t, newHealthRing())
+	_, body = getMachine(t, "wiz")
+	if v, ok := body["box"]; !ok || v != nil {
+		t.Errorf("box before any sample = %v (present %v), want null", v, ok)
+	}
+
+	// cpuPct is null, not zero, with one sample.
+	withMachineRing(t, boxRing(1, 0))
+	_, body = getMachine(t, "wiz")
+	box, _ = body["box"].(map[string]any)
+	if v, ok := box["cpuPct"]; !ok || v != nil {
+		t.Errorf("cpuPct after one sample = %v (present %v), want null", v, ok)
+	}
+}

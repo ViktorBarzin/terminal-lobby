@@ -59,6 +59,7 @@ Viktor reads a Claude session in the Text view on a desktop. At the top of the r
 - The kernel reports no stall times: the Disk I/O row says the reading is not available.
 - The statusLine row is wider than the pane and Claude cuts it: the chips show what the pane shows.
 - The statusLine draws two or more rows: each row becomes its own line of chips.
+- A row wider than a desktop Composer: its chips wrap onto a second line; only a phone keeps one line with a fade.
 - A part of the row is only whitespace (two `|` in a row): it makes no chip.
 - A part holds only an emoji or a symbol: it is still a chip.
 - The session is renamed or restarted: the chips show the new pane's row once it draws one.

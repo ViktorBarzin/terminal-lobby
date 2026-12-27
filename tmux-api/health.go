@@ -89,6 +89,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -107,6 +108,10 @@ const (
 	healthTierFine     = "fine"
 	healthTierBusy     = "busy"
 	healthTierVeryBusy = "very-busy"
+	// healthTierUnknown is the Machine card's Disk I/O word only: the IO stall
+	// rate has no colour to give, because the box has no PSI or the window is
+	// under healthColourMinWindow. The verdict's own Tier never takes it.
+	healthTierUnknown = "unknown"
 )
 
 // Which reading the verdict came from. A row that quietly switched to a weaker
@@ -419,7 +424,9 @@ type healthSources struct {
 	MemPressure string
 	Loadavg     string
 	Meminfo     string
-	NProc       int
+	// Stat is /proc/stat, for the aggregate `cpu` line.
+	Stat  string
+	NProc int
 }
 
 // healthSample is one moment's reading. It holds the CUMULATIVE totals rather
@@ -441,6 +448,18 @@ type healthSample struct {
 
 	MemTotalKB     uint64
 	MemAvailableKB uint64
+
+	// The aggregate `cpu` line of /proc/stat, cumulative USER_HZ ticks since
+	// boot. Idle is idle+iowait; total leaves out guest and guest_nice, which
+	// the kernel already counts inside user and nice. Zero when stat could not
+	// be read.
+	CPUTotalTicks uint64
+	CPUIdleTicks  uint64
+
+	// The root filesystem from statfs, as df reports it. Zero when statfs
+	// failed.
+	DiskTotalBytes uint64
+	DiskUsedBytes  uint64
 }
 
 // healthSampleFrom builds a sample out of already-read text, which is the seam
@@ -469,7 +488,61 @@ func healthSampleFrom(at time.Time, src healthSources) healthSample {
 	if total, avail, ok := parseMeminfo(strings.NewReader(src.Meminfo)); ok {
 		s.MemTotalKB, s.MemAvailableKB = total, avail
 	}
+	if total, idle, ok := parseStatCPU(src.Stat); ok {
+		s.CPUTotalTicks, s.CPUIdleTicks = total, idle
+	}
 	return s
+}
+
+// parseStatCPU reads the aggregate `cpu` line of /proc/stat: user nice system
+// idle iowait irq softirq steal guest guest_nice. The first eight are summed
+// into total and idle+iowait into idle, which is what top and htop do; guest
+// and guest_nice are left out because user and nice already contain them.
+// Older kernels print fewer columns, and the ones present still count, down to
+// the four that make idle readable.
+func parseStatCPU(text string) (total, idle uint64, ok bool) {
+	for _, line := range strings.Split(text, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) == 0 || fields[0] != "cpu" {
+			continue
+		}
+		cols := fields[1:]
+		if len(cols) < 4 {
+			return 0, 0, false
+		}
+		if len(cols) > 8 {
+			cols = cols[:8]
+		}
+		for i, f := range cols {
+			n, err := strconv.ParseUint(f, 10, 64)
+			if err != nil {
+				return 0, 0, false
+			}
+			total += n
+			if i == 3 || i == 4 { // idle, iowait
+				idle += n
+			}
+		}
+		return total, idle, true
+	}
+	return 0, 0, false
+}
+
+// diskUsage is statfs on path in df's terms: blocks of f_frsize, falling back
+// to f_bsize where a filesystem leaves the fragment size at zero. Used counts
+// every block that is not free, so the root-reserved share counts as used, as
+// it does in df's Used column. A failed statfs is zeros: the card then has no
+// disk figure, and the rest of the sample stands.
+func diskUsage(path string) (total, used uint64) {
+	var st syscall.Statfs_t
+	if err := syscall.Statfs(path, &st); err != nil {
+		return 0, 0
+	}
+	size := uint64(st.Frsize)
+	if size == 0 {
+		size = uint64(st.Bsize)
+	}
+	return st.Blocks * size, (st.Blocks - st.Bfree) * size
 }
 
 // readHealthSampleFrom reads the five files under procDir. Everything here is
@@ -490,12 +563,19 @@ func readHealthSampleFrom(at time.Time, procDir string) healthSample {
 		MemPressure: read("pressure", "memory"),
 		Loadavg:     read("loadavg"),
 		Meminfo:     read("meminfo"),
+		Stat:        read("stat"),
 		NProc:       runtime.NumCPU(),
 	})
 }
 
-// readHealthSample reads the real /proc.
-func readHealthSample(at time.Time) healthSample { return readHealthSampleFrom(at, "/proc") }
+// readHealthSample reads the real /proc and the root filesystem's size. The
+// statfs is here, on the sampler's goroutine, so that no HTTP handler makes a
+// syscall (machine.go, "WHAT NEITHER DOOR DOES").
+func readHealthSample(at time.Time) healthSample {
+	s := readHealthSampleFrom(at, "/proc")
+	s.DiskTotalBytes, s.DiskUsedBytes = diskUsage("/")
+	return s
+}
 
 // healthRing is the last hour of samples, oldest overwritten. The sampler
 // goroutine writes and every HTTP handler reads, so every method takes the
@@ -589,6 +669,25 @@ func (r *healthRing) window(d time.Duration) (from, to healthSample, ok bool) {
 		}
 	}
 	return r.at(0), to, true
+}
+
+// cpuBusyPct is the share of CPU time the whole box spent busy between the
+// two newest samples, 0-100: 100*(1 - Δidle/Δtotal). Nil, which the card shows
+// as no figure, before there are two samples, when either sample has no stat
+// reading, when no tick moved, and when a counter went backwards, which is a
+// reset and not a measurement.
+func (r *healthRing) cpuBusyPct() *float64 {
+	from, to, ok := r.window(0)
+	if !ok || from.CPUTotalTicks == 0 || to.CPUTotalTicks <= from.CPUTotalTicks || to.CPUIdleTicks < from.CPUIdleTicks {
+		return nil
+	}
+	dTotal := to.CPUTotalTicks - from.CPUTotalTicks
+	dIdle := to.CPUIdleTicks - from.CPUIdleTicks
+	if dIdle > dTotal {
+		return nil
+	}
+	pct := round2(100 * (1 - float64(dIdle)/float64(dTotal)))
+	return &pct
 }
 
 // healthPoint is one sample of the sparkline: the resource furthest into its
