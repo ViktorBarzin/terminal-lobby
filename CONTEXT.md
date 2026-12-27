@@ -1087,6 +1087,16 @@ Claude.
 _Avoid_: chat view, console view, text mode (the mode is the switch's state,
 the view is the thing rendered)
 
+**Prompt source**:
+Where a prompt in a Claude conversation was sent from: the **Text view**, when it
+went through a **Composer** (a **Guest**'s included, since it names the place and
+not the person), or the **Terminal**, when it was typed into Claude's own input
+box. A prompt from anywhere else, such as another agent or Remote Control, has
+no Prompt source. Known only once the prompt is **Shown**, so a queued prompt
+has none yet.
+_Avoid_: origin (that is what asked a Session to exist), mode, text mode vs
+terminal mode
+
 **T3 view** (retired by ADR-0046):
 The third view the session bar switched between from ADR-0044 to ADR-0046:
 T3 Code's web client, iframed into the session pane and served by
