@@ -12,6 +12,7 @@ import { noteNetworkId } from "../diagnostics/network";
 import { keyOf } from "../store/keepalive";
 import type {
   ChannelState,
+  MachineBox,
   MachinePoint,
   MachineReport,
   MachineResource,
@@ -1066,9 +1067,56 @@ export function parseMachineSeries(raw: unknown): MachinePoint[] {
   return out;
 }
 
+/**
+ * The `box` of a /machine body, or null when it is missing or unreadable (a
+ * tmux-api older than the Machine card). Figures that are only printed are
+ * tolerated at zero, like the verdict's; a CPU share that is not a number is
+ * null, which the card shows as not known yet.
+ */
+function parseMachineBox(raw: unknown): MachineBox | null {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
+  const o = raw as Record<string, unknown>;
+  return {
+    at: wireNum(o.at),
+    cpuPct: typeof o.cpuPct === "number" && Number.isFinite(o.cpuPct) ? o.cpuPct : null,
+    memUsedMb: wireNum(o.memUsedMb),
+    memTotalMb: wireNum(o.memTotalMb),
+    diskUsedBytes: wireNum(o.diskUsedBytes),
+    diskTotalBytes: wireNum(o.diskTotalBytes),
+    ioTier: isMachineTier(o.ioTier) ? o.ioTier : "unknown",
+  };
+}
+
 let machineReport: MachineReport | null = null;
 let machinePoints: readonly MachinePoint[] = [];
 const machineListeners = new Set<(r: MachineReport | null) => void>();
+/** The last box a direct read brought. Only fetchMachine writes it, so the
+ *  header that rides every /sessions poll cannot wipe it. */
+let machineBox: MachineBox | null = null;
+const machineBoxListeners = new Set<(b: MachineBox) => void>();
+
+/** The whole box as last read, or null before a direct read has brought one. */
+export function currentMachineBox(): MachineBox | null {
+  return machineBox;
+}
+
+/** Hear about each box a direct read brings; returns the unsubscribe. */
+export function onMachineBox(fn: (b: MachineBox) => void): () => void {
+  machineBoxListeners.add(fn);
+  return () => void machineBoxListeners.delete(fn);
+}
+
+function noteMachineBox(box: MachineBox | null): void {
+  if (!box) return;
+  machineBox = box;
+  for (const fn of machineBoxListeners) {
+    try {
+      fn(box);
+    } catch {
+      /* one bad subscriber must not stop the others hearing about a reading */
+    }
+  }
+}
 
 /** The last verdict this tab was told, or null before there is one. */
 export function currentMachineReport(): MachineReport | null {
@@ -1127,7 +1175,8 @@ export function noteMachineHeader(value: string | null | undefined): void {
 /**
  * Ask for a reading directly — the panel's poll, and Run check's sixth probe.
  *
- * THE BODY IS `{verdict, series}`, nested (tmux-api/machine.go). The verdict is
+ * THE BODY IS `{verdict, series, box}`, nested (tmux-api/machine.go). The
+ * box feeds the Machine card and is kept in its own slot (noteMachineBox). The verdict is
  * the same bytes the header carries, so one parser serves both paths and they
  * cannot drift; reading the verdict's fields off the envelope instead finds no
  * `state` there and drops every reading from a server that is answering
@@ -1153,10 +1202,11 @@ export async function fetchMachine(
     if (!res.ok) return null; // a 404 is a server older than this endpoint
     const body: unknown = await res.json();
     if (typeof body !== "object" || body === null) return null;
-    const { verdict, series } = body as { verdict?: unknown; series?: unknown };
+    const { verdict, series, box } = body as { verdict?: unknown; series?: unknown; box?: unknown };
     const report = parseMachineReport(verdict);
     if (!report) return null;
     noteMachineReport(report, parseMachineSeries(series));
+    noteMachineBox(parseMachineBox(box));
     return report;
   } catch {
     return null;
@@ -1174,6 +1224,9 @@ interface MachinePollDoc {
 export interface MachinePollOptions {
   fetch?: typeof fetch;
   doc?: MachinePollDoc;
+  /** Told how each read went: the reading, or null when it failed. The
+   *  Machine card dims on a null rather than saying the box is down. */
+  onRead?: (report: MachineReport | null) => void;
 }
 
 /**
@@ -1217,7 +1270,10 @@ export function startMachineFastPoll(opts: MachinePollOptions = {}): () => void 
   const ask = (): void => {
     timer = undefined;
     if (stopped || hidden()) return;
-    void fetchMachine(f).then(arm, arm);
+    void fetchMachine(f).then((report) => {
+      if (!stopped) opts.onRead?.(report);
+      arm();
+    }, arm);
   };
 
   const onVisibility = (): void => {
@@ -1244,9 +1300,11 @@ export function startMachineFastPoll(opts: MachinePollOptions = {}): () => void 
   };
 }
 
-/** Test seam: forget the reading, the hour behind it, and every subscriber. */
+/** Test seam: forget the reading, the hour behind it, the box, and every subscriber. */
 export function resetMachineState(): void {
   machineReport = null;
   machinePoints = [];
   machineListeners.clear();
+  machineBox = null;
+  machineBoxListeners.clear();
 }

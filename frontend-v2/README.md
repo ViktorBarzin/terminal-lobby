@@ -556,6 +556,9 @@ src/
     modes.ts             PURE the model sheet's mode list: six modes with one
                          line each on what they do, in the sheet's order, the
                          CLI's own titles, and which two ask nothing first
+    statusline.logic.ts  PURE statusLine rows (SGR kept) to chips: split at
+                         `|`, colours resolved for light and dark themes at
+                         4.5:1 on the chip, plain-line fallback
     order.logic.ts       PURE session ordering: newest-first by created or by
                          last DRIVEN time (never session_activity, which a
                          read-only attach bumps), and the capture that freezes
@@ -781,6 +784,13 @@ src/
                          honestly report — the session bar has all six, the
                          sidebar header the four a list screen can answer for.
                          Tapping it opens Settings → Network
+    StatuslineChips.tsx  A Claude session's statusLine rows under the Text
+                         view's box (spec 004): one soft chip per `|` part in
+                         its own colour, a row with no `|` as one muted line
+    MachineCard.tsx      The whole box at the top of the Text view's right
+                         margin (spec 004): CPU, memory, disk and Disk I/O from
+                         tmux-api /machine every 5 s while shown; dims on a
+                         failed read; a click opens Settings → Network
     ToolIcon.tsx         Which command the session runs (tmux-api `tool`)
     SpendFigure.tsx      What the ATTACHED session has consumed, in the desktop
                          sidebar's footer: today's dollars for Claude

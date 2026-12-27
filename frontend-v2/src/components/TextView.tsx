@@ -75,6 +75,8 @@ import { NO_STREAM, sameShape, withStreaming, type StreamState } from "../store/
 import { backgroundLabel } from "./lobby.logic";
 import type { BackgroundWork, ClaudeState, SessionTool } from "../types/lobby";
 import { AgentPanel } from "./AgentPanel";
+import { MachineCard } from "./MachineCard";
+import { StatuslineChips } from "./StatuslineChips";
 import { AgentTranscript } from "./AgentTranscript";
 import { steerNote, type PendingSteer } from "./steer.logic";
 import { steerAgent } from "../lib/steer-api";
@@ -427,8 +429,13 @@ export const TextView: Component<{
   /** put the session in a permission mode picked from the sheet's Mode list;
    *  the server walks Shift+Tab to it and replies with the mode it read. */
   onSetMode?: (mode: ModeId) => Promise<SetModeResult>;
-  /** read what the session's pane currently shows — the live permission mode. */
-  onPane?: () => Promise<{ pane: string; state: string } | null>;
+  /** read what the session's pane currently shows — the live permission mode,
+   *  and the statusLine rows under its input box (`status`: null or absent
+   *  when the foot of the pane could not be read). */
+  onPane?: () => Promise<{ pane: string; state: string; status?: string[] | null } | null>;
+  /** open Right now in Settings, from the Machine card. Absent in tests and
+   *  the dock, where the card is drawn with no click. */
+  onOpenRightNow?: () => void;
   /** read the words typed on Claude's input line and not yet sent; null when
    *  the read fails. */
   onPaneDraft?: () => Promise<string | null>;
@@ -691,6 +698,10 @@ export const TextView: Component<{
     return (p.against === t ? p.mode : "") || t;
   });
 
+  /** The statusLine rows last read off the pane, or null before the first
+   *  reading (specs/004-text-view-footer, Statusline chips). */
+  const [statusLine, setStatusLine] = createSignal<readonly string[] | null>(null);
+
   /**
    * Re-read the pane, twice when the first read still shows what was there
    * before. The status line repaints ~40ms after the keystroke (measured), so
@@ -700,7 +711,12 @@ export const TextView: Component<{
   const readMode = async (was: string): Promise<void> => {
     for (const wait of PANE_READ_DELAYS_MS) {
       await new Promise((r) => setTimeout(r, wait));
-      const pane = (await props.onPane?.())?.pane ?? "";
+      const read = await props.onPane?.();
+      // chips.keep-last: an array replaces the rows, an empty one clears them;
+      // null or absent (a dialog over the foot, a sleeping session, an older
+      // server) keeps what was last read.
+      if (Array.isArray(read?.status)) setStatusLine(read.status);
+      const pane = read?.pane ?? "";
       if (props.harness === "claude") {
         const banner = modelFromBanner(pane);
         if (banner) setBannerModel(banner);
@@ -2637,6 +2653,12 @@ export const TextView: Component<{
           }
         >
           <div class="tl-rail" data-collapsed={railFolded() ? "true" : undefined}>
+            {/* The box at a glance, above the agents (specs/004-text-view-footer
+                card.right-margin). Mounted, and so polling, only while the
+                margin is open and this view is the one on screen. */}
+            <Show when={!railFolded() && onScreen()}>
+              <MachineCard onOpen={props.onOpenRightNow} />
+            </Show>
             <div class="tl-rail-head">
               <Show when={!railFolded()}>
                 <span class="tl-rail-title">Agents</span>
@@ -2913,6 +2935,11 @@ export const TextView: Component<{
             onTakeControl={props.inertReason ? props.onTakeControl : undefined}
           />
         )}
+      </Show>
+      {/* Claude's statusLine rows, under the session's box; not while an
+          agent's own box is open, since the rows are the session's. */}
+      <Show when={props.harness === "claude" && drill() === null}>
+        <StatuslineChips rows={statusLine() ?? []} />
       </Show>
     </div>
   );

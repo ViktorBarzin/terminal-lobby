@@ -100,6 +100,14 @@ export const WINDOW_PARK_MS = HIDDEN_SUSPEND_MS;
  */
 export const TRANSCRIPT_WINDOW_TURNS = 20;
 
+/** One read of the pane: what it shows, the session's state, and the
+ *  statusLine rows under the input box, SGR kept (session-events `/pane`). */
+interface PaneReading {
+  pane: string;
+  state: string;
+  status?: string[] | null;
+}
+
 /** What a Stop handed back: the queued prompts came off Claude's queue
  *  (`restored`), and the stopped turn's own prompt came off its input line
  *  (`returned`). */
@@ -181,8 +189,10 @@ export interface SessionStore {
   endQueuedEdit: () => void;
   /** Type an answer into the session's pane (ADR-0010). Returns true on 204. */
   answer: (keys: string[]) => Promise<boolean>;
-  /** Read what the pane shows, for mirroring a blocking prompt. */
-  pane: () => Promise<{ pane: string; state: string } | null>;
+  /** Read what the pane shows, for mirroring a blocking prompt, with the
+   *  statusLine rows under its input box (`status`: null or absent when the
+   *  foot could not be read, or the server predates the field). */
+  pane: () => Promise<PaneReading | null>;
   /** The words typed on Claude's input line and not yet sent. */
   paneDraft: () => Promise<string | null>;
   /** Type free text into the pane WITHOUT submitting it — how the "Other"
@@ -1564,11 +1574,19 @@ export function createSessionStore(
   const commands = (): Promise<Catalogue> =>
     readCatalogue(() => fetchWithDeadline(own(commandsUrl(session()))));
 
-  const pane = async (): Promise<{ pane: string; state: string } | null> => {
+  const pane = async (): Promise<PaneReading | null> => {
     try {
-      const res = await fetchWithDeadline(own(paneUrl(session())));
+      // `status=1` asks for the statusLine rows too (specs/004-text-view-footer):
+      // the same one capture on the server, styled.
+      const url = paneUrl(session());
+      const res = await fetchWithDeadline(own(url + (url.includes("?") ? "&" : "?") + "status=1"));
       if (!res.ok) return null;
-      return (await res.json()) as { pane: string; state: string };
+      const body = (await res.json()) as { pane: string; state: string; status?: unknown };
+      const status =
+        Array.isArray(body.status) && body.status.every((r): r is string => typeof r === "string")
+          ? body.status
+          : null;
+      return { pane: body.pane, state: body.state, status };
     } catch {
       return null;
     }

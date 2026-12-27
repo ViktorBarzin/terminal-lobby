@@ -973,6 +973,25 @@ the watching state is the **Composer**'s pill, and the dials move into the
 **Model sheet**.
 _Avoid_: status bar, status row (the timeline row it took over from), footer
 
+**Statusline chips**:
+The row under the **Composer** that repeats what a Claude session's own
+statusLine draws at the foot of its pane, split at each `|` into a soft chip
+that keeps its colour. A row with no `|` shows as one muted line. Claude
+sessions only, for everyone whose Claude draws a statusLine. When the pane
+stops showing the row, under a dialog or while the session sleeps, the last
+reading stays. Agreed 2026-12-27 because people who miss that row in the
+Text view go back to the Terminal.
+_Avoid_: footer, status line (the retired composer line), statusline (the
+setting itself)
+
+**Machine card**:
+The small card at the top of the Text view's right margin, above the **Agent
+panel**, that reports the whole box: CPU, memory, disk space, and whether the
+disk is stalling, in the words **Stall** time gives it. Desktop only. A click
+opens Right now in Settings, which holds the hour behind it. Agreed
+2026-12-27, modelled on T3 Code's machine card.
+_Avoid_: server stats, tmux bar (the Terminal's own bar), health row
+
 **Model sheet**:
 The one sheet behind the **Composer**'s model button ("✳ Opus 5.5 ⌄"): the
 models by name with each exact slug beside it, the effort levels the session's

@@ -928,6 +928,124 @@ func TestHealthSamplerFillsTheRing(t *testing.T) {
 	if v.State == "down" {
 		t.Error("the machine channel reported down")
 	}
+	// card.four-rows on the live box: five samples 300ms apart have moved the
+	// CPU tick counters, and / has a size.
+	if pct := machineHealth.cpuBusyPct(); pct == nil || *pct < 0 || *pct > 100 {
+		t.Errorf("cpuBusyPct from the live box: %v, want a percentage", pct)
+	}
+	if latest.DiskTotalBytes == 0 || latest.DiskUsedBytes > latest.DiskTotalBytes {
+		t.Errorf("disk from the live box: used=%d total=%d", latest.DiskUsedBytes, latest.DiskTotalBytes)
+	}
 	t.Logf("live reading on this host: %+v", v)
 	t.Logf("live sample on this host: %+v", latest)
+}
+
+// --- the Machine card's figures -------------------------------------------------
+
+// A /proc/stat made up for these tests in the kernel's own layout: the
+// aggregate `cpu` line, two per-CPU lines and the counters after them. The
+// aggregate has all ten columns, so the guest pair is there to be left out.
+const fixtureStat = `cpu  1000 200 300 5000 400 50 60 70 900 90
+cpu0 500 100 150 2500 200 25 30 35 450 45
+cpu1 500 100 150 2500 200 25 30 35 450 45
+intr 123456 0 0
+ctxt 987654
+btime 1798300000
+processes 4242
+procs_running 3
+procs_blocked 0
+`
+
+func TestHealthSampleReadsTheAggregateCPULine_cardFourRows(t *testing.T) {
+	s := healthSampleFrom(healthEpoch, healthSources{Stat: fixtureStat, NProc: 2})
+	// user+nice+system+idle+iowait+irq+softirq+steal. guest and guest_nice
+	// are already inside user and nice, so counting them again would make a
+	// box running VMs look idler than it is.
+	if s.CPUTotalTicks != 1000+200+300+5000+400+50+60+70 {
+		t.Errorf("CPUTotalTicks = %d, want %d", s.CPUTotalTicks, 1000+200+300+5000+400+50+60+70)
+	}
+	if s.CPUIdleTicks != 5000+400 {
+		t.Errorf("CPUIdleTicks = %d, want idle+iowait %d", s.CPUIdleTicks, 5000+400)
+	}
+
+	// Older kernels print fewer columns; the ones present still count.
+	s = healthSampleFrom(healthEpoch, healthSources{Stat: "cpu  10 0 10 80\n"})
+	if s.CPUTotalTicks != 100 || s.CPUIdleTicks != 80 {
+		t.Errorf("four-column cpu line: total=%d idle=%d, want 100 80", s.CPUTotalTicks, s.CPUIdleTicks)
+	}
+
+	// No stat, a per-CPU line only, or garbage: no reading, not a panic.
+	for _, text := range []string{"", "cpu0 1 2 3 4\n", "cpu  a b c d\n", "cpu  1 2\n"} {
+		s = healthSampleFrom(healthEpoch, healthSources{Stat: text})
+		if s.CPUTotalTicks != 0 || s.CPUIdleTicks != 0 {
+			t.Errorf("stat %q gave ticks %d/%d, want none", text, s.CPUTotalTicks, s.CPUIdleTicks)
+		}
+	}
+}
+
+func TestHealthReadSampleFromAFakeProcDirReadsStat_cardFourRows(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "stat"), []byte(fixtureStat), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s := readHealthSampleFrom(healthEpoch, dir)
+	if s.CPUTotalTicks != 7080 || s.CPUIdleTicks != 5400 {
+		t.Errorf("stat read from a fake /proc: total=%d idle=%d, want 7080 5400", s.CPUTotalTicks, s.CPUIdleTicks)
+	}
+}
+
+// cpuRing is two or more samples whose CPU tick counters are given outright.
+func cpuRing(ticks ...[2]uint64) *healthRing {
+	r := newHealthRing()
+	for i, tk := range ticks {
+		r.add(healthSample{
+			At:            healthEpoch.Add(time.Duration(i) * 10 * time.Second),
+			CPUTotalTicks: tk[0],
+			CPUIdleTicks:  tk[1],
+		})
+	}
+	return r
+}
+
+func TestHealthCPUBusyPctIsTheLastTwoSamples_cardFourRows(t *testing.T) {
+	// The first pair is ignored: only the newest two samples decide.
+	r := cpuRing([2]uint64{1, 1}, [2]uint64{1000, 900}, [2]uint64{2000, 1700})
+	got := r.cpuBusyPct()
+	if got == nil || !closeTo(*got, 20) {
+		t.Fatalf("cpuBusyPct = %v, want 20 (200 busy of 1000 ticks)", got)
+	}
+
+	nulls := []struct {
+		name string
+		ring *healthRing
+	}{
+		{"empty ring", newHealthRing()},
+		{"one sample", cpuRing([2]uint64{1000, 900})},
+		{"no tick moved", cpuRing([2]uint64{1000, 900}, [2]uint64{1000, 900})},
+		{"total went backwards", cpuRing([2]uint64{2000, 900}, [2]uint64{1000, 900})},
+		{"idle went backwards", cpuRing([2]uint64{1000, 900}, [2]uint64{2000, 800})},
+		{"older sample had no stat", cpuRing([2]uint64{0, 0}, [2]uint64{2000, 800})},
+		{"no stat at all, PSI ring", stallRing(5, 10*time.Second, 0.1, 0.1, 0.1)},
+		{"no stat at all, load ring", loadOnlyRing(5, 1, 32)},
+		{"nil ring", nil},
+	}
+	for _, c := range nulls {
+		if got := c.ring.cpuBusyPct(); got != nil {
+			t.Errorf("%s: cpuBusyPct = %v, want null", c.name, *got)
+		}
+	}
+}
+
+func TestHealthDiskUsageMatchesStatfs_cardFourRows(t *testing.T) {
+	total, used := diskUsage(t.TempDir())
+	if total == 0 {
+		t.Fatal("a temp dir's filesystem reported no size")
+	}
+	if used > total {
+		t.Errorf("used %d > total %d", used, total)
+	}
+	// A path statfs cannot read leaves zeros rather than failing the sample.
+	if total, used := diskUsage(filepath.Join(t.TempDir(), "missing")); total != 0 || used != 0 {
+		t.Errorf("unreadable path: total=%d used=%d, want zeros", total, used)
+	}
 }

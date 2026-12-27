@@ -242,6 +242,28 @@ export interface MachinePoint {
 }
 
 /**
+ * The whole box at one moment, as tmux-api's `/machine` body carries it under
+ * `box` (specs/004-text-view-footer, the Machine card). It rides in the body
+ * only, never the `X-TL-Machine` header, so the client keeps it apart from
+ * MachineReport: a header reading must not replace it with nothing.
+ *
+ * `ioTier` is the disk stall rate against the same IO lines the verdict uses;
+ * `unknown` is a box with no /proc/pressure, or a window too short to colour.
+ */
+export interface MachineBox {
+  /** unix seconds of the sample. */
+  at: number;
+  /** CPU busy share, 0-100; null before the sampler has two samples. */
+  cpuPct: number | null;
+  memUsedMb: number;
+  memTotalMb: number;
+  /** The root filesystem, as `df` counts it. */
+  diskUsedBytes: number;
+  diskTotalBytes: number;
+  ioTier: MachineTier | "unknown";
+}
+
+/**
  * The worst state across a set of channels, which is what the badge shows.
  *
  * Skipping `unknown` is the whole subtlety: a set of one unknown channel and

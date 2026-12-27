@@ -28,6 +28,7 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
+	"time"
 )
 
 // setMachineHeader stamps the current verdict on a response as X-TL-Machine.
@@ -68,6 +69,61 @@ type machineReading struct {
 	// restart, and on a kernel with no PSI — both honest shapes, and the panel
 	// says so in words rather than drawing a flat line along zero.
 	Series []healthPoint `json:"series"`
+	// Box is the Machine card's four rows, for the whole box at the newest
+	// sample. It lives in the body only: the X-TL-Machine header is the
+	// verdict, enums and numbers, and does not grow. Null before the first
+	// sample.
+	Box *machineBox `json:"box"`
+}
+
+// machineBox is the Machine card's reading. Every figure comes from the newest
+// sample in the ring except cpuPct, which is the delta to the one before it.
+type machineBox struct {
+	At int64 `json:"at"` // unix seconds of the newest sample
+	// CPUPct is null until two samples exist, and whenever the tick counters
+	// give no usable delta. Null rather than 0, which would read as idle.
+	CPUPct         *float64 `json:"cpuPct"`
+	MemUsedMB      int      `json:"memUsedMb"`
+	MemTotalMB     int      `json:"memTotalMb"`
+	DiskUsedBytes  uint64   `json:"diskUsedBytes"`
+	DiskTotalBytes uint64   `json:"diskTotalBytes"`
+	// IOTier is the disk stall rate the verdict measured, against the IO lines
+	// only: fine, busy, very-busy, or unknown where the verdict could give no
+	// colour. Not the verdict's Tier, which mixes CPU and memory into it.
+	IOTier string `json:"ioTier"`
+}
+
+// machineBoxFrom builds the card's reading from the ring and the verdict
+// already computed from it, so the Disk I/O word and Right now's IO figure are
+// the same number. Nil on an empty ring.
+func machineBoxFrom(r *healthRing, v healthVerdict, limits healthThresholds) *machineBox {
+	latest, ok := r.latest()
+	if !ok {
+		return nil
+	}
+	box := &machineBox{
+		At:             latest.At.Unix(),
+		CPUPct:         r.cpuBusyPct(),
+		MemTotalMB:     int(latest.MemTotalKB / 1024),
+		DiskUsedBytes:  latest.DiskUsedBytes,
+		DiskTotalBytes: latest.DiskTotalBytes,
+		IOTier:         healthTierUnknown,
+	}
+	if latest.MemAvailableKB <= latest.MemTotalKB {
+		box.MemUsedMB = int((latest.MemTotalKB - latest.MemAvailableKB) / 1024)
+	}
+	if v.Source != healthSourcePSI || time.Duration(v.WindowSeconds)*time.Second < healthColourMinWindow {
+		return box
+	}
+	switch {
+	case overLimit(v.IOPct, limits.IOVeryPct) > 1:
+		box.IOTier = healthTierVeryBusy
+	case overLimit(v.IOPct, limits.IOPct) > 1:
+		box.IOTier = healthTierBusy
+	default:
+		box.IOTier = healthTierFine
+	}
+	return box
 }
 
 // GET /machine → the full reading. What the Right now panel polls while it is
@@ -83,13 +139,16 @@ func handleMachine(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "GET only", http.StatusMethodNotAllowed)
 		return
 	}
-	// Two reads of the ring rather than one. A sample landing between them
-	// would leave the line one point newer than the verdict — ten seconds on a
-	// ten-minute window, resolved by the next poll a few seconds later — and
-	// the alternative is a combined accessor that exists for no other caller.
+	// Separate reads of the ring rather than one. A sample landing between
+	// them would leave the line or the box one sample newer than the verdict —
+	// ten seconds on a ten-minute window, resolved by the next poll a few
+	// seconds later — and the alternative is a combined accessor that exists
+	// for no other caller.
+	verdict := currentMachineHealth()
 	reading := machineReading{
-		Verdict: currentMachineHealth(),
+		Verdict: verdict,
 		Series:  machineHealth.series(healthWindow, healthLimits()),
+		Box:     machineBoxFrom(machineHealth, verdict, healthLimits()),
 	}
 	// The number moves while somebody watches it, which is the one thing a
 	// cached response cannot show.
