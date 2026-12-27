@@ -100,6 +100,12 @@ const mcpConfig = {
     },
     contextOptions: { viewport: VIEWPORT },
   },
+  // Agents save screenshots where their harness tells them to: the session
+  // scratchpad under /var/tmp and ~/.local/share/chat-images for images shown
+  // in chat. playwright-mcp otherwise allows only the working directory and
+  // its .playwright-mcp folder. The host runs as the session's user, so the OS
+  // still bounds what it can write.
+  allowUnrestrictedFileAccess: true,
 };
 
 /**

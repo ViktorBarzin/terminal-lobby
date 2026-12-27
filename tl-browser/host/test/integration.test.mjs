@@ -554,6 +554,27 @@ test("the agent's first calls share one tab, with no empty tab beside it", {
   );
 });
 
+test("the agent saves files outside its working directory", {
+  skip: !haveChrome && "Google Chrome is not installed",
+  timeout: TEST_TIMEOUT_MS,
+}, async (t) => {
+  // The org policy puts images shown in chat under ~/.local/share/chat-images,
+  // and Claude Code gives each session a scratchpad under /var/tmp; neither is
+  // the host's working directory, the only place playwright-mcp allows by
+  // default. A snapshot goes through the same file check as a screenshot and
+  // needs no painted frame, which headless Chrome may not have yet.
+  let home = "";
+  const { callTool } = await startHost(t, {}, (dir) => {
+    home = dir;
+  });
+  const saved = path.join(home, ".local", "share", "chat-images", "2026-12-27", "page.md");
+  mkdirSync(path.dirname(saved), { recursive: true });
+  assert.notEqual((await callTool("browser_navigate", { url: PAGE })).isError, true);
+  const result = await callTool("browser_snapshot", { filename: saved });
+  assert.notEqual(result.isError, true, JSON.stringify(result));
+  assert.match(readFileSync(saved, "utf8"), /Hello/);
+});
+
 test("a person in control keeps it across a reconnect", {
   skip: !haveChrome && "Google Chrome is not installed",
   timeout: TEST_TIMEOUT_MS,
