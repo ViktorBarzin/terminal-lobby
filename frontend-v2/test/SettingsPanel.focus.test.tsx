@@ -16,6 +16,8 @@ function fakePrefs(): PrefsStore {
     prefs,
     setPref() {},
     setFontSize() {},
+    promptSource: () => false,
+    async setPromptSource() {},
     async bootSync() {},
     dispose() {},
   };
@@ -49,9 +51,7 @@ function openPanel() {
 
 /** Wait for the panel to be mounted and for its deferred initial focus to land. */
 async function panelReady(container: HTMLElement): Promise<HTMLElement> {
-  await waitFor(() =>
-    expect(container.querySelector(".tl-settings")).not.toBeNull(),
-  );
+  await waitFor(() => expect(container.querySelector(".tl-settings")).not.toBeNull());
   const dialog = container.querySelector(".tl-settings") as HTMLElement;
   await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
   return dialog;

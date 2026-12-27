@@ -53,6 +53,8 @@ function fakePrefs(): PrefsStore {
     prefs,
     setPref() {},
     setFontSize() {},
+    promptSource: () => false,
+    async setPromptSource() {},
     async bootSync() {},
     dispose() {},
   };

@@ -20,7 +20,15 @@ import type { AgentSpend } from "../src/lib/agent-spend";
 
 function fakePrefs(): PrefsStore {
   const [prefs] = createSignal<Prefs>(structuredClone(PREF_DEFAULTS));
-  return { prefs, setPref() {}, setFontSize() {}, async bootSync() {}, dispose() {} };
+  return {
+    prefs,
+    setPref() {},
+    setFontSize() {},
+    promptSource: () => false,
+    async setPromptSource() {},
+    async bootSync() {},
+    dispose() {},
+  };
 }
 
 const hourFromNow = () => Math.floor(Date.now() / 1000) + 3600;

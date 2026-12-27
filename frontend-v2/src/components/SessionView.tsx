@@ -2167,7 +2167,7 @@ export const SessionView: Component<{
                 onListDir={listDir}
                 session={session()}
                 me={props.me?.() ?? ""}
-                showPromptSource={props.prefs?.prefs().textView.showPromptSource}
+                showPromptSource={props.prefs?.promptSource()}
                 harness={modelHarness(props.tool?.())}
                 onSetModel={setModel}
                 suspended={() => props.suspended?.() ?? false}

@@ -193,3 +193,52 @@ describe("the stylesheet", () => {
     expect(rule('.tl-bubble-user[data-source="terminal"]')).toContain("--terminal-ansi-yellow");
   });
 });
+
+describe("an admin acting as someone", () => {
+  type Call = { url: string; method: string; body?: unknown };
+  const fakeServer = (own: Record<string, unknown>, target: Record<string, unknown>) => {
+    const calls: Call[] = [];
+    const fetchImpl = async (url: string, init?: RequestInit) => {
+      const method = init?.method ?? "GET";
+      const body = typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
+      calls.push({ url, method, body });
+      if (method === "PUT") return new Response(null, { status: 204 });
+      return new Response(JSON.stringify(url.includes("as=emo") ? target : own), { status: 200 });
+    };
+    return { calls, fetchImpl };
+  };
+
+  it("setting.viewer-own: reads the admin's own setting, not the account they act as", async () => {
+    const srv = fakeServer({ textView: { showPromptSource: true } }, { fontSize: 15 });
+    const prefs = createPrefsStore({ fetchImpl: srv.fetchImpl, actAs: "emo", putDebounceMs: 0 });
+    await prefs.bootSync();
+    expect(prefs.promptSource()).toBe(true);
+    expect(srv.calls.some((c) => c.method === "GET" && !c.url.includes("as="))).toBe(true);
+  });
+
+  it("setting.viewer-own: turning it on writes the admin's own doc and never the other account's", async () => {
+    const srv = fakeServer({ fontSize: 13, textView: { later: 1 } }, { fontSize: 15 });
+    const prefs = createPrefsStore({ fetchImpl: srv.fetchImpl, actAs: "emo", putDebounceMs: 0 });
+    await prefs.bootSync();
+    await prefs.setPromptSource(true);
+    await new Promise((r) => setTimeout(r, 5));
+    const puts = srv.calls.filter((c) => c.method === "PUT");
+    expect(puts.filter((c) => c.url.includes("as=emo"))).toEqual([]);
+    expect(puts).toEqual([
+      {
+        url: expect.not.stringContaining("as="),
+        method: "PUT",
+        body: { fontSize: 13, textView: { later: 1, showPromptSource: true } },
+      },
+    ]);
+    expect(prefs.promptSource()).toBe(true);
+  });
+
+  it("setting.viewer-own: on your own account it is the roamed pref", () => {
+    const prefs = createPrefsStore({ fetchImpl: async () => new Response("{}", { status: 200 }) });
+    expect(prefs.promptSource()).toBe(false);
+    void prefs.setPromptSource(true);
+    expect(prefs.prefs().textView.showPromptSource).toBe(true);
+    expect(prefs.promptSource()).toBe(true);
+  });
+});

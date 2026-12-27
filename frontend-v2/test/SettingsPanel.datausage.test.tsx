@@ -18,11 +18,7 @@ import {
   rememberNet,
 } from "../src/diagnostics/usage";
 import { resetStore, writeStore } from "../src/diagnostics/usage-store";
-import {
-  NETWORK_STORAGE_KEY,
-  resetNetworkState,
-  noteNetworkId,
-} from "../src/diagnostics/network";
+import { NETWORK_STORAGE_KEY, resetNetworkState, noteNetworkId } from "../src/diagnostics/network";
 
 /**
  * The Data used section: what a person on a metered connection reads to answer
@@ -35,7 +31,15 @@ import {
 
 function fakePrefs(): PrefsStore {
   const [prefs] = createSignal<Prefs>(structuredClone(PREF_DEFAULTS));
-  return { prefs, setPref() {}, setFontSize() {}, async bootSync() {}, dispose() {} };
+  return {
+    prefs,
+    setPref() {},
+    setFontSize() {},
+    promptSource: () => false,
+    async setPromptSource() {},
+    async bootSync() {},
+    dispose() {},
+  };
 }
 
 /** A day with one obvious dominant bucket and one modelled one, all of it on
@@ -77,9 +81,7 @@ async function openPanel() {
 
 /** The experience pin, a button strip on the row above the breakdown. */
 const tierButtons = (c: HTMLElement) => [
-  ...c.querySelectorAll<HTMLButtonElement>(
-    '[aria-label="Experience on this device"] button',
-  ),
+  ...c.querySelectorAll<HTMLButtonElement>('[aria-label="Experience on this device"] button'),
 ];
 const tierOn = (c: HTMLElement) =>
   tierButtons(c).find((b) => b.getAttribute("aria-pressed") === "true");
@@ -125,8 +127,8 @@ describe("Data used — the periods", () => {
   it("offers today, the last 7 days, both months and the resettable period", async () => {
     seedUsage();
     const { container } = await openPanel();
-    const labels = periodRows(container).map((r) =>
-      r.querySelector(".tl-netusage-name")?.textContent,
+    const labels = periodRows(container).map(
+      (r) => r.querySelector(".tl-netusage-name")?.textContent,
     );
     expect(labels.slice(0, 3)).toEqual(["Today", "Last 7 days", "This month"]);
     expect(labels[4]).toMatch(/^Since/);
@@ -137,8 +139,18 @@ describe("Data used — the periods", () => {
   it("names the month that last month covers", async () => {
     const { container } = await openPanel();
     const names = [
-      "January", "February", "March", "April", "May", "June",
-      "July", "August", "September", "October", "November", "December",
+      "January",
+      "February",
+      "March",
+      "April",
+      "May",
+      "June",
+      "July",
+      "August",
+      "September",
+      "October",
+      "November",
+      "December",
     ];
     const prev = new Date();
     prev.setDate(1);
@@ -200,9 +212,7 @@ describe("Data used — one selection drives it", () => {
 
     fireEvent.click(periodRow(container, "Today"));
 
-    await waitFor(() =>
-      expect(section(container)!.textContent).toContain("Today · all networks"),
-    );
+    await waitFor(() => expect(section(container)!.textContent).toContain("Today · all networks"));
   });
 
   it("narrows the bars to a network, and re-sorts them for it", async () => {
@@ -278,8 +288,7 @@ describe("Data used — the two resets", () => {
 });
 
 describe("Data used — which network you are on", () => {
-  const nameOf = (c: HTMLElement) =>
-    c.querySelector(".tl-netusage-netname")?.textContent ?? "";
+  const nameOf = (c: HTMLElement) => c.querySelector(".tl-netusage-netname")?.textContent ?? "";
 
   it("says it is still checking before anything has answered", async () => {
     const { container } = await openPanel();
@@ -413,9 +422,7 @@ describe("Data used — a network row answers the keyboard", () => {
 
     fireEvent.keyDown(polkomtel(container), { key: "Enter" });
 
-    await waitFor(() =>
-      expect(polkomtel(container).getAttribute("aria-pressed")).toBe("true"),
-    );
+    await waitFor(() => expect(polkomtel(container).getAttribute("aria-pressed")).toBe("true"));
   });
 
   it("selects on Space too, and Space does not scroll the panel away", async () => {
@@ -425,9 +432,7 @@ describe("Data used — a network row answers the keyboard", () => {
     polkomtel(container).dispatchEvent(ev);
 
     expect(ev.defaultPrevented).toBe(true);
-    await waitFor(() =>
-      expect(polkomtel(container).getAttribute("aria-pressed")).toBe("true"),
-    );
+    await waitFor(() => expect(polkomtel(container).getAttribute("aria-pressed")).toBe("true"));
   });
 
   it("leaves the row that selects nothing out of the tab order", async () => {

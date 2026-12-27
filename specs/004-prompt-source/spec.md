@@ -47,7 +47,8 @@ emo never opens the setting. His Text view looks exactly as it did before. Vikto
 1. **Given** a person has never changed the setting, **When** they open the Text view, **Then** no prompt has a source border and the conversation looks as it did before this feature.
 2. **Given** a person turned the setting on in one browser, **When** they open the lobby in another browser, **Then** the setting is on there too.
 3. **Given** the setting is on, **When** the person turns it off, **Then** every source border disappears without a reload.
-4. **Given** the person reads the setting in Settings, **When** they look at its description, **Then** it says blue means sent from the Text view and amber means typed in the Terminal.
+4. **Given** Viktor turned the setting on, **When** he opens emo's session acting as emo, **Then** the colours show, and emo's own setting stays off.
+5. **Given** the person reads the setting in Settings, **When** they look at its description, **Then** it says blue means sent from the Text view and amber means typed in the Terminal.
 
 ---
 
@@ -91,6 +92,7 @@ Viktor and emo both send prompts in a shared Session. Their bubbles keep their p
 - **setting.off-by-default**: The setting "Show where each prompt was sent from" MUST be off for every person until they turn it on, and while it is off the Text view MUST look as it did before this feature.
 - **setting.everyone**: Every person MUST be able to turn the setting on and off for themselves in Settings.
 - **setting.roams**: The setting MUST follow the person to every browser and device they sign in from.
+- **setting.viewer-own**: While an admin acts as another person, the setting MUST be the admin's own: the Text view reads the admin's value and the toggle changes it, and neither reads nor writes the other person's.
 - **setting.live**: Changing the setting MUST add or remove the source borders in open Text views without a reload.
 - **setting.key**: The setting's description MUST say that blue means sent from the Text view and amber means typed in the Terminal.
 

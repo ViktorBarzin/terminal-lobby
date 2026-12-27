@@ -1,6 +1,6 @@
 import { createEffect, createSignal, on, type Accessor } from "solid-js";
 import { DEFAULT_SESSION_ORDER, isSessionOrder, type SessionOrder } from "../logic/order.logic";
-import { apiUrl, PREFS_PATH } from "../lib/config";
+import { ACT_AS, apiUrl, OWN_PREFS_URL, PREFS_PATH } from "../lib/config";
 import { track } from "../telemetry/track";
 import { fetchWithDeadline } from "../lib/http";
 import {
@@ -621,6 +621,8 @@ export interface PrefsStoreOptions {
   fetchImpl?: FetchLike;
   /** Debounce window for the whole-doc PUT (ms). */
   putDebounceMs?: number;
+  /** The account an admin acts as; defaults to the page's `?as=`. */
+  actAs?: string;
 }
 
 export interface PrefsStore {
@@ -629,6 +631,11 @@ export interface PrefsStore {
   setPref(patch: PrefsPatch): void;
   /** Font-size convenience: clamps, then writes the roamed + legacy device key. */
   setFontSize(n: number): void;
+  /** Whether the Text view colours prompts by source: the viewer's own
+   *  `textView.showPromptSource`, read from their own doc while acting as
+   *  someone, so a Lens never reads or changes the other account's. */
+  promptSource: Accessor<boolean>;
+  setPromptSource(on: boolean): Promise<void>;
   /** Fire the boot GET; adopts the server doc unless a local change is unacked. */
   bootSync(): Promise<void>;
   dispose(): void;
@@ -856,7 +863,52 @@ export function createPrefsStore(opts: PrefsStoreOptions = {}): PrefsStore {
     pushLive(next);
   }
 
+  const actAs = opts.actAs ?? ACT_AS;
+  const [ownPromptSource, setOwnPromptSource] = createSignal(false);
+  // A toggle outranks the boot read of the same value, whichever lands last.
+  let promptSourceSet = false;
+  const promptSource = (): boolean =>
+    actAs ? ownPromptSource() : prefs().textView.showPromptSource;
+
+  async function readOwnDoc(): Promise<Record<string, unknown> | null> {
+    if (!fetchImpl) return null;
+    try {
+      const resp = await fetchImpl(OWN_PREFS_URL, {});
+      if (!resp.ok) return null;
+      const doc = await resp.json();
+      return isPlainObject(doc) ? doc : {};
+    } catch {
+      return null;
+    }
+  }
+
+  async function setPromptSource(on: boolean): Promise<void> {
+    if (!actAs) {
+      setPref({ textView: { showPromptSource: on } });
+      return;
+    }
+    promptSourceSet = true;
+    const doc = await readOwnDoc();
+    if (!doc || !fetchImpl) return;
+    const textView = isPlainObject(doc.textView) ? doc.textView : {};
+    const next = { ...doc, textView: { ...textView, showPromptSource: on } };
+    try {
+      const resp = await fetchImpl(OWN_PREFS_URL, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(next),
+      });
+      if (resp.ok) setOwnPromptSource(on);
+    } catch {
+      /* offline / api down: the setting stays as it was */
+    }
+  }
+
   async function bootSync(): Promise<void> {
+    if (actAs) {
+      const doc = await readOwnDoc();
+      if (doc && !promptSourceSet) setOwnPromptSource(coercePrefs(doc).textView.showPromptSource);
+    }
     if (!fetchImpl) return;
     let doc: unknown;
     try {
@@ -882,5 +934,5 @@ export function createPrefsStore(opts: PrefsStoreOptions = {}): PrefsStore {
     if (putTimer) clearTimeout(putTimer);
   }
 
-  return { prefs, setPref, setFontSize, bootSync, dispose };
+  return { prefs, setPref, setFontSize, promptSource, setPromptSource, bootSync, dispose };
 }

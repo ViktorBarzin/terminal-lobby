@@ -108,6 +108,13 @@ export const TMUX_API_PREFIX = "/api/sessions";
  *  can attribute a window without a request of its own (tmux-api/netinfo.go). */
 export const NET_HEADER = "X-TL-Net";
 
+/**
+ * The caller's OWN roamed prefs doc, with no `?as=` even while an admin acts as
+ * someone: a setting about how the viewer reads, such as the Prompt source
+ * colours (specs/004-prompt-source), is theirs and never the other account's.
+ */
+export const OWN_PREFS_URL = `${API_BASE}${TMUX_API_PREFIX}/prefs`;
+
 /** SSE endpoint for a session's normalized event stream (session-events). */
 export function eventsUrl(session: string, lastEventId: number, epoch = ""): string {
   const u = `${API_BASE}/events/${encodeURIComponent(session)}`;

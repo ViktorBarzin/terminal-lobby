@@ -32,3 +32,8 @@
 - **Decision**: No. A `human` or `composer` prompt sent before 2026-10-02 03:39:29 UTC has no source.
 - **Rationale**: Until terminal-lobby 0.91.0 (installed then, per dpkg.log) the lobby typed Text view prompts into the pane, so Claude recorded them as `human`. ClickHouse shows it: emo's prompts in the week of 2026-09-21 were 104 `human` and 0 `plugin`; the week of 2026-10-05 was 1 and 81. Since 0.91.0 a Claude prompt from the lobby goes only through the mod, and a session whose mod has not said hello is refused rather than typed into (`servePromptViaMod`). Every path that carries an origin carries a send time: the transcript's `timestamp` and the mod row's `t`; the mod's own history has neither.
 - **Alternatives considered**: matching the record's CLI version. Rejected: the version says which Claude wrote the row, not whether the lobby typed it.
+
+## R7. Whose setting applies while an admin acts as someone?
+
+- **Decision**: The admin's own, read from and written to their own prefs doc with no `?as=`.
+- **Rationale**: Every lobby call built with `apiUrl` carries `?as=`, so the prefs store in a Lens loads the other person's doc. Viktor turned the colours on, opened emo's session as emo on 2026-12-27 and saw none, because emo's doc has them off; turning them on there would have changed emo's screen. The colours are about how the viewer reads, so they follow the viewer, the way Web Push and telemetry skip `?as=` already (`lib/config.ts`).

@@ -221,7 +221,15 @@ const sessions = () => [
 
 function fakePrefs(): PrefsStore {
   const [prefs] = createSignal<Prefs>(structuredClone(PREF_DEFAULTS));
-  return { prefs, setPref() {}, setFontSize() {}, async bootSync() {}, dispose() {} };
+  return {
+    prefs,
+    setPref() {},
+    setFontSize() {},
+    promptSource: () => false,
+    async setPromptSource() {},
+    async bootSync() {},
+    dispose() {},
+  };
 }
 
 /**

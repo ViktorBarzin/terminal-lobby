@@ -112,8 +112,8 @@ export const AppearancePage: Component<{ prefs: PrefsStore }> = (props) => {
       >
         <Toggle
           label="Show where each prompt was sent from"
-          checked={props.prefs.prefs().textView.showPromptSource}
-          onChange={(on) => props.prefs.setPref({ textView: { showPromptSource: on } })}
+          checked={props.prefs.promptSource()}
+          onChange={(on) => void props.prefs.setPromptSource(on)}
         />
       </Row>
     </Group>

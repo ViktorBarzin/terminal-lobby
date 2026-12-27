@@ -12,6 +12,8 @@ function fakePrefs(): PrefsStore {
     prefs,
     setPref() {},
     setFontSize() {},
+    promptSource: () => false,
+    async setPromptSource() {},
     async bootSync() {},
     dispose() {},
   };
@@ -25,12 +27,7 @@ function fakePrefs(): PrefsStore {
  */
 function panel(actAs?: ActAsControl) {
   return render(() => (
-    <SettingsPanel
-      prefs={fakePrefs()}
-      onClose={() => {}}
-      initialPage="actas"
-      actAs={actAs}
-    />
+    <SettingsPanel prefs={fakePrefs()} onClose={() => {}} initialPage="actas" actAs={actAs} />
   ));
 }
 
