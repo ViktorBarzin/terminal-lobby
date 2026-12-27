@@ -8,7 +8,7 @@
 
 ## R2. What about rows with no origin?
 
-- **Decision**: No source, no stripe.
+- **Decision**: No source, no coloured border.
 - **Rationale**: Older CLIs wrote keyboard prompts with no origin. A T3 or SDK prompt and a pre-mod lobby send have none either. A wrong colour is worse than none (spec edge case).
 - **Alternatives considered**: treating no origin as Terminal, as `PersonOrigin` treats it as a person. Rejected for the reason above.
 
@@ -22,7 +22,7 @@
 - **Decision**: The roamed prefs document, namespace `textView`.
 - **Rationale**: `setting.roams`. The store already preserves unknown keys across builds.
 
-## R5. How does the stripe stay clear of person colours?
+## R5. How does the source colour live with person colours?
 
-- **Decision**: An inset box-shadow on the outer edge.
-- **Rationale**: Person colours use `background` (22% mix) and a 1px inset ring. A second inset shadow layers with the ring and leaves the background alone.
+- **Decision**: The source colour takes the bubble's border (a 1.5px inset ring), in place of the person ring; the person tint and name stay.
+- **Rationale**: Viktor rejected the first release's 3px edge stripe on 2026-12-27 and asked for the border colour instead. Person colours use `background` (22% mix), a 1px inset ring and the sender's name, so the tint and name still say who sent it.

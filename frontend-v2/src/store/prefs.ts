@@ -170,7 +170,7 @@ export interface Prefs {
    *  nobody asked. Its own namespace because the vanilla page never wrote one,
    *  so there is nothing to collide with. */
   sidebar: { showLastActive: boolean; order: SessionOrder };
-  /** The Text view. `showPromptSource` stripes each prompt by where it was
+  /** The Text view. `showPromptSource` colours each prompt's border by where it was
    *  sent from (specs/004-prompt-source), off by default. */
   textView: { showPromptSource: boolean };
 }

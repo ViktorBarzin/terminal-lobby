@@ -1,7 +1,7 @@
 /**
  * Prompt source in the Text view (specs/004-prompt-source): sessionio marks a
  * prompt's user event `source` "text-view" or "terminal", and with the roamed
- * `textView.showPromptSource` on, the bubble carries a stripe for it.
+ * `textView.showPromptSource` on, the bubble's border takes its colour.
  */
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -57,13 +57,13 @@ describe("the event's source", () => {
   });
 });
 
-describe("the stripe", () => {
+describe("the border", () => {
   const bubble = (c: HTMLElement) => c.querySelector<HTMLElement>(".tl-bubble-user")!;
 
   it.each([
     ["text-view", "Sent from the Text view"],
     ["terminal", "Typed in the Terminal"],
-  ] as const)("stripe.colours stripe.tooltip: %s reads %j", (source, words) => {
+  ] as const)("border.colours border.tooltip: %s reads %j", (source, words) => {
     const { container } = render(() => (
       <MessagesTimeline
         events={[ev({ id: 1, kind: "user", body: "hi", source })]}
@@ -86,7 +86,7 @@ describe("the stripe", () => {
     expect(b.querySelector(".tl-sr-only")).toBeNull();
   });
 
-  it("stripe.colours: a prompt with no source has no stripe", () => {
+  it("border.colours: a prompt with no source keeps its plain bubble", () => {
     const { container } = render(() => (
       <MessagesTimeline events={[ev({ id: 1, kind: "user", body: "hi" })]} showPromptSource />
     ));
@@ -94,7 +94,7 @@ describe("the stripe", () => {
     expect(bubble(container).querySelector(".tl-sr-only")).toBeNull();
   });
 
-  it("stripe.not-on-queued: a sending row and a queued ghost have no stripe", () => {
+  it("border.not-on-queued: a sending row and a queued ghost have no source border", () => {
     const { container } = render(() => (
       <MessagesTimeline
         events={[
@@ -110,7 +110,7 @@ describe("the stripe", () => {
     expect(container.querySelector(".tl-bubble-ghost[data-source]")).toBeNull();
   });
 
-  it("setting.live: turning the setting off removes the stripe without a reload", () => {
+  it("setting.live: turning the setting off removes the border without a reload", () => {
     const [on, setOn] = createSignal(true);
     const { container } = render(() => (
       <MessagesTimeline
@@ -179,14 +179,16 @@ describe("the stylesheet", () => {
     return css.slice(at, css.indexOf("}", at));
   };
 
-  it("stripe.keeps-person-colour: a person's bubble draws its ring and the stripe together", () => {
-    const both = rule(".tl-bubble-user[data-who][data-source]");
-    expect(both).toContain("var(--tl-source)");
-    expect(both).toContain("var(--tl-who)");
-    expect(both).not.toContain("background");
+  it("border.keeps-person-tint: the source border takes the person ring's place and leaves the tint", () => {
+    const source = rule(".tl-bubble-user[data-source]");
+    expect(source).toContain("var(--tl-source)");
+    expect(source).not.toContain("background");
+    expect(css.indexOf(".tl-bubble-user[data-source] {")).toBeGreaterThan(
+      css.indexOf(".tl-bubble-user[data-who] {"),
+    );
   });
 
-  it("stripe.colours: blue for the Text view, amber for the Terminal, from the theme", () => {
+  it("border.colours: blue for the Text view, amber for the Terminal, from the theme", () => {
     expect(rule('.tl-bubble-user[data-source="text-view"]')).toContain("--terminal-ansi-blue");
     expect(rule('.tl-bubble-user[data-source="terminal"]')).toContain("--terminal-ansi-yellow");
   });

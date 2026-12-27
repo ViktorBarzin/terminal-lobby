@@ -8964,9 +8964,9 @@ body.tl-kb-up {
 }
 
 /* Where a prompt was sent from (specs/004-prompt-source), once the person has
-   turned the setting on: a 3px stripe on the bubble's outer edge, in the
-   theme's own ANSI blue and yellow so it reads on the light themes too. On a
-   person's bubble it joins their ring rather than replacing it. */
+   turned the setting on: the bubble's border, in the theme's own ANSI blue and
+   yellow so it reads on the light themes too. Declared after the person ring
+   so it takes the ring's place; the person's tint and name stay. */
 .tl-bubble-user[data-source="text-view"] {
   --tl-source: var(--terminal-ansi-blue);
 }
@@ -8974,12 +8974,7 @@ body.tl-kb-up {
   --tl-source: var(--terminal-ansi-yellow);
 }
 .tl-bubble-user[data-source] {
-  box-shadow: inset -3px 0 0 var(--tl-source);
-}
-.tl-bubble-user[data-who][data-source] {
-  box-shadow:
-    inset -3px 0 0 var(--tl-source),
-    inset 0 0 0 1px color-mix(in srgb, var(--tl-who) 55%, transparent);
+  box-shadow: inset 0 0 0 1.5px var(--tl-source);
 }
 
 .tl-draft-peeks {

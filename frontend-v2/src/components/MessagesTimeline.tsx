@@ -125,7 +125,7 @@ const SOURCE_WORDS: Record<PromptSource, string> = {
 
 const UserRowView: Component<{
   row: UserRow;
-  /** The roamed `textView.showPromptSource`: stripe the bubble by its source. */
+  /** The roamed `textView.showPromptSource`: colour the bubble's border by its source. */
   showSource?: boolean;
   /** Who sent it and their colour, on a session someone other than its
    *  owner has sent into (ADR-0043). */

@@ -6,7 +6,7 @@
 
 ## Summary
 
-Claude's conversation log already marks each prompt with an `origin`: `{kind:"plugin", name:"terminal-lobby"}` when the lobby's mod submitted it, `{kind:"human"}` (or `composer` on newer CLIs) when it was typed into Claude's input box. The normalizer in `sessionio` reads this field and drops it except for auto-continuation. This plan carries it to the browser as a new `source` on the user event (`text-view` | `terminal`). The Text view then draws a stripe on the user bubble when a new roamed preference is on.
+Claude's conversation log already marks each prompt with an `origin`: `{kind:"plugin", name:"terminal-lobby"}` when the lobby's mod submitted it, `{kind:"human"}` (or `composer` on newer CLIs) when it was typed into Claude's input box. The normalizer in `sessionio` reads this field and drops it except for auto-continuation. This plan carries it to the browser as a new `source` on the user event (`text-view` | `terminal`). The Text view then colours the user bubble's border when a new roamed preference is on.
 
 ## Technical Context
 
@@ -69,19 +69,19 @@ frontend-v2/src/
 ├── components/MessagesTimeline.tsx    # data-source, tooltip, sr-only text
 ├── store/prefs.ts                     # textView.showPromptSource (default false)
 ├── components/settings/pages/AppearancePage.tsx  # the toggle and its key
-└── app.css                            # the 3px stripe, two theme colours
+└── app.css                            # the source border, two theme colours
 ```
 
 **Structure Decision**: the existing web-application layout; no new module.
 
 ## Design
 
-1. `sessionio.PromptSource(origin json.RawMessage) string` returns `text-view` for the lobby plugin, `terminal` for `kind` `human` or `composer`, and `""` for anything else, including no origin (`source.none-otherwise`: an origin-less row may be an old keyboard prompt, a pre-mod lobby send or a T3/SDK prompt, so it gets no stripe).
+1. `sessionio.PromptSource(origin json.RawMessage) string` returns `text-view` for the lobby plugin, `terminal` for `kind` `human` or `composer`, and `""` for anything else, including no origin (`source.none-otherwise`: an origin-less row may be an old keyboard prompt, a pre-mod lobby send or a T3/SDK prompt, so it gets no coloured border).
 2. `normalize.go` sets `e.Source = PromptSource(rec.Origin)` on the user event when `isPrompt` holds and the event is the record's text event. Both the file tail and the mod feed reach this code with the record's origin (`modsource.go` copies it into the `Record`), which gives `source.from-history`.
 3. `Event.Source string \`json:"source,omitempty"\``. Old clients ignore it.
-4. Frontend: `events.ts` accepts `source` only when it is one of the two values. `UserRow.source` copies it. Queued ghost bubbles and optimistic `sending` rows never carry it (`stripe.not-on-queued`).
-5. `MessagesTimeline` `UserRowView` gets a `showSource` prop. When it is on and the row has a source, the bubble gets `data-source`, a `title` and a visually hidden span with the same words (`stripe.tooltip`).
-6. CSS: `.tl-bubble-user[data-source]` draws a 3px `box-shadow` inset on the outer (right) edge in the theme's blue or amber. The person tint and ring come from `data-who` and stay (`stripe.keeps-person-colour`). An inset shadow layered with the existing ring keeps both.
+4. Frontend: `events.ts` accepts `source` only when it is one of the two values. `UserRow.source` copies it. Queued ghost bubbles and optimistic `sending` rows never carry it (`border.not-on-queued`).
+5. `MessagesTimeline` `UserRowView` gets a `showSource` prop. When it is on and the row has a source, the bubble gets `data-source`, a `title` and a visually hidden span with the same words (`border.tooltip`).
+6. CSS: `.tl-bubble-user[data-source]` draws a 1.5px inset ring (`box-shadow`) in the theme's blue or amber. Declared after the `data-who` rule, it takes the person ring's place; the person tint and name stay (`border.keeps-person-tint`).
 7. Prefs: new namespace `textView: { showPromptSource: boolean }`, validate-or-default to `false`, preserved by `composeDoc` like the others (`setting.roams`, `setting.off-by-default`).
 8. Appearance page: a `Toggle` row "Show where each prompt was sent from", hint "Blue: sent from the Text view. Amber: typed in the Terminal." (`setting.key`, `setting.everyone`). Signals make it live (`setting.live`).
 
