@@ -73,6 +73,7 @@ Viktor and emo both send prompts in a shared Session. Their bubbles keep their p
 - A slash command typed in the composer (for example `/compact`) that the conversation records as a prompt has Prompt source Text view; one typed in the Terminal has Terminal.
 - A Session that is not a Claude Session has no conversation in the Text view, so nothing is marked.
 - A conversation log rebuilt from Claude's file (a reload, a reopened page, the history loaded with "Load earlier turns") gives each prompt the same Prompt source as the live stream did.
+- A prompt sent while Claude is busy has its source too: one typed in the Terminal waits in Claude's own queue and is Terminal; one sent from the Text view is delivered by the lobby into the running turn and is Text view. Found on emo's vili-2007-optimization on 2026-12-27, where two such prompts had no colour.
 - A prompt typed before 2026-10-02 03:39 UTC (emo's conversations from September, say) has no colour, while a prompt the lobby's mod sent always has its blue: in the week of 2026-09-21 Claude recorded all 104 of emo's prompts as typed, though some came from the Text view.
 - A prompt the Lobby sent through a path that does not mark itself as the lobby's (for example a Claude without the lobby's mod) has no reliable source and gets no source border rather than a wrong one.
 
