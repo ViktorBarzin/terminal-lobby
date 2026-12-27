@@ -913,6 +913,19 @@ func TestNormalizePromptSource_source_text_view_terminal_from_history(t *testing
 	}
 }
 
+// A prompt typed into the pane in September may have been the lobby typing a
+// Text view prompt, so the transcript's human mark gives it no source.
+func TestNormalizeHumanPromptBeforeTheModHasNoSource_source_none_before_mod(t *testing.T) {
+	line := `{"type":"user","message":{"role":"user","content":[{"type":"text","text":"fix the light rule"}]},"origin":{"kind":"human"},"uuid":"u1","timestamp":"2026-09-21T10:00:00.000Z"}`
+	out := NewNormalizer("demo").Line([]byte(line))
+	if len(out) != 1 || out[0].Kind != KindUser {
+		t.Fatalf("want one user event, got %+v", out)
+	}
+	if out[0].Source != "" {
+		t.Errorf("source = %q, want none", out[0].Source)
+	}
+}
+
 // A subagent's prompt, a meta line and a steer are not a prompt the person
 // sent, so none carries a source even when its record has an origin.
 func TestNormalizeNonPromptsHaveNoSource_source_none_otherwise(t *testing.T) {

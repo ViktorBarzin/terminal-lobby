@@ -1092,7 +1092,8 @@ Where a prompt in a Claude conversation was sent from: the **Text view**, when i
 went through a **Composer** (a **Guest**'s included, since it names the place and
 not the person), or the **Terminal**, when it was typed into Claude's own input
 box. A prompt from anywhere else, such as another agent or Remote Control, has
-no Prompt source. Known only once the prompt is **Shown**, so a queued prompt
+no Prompt source, and neither does one typed before the lobby sent Claude's
+prompts through its mod (2026-10-02), when the lobby typed its own. Known only once the prompt is **Shown**, so a queued prompt
 has none yet.
 _Avoid_: origin (that is what asked a Session to exist), mode, text mode vs
 terminal mode

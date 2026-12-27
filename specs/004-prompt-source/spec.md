@@ -28,7 +28,7 @@ Viktor opens one of emo's Claude Sessions through a Lens. He has turned on "Show
 
 1. **Given** the setting is on and a prompt was sent from a Composer, **When** it is Shown in the Text view, **Then** its bubble has a blue border with the tooltip "Sent from the Text view".
 2. **Given** the setting is on and a prompt was typed into Claude's input box in the Terminal, **When** it is Shown in the Text view, **Then** its bubble has an amber border with the tooltip "Typed in the Terminal".
-3. **Given** the setting is on, **When** the person opens a Session whose prompts were sent before this feature shipped, **Then** those prompts carry the border colour their source gives them.
+3. **Given** the setting is on, **When** the person opens a Session whose prompts were sent before this feature shipped but after the lobby began sending through Claude's mod, **Then** those prompts carry the border colour their source gives them, and prompts typed before then have none.
 4. **Given** the setting is on, **When** a prompt reaches the conversation from another agent, Remote Control, a task notification or an automatic continuation, **Then** its bubble keeps its plain look.
 5. **Given** the setting is on and a prompt is queued behind a running turn, **When** it is drawn as a ghost bubble, **Then** it has no source border until it is Shown.
 
@@ -72,6 +72,7 @@ Viktor and emo both send prompts in a shared Session. Their bubbles keep their p
 - A slash command typed in the composer (for example `/compact`) that the conversation records as a prompt has Prompt source Text view; one typed in the Terminal has Terminal.
 - A Session that is not a Claude Session has no conversation in the Text view, so nothing is marked.
 - A conversation log rebuilt from Claude's file (a reload, a reopened page, the history loaded with "Load earlier turns") gives each prompt the same Prompt source as the live stream did.
+- A prompt typed before 2026-10-02 03:39 UTC (emo's conversations from September, say) has no colour, while a prompt the lobby's mod sent always has its blue: in the week of 2026-09-21 Claude recorded all 104 of emo's prompts as typed, though some came from the Text view.
 - A prompt the Lobby sent through a path that does not mark itself as the lobby's (for example a Claude without the lobby's mod) has no reliable source and gets no source border rather than a wrong one.
 
 ## Requirements *(mandatory)*
@@ -81,6 +82,7 @@ Viktor and emo both send prompts in a shared Session. Their bubbles keep their p
 - **source.text-view**: A person prompt sent through any Composer in the lobby (the person's own or a Guest's) MUST have Prompt source Text view once it is Shown.
 - **source.terminal**: A person prompt typed into Claude's own input box MUST have Prompt source Terminal once it is Shown.
 - **source.none-otherwise**: A prompt from another agent, Remote Control, a task notification or an automatic continuation, and any prompt whose source the conversation does not record, MUST have no Prompt source.
+- **source.none-before-mod**: A prompt the conversation records as typed, but sent before the lobby began sending Claude's prompts through its mod (2026-10-02 03:39 UTC on this box), MUST have no Prompt source: until then the lobby typed Text view prompts into the terminal, so the record cannot tell the two apart.
 - **source.from-history**: A prompt MUST have the same Prompt source whether it arrives on the live stream or from the conversation rebuilt from Claude's log, including conversations recorded before this feature shipped.
 - **border.colours**: With the setting on, a prompt with Prompt source Text view MUST have a blue border on its bubble, and one with Prompt source Terminal an amber border. A prompt with no Prompt source MUST keep its bubble as it was.
 - **border.tooltip**: A bubble with a source border MUST carry the tooltip "Sent from the Text view" or "Typed in the Terminal", and the same words MUST be available to screen readers.

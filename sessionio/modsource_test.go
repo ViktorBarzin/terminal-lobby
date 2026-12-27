@@ -657,8 +657,40 @@ func TestPromptSource(t *testing.T) {
 		{"source.none-otherwise", `not json`, ""},
 	} {
 		t.Run(c.id+"/"+c.origin, func(t *testing.T) {
-			if got := PromptSource(json.RawMessage(c.origin)); got != c.want {
+			if got := PromptSource(json.RawMessage(c.origin), afterMod); got != c.want {
 				t.Errorf("PromptSource(%s) = %q, want %q", c.origin, got, c.want)
+			}
+		})
+	}
+}
+
+// afterMod is a send time after the lobby began sending Claude's prompts
+// through its mod: 2026-12-27T10:00:00Z.
+const afterMod = int64(1798365600000)
+
+// Before the lobby sent Claude's prompts through its mod it typed them into
+// the pane, so Claude recorded a Text view prompt as human. A human or
+// composer prompt from before then, or with no send time, has no source; the
+// lobby's own mark only exists after it.
+func TestPromptSourceBeforeTheMod_source_none_before_mod(t *testing.T) {
+	human := json.RawMessage(`{"kind":"human"}`)
+	for _, c := range []struct {
+		name   string
+		origin json.RawMessage
+		at     int64
+		want   string
+	}{
+		{"typed in September", human, 1789000000000, ""},
+		{"typed a minute before the mod", human, lobbySendsViaModSince.UnixMilli() - 60_000, ""},
+		{"typed with no send time", human, 0, ""},
+		{"composer before the mod", json.RawMessage(`{"kind":"composer"}`), 1789000000000, ""},
+		{"typed when the mod was in", human, lobbySendsViaModSince.UnixMilli(), SourceTerminal},
+		{"typed after", human, afterMod, SourceTerminal},
+		{"lobby mark with no send time", json.RawMessage(`{"kind":"plugin","name":"terminal-lobby"}`), 0, SourceTextView},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if got := PromptSource(c.origin, c.at); got != c.want {
+				t.Errorf("PromptSource(%s, %d) = %q, want %q", c.origin, c.at, got, c.want)
 			}
 		})
 	}
@@ -674,7 +706,7 @@ func TestModFeedPromptCarriesItsSource_source_from_history(t *testing.T) {
 	} {
 		fs := NewModSource("s", "", nil)
 		row := modRow(t, "user", "user", "prompt", []map[string]any{{"type": "text", "text": "hello"}})
-		row.Origin = json.RawMessage(origin)
+		row.Origin, row.T = json.RawMessage(origin), afterMod
 		fs.Feed(row)
 		got := fs.Replay(0)
 		if len(got) != 1 || got[0].Kind != KindUser || got[0].Source != want {

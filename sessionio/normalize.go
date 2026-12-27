@@ -458,7 +458,7 @@ func (n *Normalizer) said(rec Record, role string, blocks []Block, at int64) []E
 			e.Body = plainText(body)
 			e.Steer = steered
 			if isPrompt && !steered {
-				e.Source = PromptSource(rec.Origin)
+				e.Source = PromptSource(rec.Origin, at)
 			}
 			// The record the plan approval's clear context opens a
 			// conversation with (see Event.Origin).

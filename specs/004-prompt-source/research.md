@@ -26,3 +26,9 @@
 
 - **Decision**: The source colour takes the bubble's border (a 1.5px inset ring), in place of the person ring; the person tint and name stay.
 - **Rationale**: Viktor rejected the first release's 3px edge stripe on 2026-12-27 and asked for the border colour instead. Person colours use `background` (22% mix), a 1px inset ring and the sender's name, so the tint and name still say who sent it.
+
+## R6. Can a typed mark from before the mod be trusted?
+
+- **Decision**: No. A `human` or `composer` prompt sent before 2026-10-02 03:39:29 UTC has no source.
+- **Rationale**: Until terminal-lobby 0.91.0 (installed then, per dpkg.log) the lobby typed Text view prompts into the pane, so Claude recorded them as `human`. ClickHouse shows it: emo's prompts in the week of 2026-09-21 were 104 `human` and 0 `plugin`; the week of 2026-10-05 was 1 and 81. Since 0.91.0 a Claude prompt from the lobby goes only through the mod, and a session whose mod has not said hello is refused rather than typed into (`servePromptViaMod`). Every path that carries an origin carries a send time: the transcript's `timestamp` and the mod row's `t`; the mod's own history has neither.
+- **Alternatives considered**: matching the record's CLI version. Rejected: the version says which Claude wrote the row, not whether the lobby typed it.

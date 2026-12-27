@@ -650,14 +650,25 @@ func fromLobby(origin json.RawMessage) bool {
 	return json.Unmarshal(origin, &o) == nil && o.Kind == "plugin" && o.Name == lobbyPlugin
 }
 
-// PromptSource is the Event.Source of a prompt row with this origin: the
-// lobby's mod sent it from the Text view, human or composer (Claude Code
-// 2.1.331 on) means it was typed in the terminal. Anything else gets none,
-// and so does a row with no origin, which may be an old keyboard prompt, a
-// lobby send from before the mod or an SDK prompt.
-func PromptSource(origin json.RawMessage) string {
+// lobbySendsViaModSince is when this box began sending Claude's prompts
+// through the lobby's mod: terminal-lobby 0.91.0, installed 2026-10-02
+// 03:39:29 UTC (dpkg.log; ADR-0036). Before it the lobby typed a Text view
+// prompt into the pane, so Claude recorded it as human, the same as one a
+// person typed.
+var lobbySendsViaModSince = time.Date(2026, 10, 2, 3, 39, 29, 0, time.UTC)
+
+// PromptSource is the Event.Source of a prompt row with this origin, sent at
+// at (ms, 0 when unknown): the lobby's mod sent it from the Text view, human
+// or composer (Claude Code 2.1.331 on) means it was typed in the terminal,
+// but only from lobbySendsViaModSince on, since before it the lobby typed its
+// own sends. Anything else gets none, and so does a row with no origin, which
+// may be an old keyboard prompt or an SDK prompt.
+func PromptSource(origin json.RawMessage, at int64) string {
 	if fromLobby(origin) {
 		return SourceTextView
+	}
+	if at < lobbySendsViaModSince.UnixMilli() {
+		return ""
 	}
 	var o struct {
 		Kind string `json:"kind"`
