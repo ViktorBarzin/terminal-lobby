@@ -119,3 +119,17 @@ func TestTranscriptIgnoresOtherHookContext(t *testing.T) {
 		}
 	}
 }
+
+// A message the lobby delivered into the running turn was sent from the Text
+// view, live and rebuilt alike: the lead is the lobby's own mark.
+func TestDeliveredMessageIsFromTheTextView_source_text_view(t *testing.T) {
+	fs := NewModSource("s", "", nil)
+	fs.Feed(steerMainRow(t, FrameMainSteer("stop, look at the ADRs instead")))
+	live := userEvents(fs.Replay(0))
+	rebuilt := userEvents(NewNormalizer("demo").Line(steerMainLine(t, false, FrameMainSteer("first"))))
+	for name, got := range map[string][]Event{"live": live, "rebuilt": rebuilt} {
+		if len(got) != 1 || got[0].Source != SourceTextView {
+			t.Errorf("%s: user events = %+v, want one with source %q", name, got, SourceTextView)
+		}
+	}
+}

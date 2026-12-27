@@ -112,6 +112,9 @@ func (n *Normalizer) steeredMain(texts []string, at int64) []Event {
 		n.startTurn()
 		e := n.emit(KindUser, at)
 		e.Body = plainText(t)
+		// The lead is the lobby's own mark: it delivers only what the Text
+		// view sent.
+		e.Source = SourceTextView
 		out = append(out, e)
 	}
 	return out

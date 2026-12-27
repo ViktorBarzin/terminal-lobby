@@ -147,3 +147,19 @@ func TestAbsorbedPromptWithNoUUIDSendsNoPicture(t *testing.T) {
 		t.Fatalf("got %+v, want the words alone", evs)
 	}
 }
+
+// A prompt typed in the pane while a turn ran is Claude's own queue's: its
+// attachment's origin says human, so it was typed in the terminal, once the
+// lobby no longer typed its own sends.
+func TestAbsorbedPromptIsTypedInTheTerminal_source_terminal(t *testing.T) {
+	for _, c := range []struct{ ts, want string }{
+		{"2026-12-27T19:13:01.282Z", SourceTerminal},
+		{"2026-09-27T01:20:45.162Z", ""},
+	} {
+		line := `{"isSidechain":false,"attachment":{"type":"queued_command","prompt":"make it dynamic","commandMode":"prompt","origin":{"kind":"human"}},"type":"attachment","uuid":"a1","timestamp":"` + c.ts + `"}`
+		got := userEvents((&Normalizer{}).Line([]byte(line)))
+		if len(got) != 1 || got[0].Source != c.want {
+			t.Errorf("at %s: user events = %+v, want one with source %q", c.ts, got, c.want)
+		}
+	}
+}

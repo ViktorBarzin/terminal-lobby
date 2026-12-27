@@ -109,8 +109,11 @@ func (n *Normalizer) absorbed(rec Record) []Event {
 		return nil
 	}
 	n.startTurn()
-	e := n.emit(KindUser, parseAt(rec.Timestamp))
+	at := parseAt(rec.Timestamp)
+	e := n.emit(KindUser, at)
 	e.Body = plainText(text)
+	// absorbedPrompt takes only origin human, so it was typed in the pane.
+	e.Source = PromptSource(json.RawMessage(`{"kind":"human"}`), at)
 	if len(pics) > 0 {
 		e.Images, e.RecordID = pics, rec.UUID
 	}
