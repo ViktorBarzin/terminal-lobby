@@ -1,6 +1,7 @@
 import { For, createSignal, onCleanup, onMount, type Component } from "solid-js";
 import { THEMES, THEME_LABELS, setTheme, theme } from "../../../theme/theme";
-import { Group, Row, Segmented } from "../controls";
+import { Group, Row, Segmented, Toggle } from "../controls";
+import type { PrefsStore } from "../../../store/prefs";
 import { setTextColumn, textColumn } from "../../../store/text-column";
 import {
   matchingPreset,
@@ -27,7 +28,7 @@ const resolvePreview = (name: string, prefersDark: boolean): string =>
  * `.tl-swatch--<name>` so the values cascade into the card without a second
  * copy of them living here.
  */
-export const AppearancePage: Component = () => {
+export const AppearancePage: Component<{ prefs: PrefsStore }> = (props) => {
   const [prefersDark, setPrefersDark] = createSignal(
     typeof matchMedia === "function" ? matchMedia("(prefers-color-scheme: dark)").matches : true,
   );
@@ -103,6 +104,16 @@ export const AppearancePage: Component = () => {
           value={textColumn()}
           onChange={setTextColumn}
           format={(v) => matchingPreset(v)?.label ?? String(v)}
+        />
+      </Row>
+      <Row
+        label="Show where each prompt was sent from"
+        hint="Blue: sent from the Text view. Amber: typed in the Terminal."
+      >
+        <Toggle
+          label="Show where each prompt was sent from"
+          checked={props.prefs.prefs().textView.showPromptSource}
+          onChange={(on) => props.prefs.setPref({ textView: { showPromptSource: on } })}
         />
       </Row>
     </Group>

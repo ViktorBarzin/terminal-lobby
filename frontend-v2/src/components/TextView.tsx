@@ -508,6 +508,8 @@ export const TextView: Component<{
   modelOffer?: PiOffer;
   /** the effective OS user — decides which store paths render as attachments. */
   me?: string;
+  /** The roamed `textView.showPromptSource` (specs/004-prompt-source). */
+  showPromptSource?: boolean;
   /** upload files and return the ones that became attachable. */
   onAttach?: (files: File[]) => Promise<DraftAttachment[]>;
   /** watching: the controls that type, and attaching, are inert. */
@@ -2565,6 +2567,7 @@ export const TextView: Component<{
           follow={sends()}
           me={props.me}
           session={props.session}
+          showPromptSource={props.showPromptSource}
           queued={ghosts()}
           queuedSending={ghostsSending()}
           onCancelQueued={props.inertReason ? undefined : props.onCancelQueued}

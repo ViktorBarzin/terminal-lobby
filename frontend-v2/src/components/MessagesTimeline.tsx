@@ -16,7 +16,7 @@ import {
 } from "solid-js";
 import { usePresence } from "../store/presence";
 import { attributeSenders, sessionColors } from "./presence.logic";
-import type { Event } from "../types/events";
+import type { Event, PromptSource } from "../types/events";
 import { diag } from "../telemetry/diag";
 import {
   deriveRows,
@@ -118,8 +118,15 @@ const SentAt: Component<{ at: number }> = (props) => {
   );
 };
 
+const SOURCE_WORDS: Record<PromptSource, string> = {
+  "text-view": "Sent from the Text view",
+  terminal: "Typed in the Terminal",
+};
+
 const UserRowView: Component<{
   row: UserRow;
+  /** The roamed `textView.showPromptSource`: stripe the bubble by its source. */
+  showSource?: boolean;
   /** Who sent it and their colour, on a session someone other than its
    *  owner has sent into (ADR-0043). */
   sender?: { name: string; color: number };
@@ -138,6 +145,11 @@ const UserRowView: Component<{
   const long = () => collapsed().cut;
   const [open, setOpen] = createSignal(false);
   const shown = () => (long() && !open() ? collapsed().segments : segments());
+  const source = () => (props.showSource ? props.row.source : undefined);
+  const sourceWords = () => {
+    const s = source();
+    return s ? SOURCE_WORDS[s] : undefined;
+  };
   return (
     <div class="tl-row tl-row-user" data-eid={props.row.id} data-sending={props.row.sending}>
       <Show when={props.row.sending}>
@@ -158,7 +170,13 @@ const UserRowView: Component<{
         )}
       </Show>
       <div class="tl-user-stack">
-        <div class="tl-bubble-user" data-who={props.sender?.color}>
+        <div
+          class="tl-bubble-user"
+          data-who={props.sender?.color}
+          data-source={source()}
+          title={sourceWords()}
+        >
+          <Show when={sourceWords()}>{(w) => <span class="tl-sr-only">{w()}</span>}</Show>
           {/* Still a <pre>: the message's own whitespace is significant, and an
               <img>/<button> is phrasing content, so substituting a path in place
               costs the surrounding text nothing. */}
@@ -613,6 +631,8 @@ export const MessagesTimeline: Component<{
   stream?: StreamState;
   /** What an empty timeline says instead of "No messages yet." */
   empty?: JSX.Element;
+  /** The roamed `textView.showPromptSource` (specs/004-prompt-source). */
+  showPromptSource?: boolean;
 }> = (props) => {
   const [expandedTurns, setExpandedTurns] = createSignal<Set<string>>(new Set());
   /** Split from `rows` so the scroll pin can follow the TRANSCRIPT alone. */
@@ -1014,6 +1034,7 @@ export const MessagesTimeline: Component<{
           <UserRowView
             row={row}
             sender={senders().get(row.key)}
+            showSource={props.showPromptSource}
             me={props.me}
             session={props.session}
             onOpenPreview={props.onOpenPreview}
@@ -1136,6 +1157,7 @@ export const MessagesTimeline: Component<{
           <UserRowView
             row={row() as UserRow}
             sender={senders().get(row().key)}
+            showSource={props.showPromptSource}
             me={props.me}
             session={props.session}
             onOpenPreview={props.onOpenPreview}

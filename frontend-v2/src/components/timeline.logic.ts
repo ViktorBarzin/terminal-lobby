@@ -5,6 +5,7 @@ import {
   type MetaKind,
   type ModelState,
   type PermissionDecision,
+  type PromptSource,
   type TokenUsage,
   type SessionState,
 } from "../types/events";
@@ -70,6 +71,7 @@ export interface UserRow {
   sending?: true;
   /** A message the person sent this agent from the lobby (steer.logic). */
   steer?: true;
+  source?: PromptSource;
 }
 export interface MessageRow {
   kind: "message";
@@ -924,6 +926,7 @@ function collectTurnRows(
           ...(e.images?.length && e.record ? { record: e.record } : {}),
           ...(e.sending ? { sending: true as const } : {}),
           ...(e.steer ? { steer: true as const } : {}),
+          ...(e.source ? { source: e.source } : {}),
         };
         // A subagent's prompt is its own first row, never the turn's.
         if (e.sidechain) add(row, e);

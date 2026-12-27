@@ -261,7 +261,7 @@ export const SettingsPanel: Component<{
             <h2 class="tl-set-page-title">{heading()}</h2>
             <Switch>
               <Match when={current() === "appearance"}>
-                <AppearancePage />
+                <AppearancePage prefs={props.prefs} />
               </Match>
               <Match when={current() === "terminal"}>
                 <TerminalPage prefs={props.prefs} />

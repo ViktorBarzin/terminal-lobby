@@ -34,6 +34,9 @@ export type EventKind =
   | "error"
   | "turn_end";
 
+/** A Text view composer, or Claude's own input box in the Terminal. */
+export type PromptSource = "text-view" | "terminal";
+
 /** The renderer's event contract — one normalized event off the SSE stream. */
 export interface Event {
   id: number;
@@ -81,6 +84,8 @@ export interface Event {
    */
   origin?: string;
   plan?: string;
+  /** Where a prompt was sent from, on its user event (sessionio PromptSource). */
+  source?: PromptSource;
   /**
    * The pictures a `user` prompt (pasted into the terminal) or a `tool_result`
    * (a Read of an image, a screenshot handed back as a block) carried. The
@@ -328,6 +333,7 @@ function eventFrom(o: Record<string, unknown>): Event | null {
   }
   if (typeof o.origin === "string") ev.origin = o.origin;
   if (typeof o.plan === "string") ev.plan = o.plan;
+  if (o.source === "text-view" || o.source === "terminal") ev.source = o.source;
   const images = Array.isArray(o.images) ? parseImageRefs(o.images) : [];
   if (images.length > 0) ev.images = images;
   if (typeof o.record === "string") ev.record = o.record;

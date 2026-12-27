@@ -650,6 +650,24 @@ func fromLobby(origin json.RawMessage) bool {
 	return json.Unmarshal(origin, &o) == nil && o.Kind == "plugin" && o.Name == lobbyPlugin
 }
 
+// PromptSource is the Event.Source of a prompt row with this origin: the
+// lobby's mod sent it from the Text view, human or composer (Claude Code
+// 2.1.331 on) means it was typed in the terminal. Anything else gets none,
+// and so does a row with no origin, which may be an old keyboard prompt, a
+// lobby send from before the mod or an SDK prompt.
+func PromptSource(origin json.RawMessage) string {
+	if fromLobby(origin) {
+		return SourceTextView
+	}
+	var o struct {
+		Kind string `json:"kind"`
+	}
+	if json.Unmarshal(origin, &o) == nil && (o.Kind == "human" || o.Kind == "composer") {
+		return SourceTerminal
+	}
+	return ""
+}
+
 // PersonOrigin reports whether a prompt row's origin is a person's: one typed
 // in the terminal, which older builds sent with no origin and newer ones as
 // composer (Claude Code 2.1.331, seen 2026-11-25), one sent through Remote

@@ -147,6 +147,10 @@ type Event struct {
 	// text, so a client from before the marker renders what it always did.
 	Origin string `json:"origin,omitempty"`
 	Plan   string `json:"plan,omitempty"`
+	// Source is where the person sent a prompt from, SourceTextView or
+	// SourceTerminal, set only on a prompt's user event and only when its
+	// record's origin says (see PromptSource).
+	Source string `json:"source,omitempty"`
 	// Steer marks the user event of a message the person sent a subagent from
 	// the lobby, in that agent's own stream (see steer.go). Body is what they
 	// typed, without the line that tells the agent who is speaking.
@@ -189,6 +193,13 @@ type ImageRef struct {
 // conversation after the plan approval cleared the context: the transcript's
 // origin.kind for it, measured on CLI 2.1.281 on 2026-09-24.
 const OriginAutoContinuation = "auto-continuation"
+
+// Event.Source values: a prompt sent from a lobby composer, and one typed
+// into Claude's own input box.
+const (
+	SourceTextView = "text-view"
+	SourceTerminal = "terminal"
+)
 
 // JSON returns the compact wire encoding of the event.
 func (e Event) JSON() []byte { b, _ := json.Marshal(e); return b }

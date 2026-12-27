@@ -279,6 +279,7 @@ describe("terminal prefs — a write never disturbs the neighbours", () => {
       // with its default; the doc's own notify keys come back as they were.
       notify: { ...raw.notify, onInbox: true },
       sidebar: { showLastActive: false, order: PREF_DEFAULTS.sidebar.order },
+      textView: { showPromptSource: false },
     });
   });
 

@@ -85,6 +85,7 @@ describe("coercePrefs — validate-or-default", () => {
       // Absent from the input, so these take their defaults. This assertion is
       // exhaustive on purpose: a new pref has to show up here.
       sidebar: { showLastActive: false, order: "created" },
+      textView: { showPromptSource: false },
       lineHeight: 1,
       letterSpacing: 0,
       cursorStyle: "block",

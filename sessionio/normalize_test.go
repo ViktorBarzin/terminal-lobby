@@ -882,3 +882,59 @@ func TestNormalizeSidechainNeverMovesTheMainTurn(t *testing.T) {
 		t.Fatalf("want exactly one turn_end, last; got %v", kinds(out))
 	}
 }
+
+// Each prompt read from the transcript file carries the source its origin
+// records, on the wire as "source"; a prompt with no origin carries none.
+func TestNormalizePromptSource_source_text_view_terminal_from_history(t *testing.T) {
+	for _, c := range []struct{ id, origin, want string }{
+		{"source.text-view", `,"origin":{"kind":"plugin","name":"terminal-lobby","asUser":true}`, SourceTextView},
+		{"source.terminal", `,"origin":{"kind":"human"}`, SourceTerminal},
+		{"source.terminal", `,"origin":{"kind":"composer"}`, SourceTerminal},
+		{"source.none-otherwise", ``, ""},
+		{"source.none-otherwise", `,"origin":{"kind":"bridge"}`, ""},
+	} {
+		t.Run(c.id+c.origin, func(t *testing.T) {
+			line := `{"type":"user","message":{"role":"user","content":[{"type":"text","text":"fix the light rule"}]}` + c.origin + `,"uuid":"u1","timestamp":"2026-12-27T10:00:00.000Z"}`
+			out := NewNormalizer("demo").Line([]byte(line))
+			if len(out) != 1 || out[0].Kind != KindUser {
+				t.Fatalf("want one user event, got %+v", out)
+			}
+			if out[0].Source != c.want {
+				t.Errorf("source = %q, want %q", out[0].Source, c.want)
+			}
+			var wire map[string]any
+			if err := json.Unmarshal(out[0].JSON(), &wire); err != nil {
+				t.Fatal(err)
+			}
+			if got, ok := wire["source"]; c.want == "" && ok || c.want != "" && got != c.want {
+				t.Errorf("wire source = %v (present %v), want %q", got, ok, c.want)
+			}
+		})
+	}
+}
+
+// A subagent's prompt, a meta line and a steer are not a prompt the person
+// sent, so none carries a source even when its record has an origin.
+func TestNormalizeNonPromptsHaveNoSource_source_none_otherwise(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		n    *Normalizer
+		line string
+	}{
+		{"sidechain", NewNormalizer("demo"), `{"type":"user","isSidechain":true,"agentId":"a1","message":{"role":"user","content":[{"type":"text","text":"do it"}]},"origin":{"kind":"human"},"uuid":"u1"}`},
+		{"meta", NewNormalizer("demo"), `{"type":"user","isMeta":true,"message":{"role":"user","content":[{"type":"text","text":"skill text"}]},"origin":{"kind":"plugin","name":"terminal-lobby","asUser":true},"uuid":"u2"}`},
+		{"steer", NewAgentNormalizer("demo"), `{"isSidechain":true,"agentId":"atm-1","type":"user","message":{"role":"user","content":"<teammate-message teammate_id=\"team-lead\" summary=\"The person watching this session in the lobby says:\">\nThe person watching this session in the lobby says:\n\nrun echo WOKEN.\n</teammate-message>"},"origin":{"kind":"human"},"uuid":"u3"}`},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			out := c.n.Line([]byte(c.line))
+			if len(out) == 0 {
+				t.Fatal("want the line rendered, got nothing")
+			}
+			for _, e := range out {
+				if e.Source != "" {
+					t.Errorf("%s event %+v carries source %q", e.Kind, e, e.Source)
+				}
+			}
+		})
+	}
+}

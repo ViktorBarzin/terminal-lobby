@@ -170,6 +170,9 @@ export interface Prefs {
    *  nobody asked. Its own namespace because the vanilla page never wrote one,
    *  so there is nothing to collide with. */
   sidebar: { showLastActive: boolean; order: SessionOrder };
+  /** The Text view. `showPromptSource` stripes each prompt by where it was
+   *  sent from (specs/004-prompt-source), off by default. */
+  textView: { showPromptSource: boolean };
 }
 
 /** A harness's pair of choices, as the composer and the chip both want it. */
@@ -221,6 +224,7 @@ export interface PrefsPatch {
   session?: Partial<Prefs["session"]>;
   notify?: Partial<Prefs["notify"]>;
   sidebar?: Partial<Prefs["sidebar"]>;
+  textView?: Partial<Prefs["textView"]>;
 }
 
 // Device-local + roamed keys — the exact names the vanilla app uses, so the two
@@ -277,6 +281,7 @@ export const PREF_DEFAULTS: Prefs = {
   },
   notify: { onDone: true, onAwaiting: true, onInbox: true },
   sidebar: { showLastActive: false, order: DEFAULT_SESSION_ORDER },
+  textView: { showPromptSource: false },
 };
 
 // ---- pure helpers (exported for unit tests) -------------------------------
@@ -336,6 +341,7 @@ export function coercePrefs(raw: unknown): Prefs {
   const links = isPlainObject(src.links) ? src.links : {};
   const gestures = isPlainObject(src.gestures) ? src.gestures : {};
   const input = isPlainObject(src.input) ? src.input : {};
+  const textView = isPlainObject(src.textView) ? src.textView : {};
   return {
     fontSize: isValidFontSize(src.fontSize) ? src.fontSize : FONT_SIZE_DEFAULT,
     lineHeight: inRange(src.lineHeight, LINE_HEIGHT_MIN, LINE_HEIGHT_MAX)
@@ -427,6 +433,7 @@ export function coercePrefs(raw: unknown): Prefs {
       // arrangement stays in the layout, waiting for them to ask for it back.
       order: isSessionOrder(sidebar.order) ? sidebar.order : DEFAULT_SESSION_ORDER,
     },
+    textView: { showPromptSource: textView.showPromptSource === true },
   };
 }
 
@@ -460,6 +467,7 @@ export function composeDoc(raw: unknown, prefs: Prefs): Record<string, unknown> 
   // and the input bar on every device.
   const gestures = isPlainObject(base.gestures) ? base.gestures : {};
   const input = isPlainObject(base.input) ? base.input : {};
+  const textView = isPlainObject(base.textView) ? base.textView : {};
   return {
     ...base,
     fontSize: prefs.fontSize,
@@ -502,6 +510,7 @@ export function composeDoc(raw: unknown, prefs: Prefs): Record<string, unknown> 
       showLastActive: prefs.sidebar.showLastActive,
       order: prefs.sidebar.order,
     },
+    textView: { ...textView, showPromptSource: prefs.textView.showPromptSource },
   };
 }
 
@@ -515,7 +524,15 @@ export function mergeAdopt(localRaw: unknown, serverRaw: unknown): Record<string
   const local = isPlainObject(localRaw) ? localRaw : {};
   const server = isPlainObject(serverRaw) ? serverRaw : {};
   const merged: Record<string, unknown> = { ...local, ...server };
-  for (const k of ["session", "notify", "sidebar", "links", "gestures", "input"] as const) {
+  for (const k of [
+    "session",
+    "notify",
+    "sidebar",
+    "links",
+    "gestures",
+    "input",
+    "textView",
+  ] as const) {
     const l = isPlainObject(local[k]) ? local[k] : {};
     const s = isPlainObject(server[k]) ? server[k] : {};
     merged[k] = { ...l, ...s };
@@ -565,6 +582,7 @@ export function changedPrefPaths(prev: Prefs, next: Prefs): [string, string][] {
   diff("notify.onInbox", prev.notify.onInbox, next.notify.onInbox);
   diff("sidebar.showLastActive", prev.sidebar.showLastActive, next.sidebar.showLastActive);
   diff("sidebar.order", prev.sidebar.order, next.sidebar.order);
+  diff("textView.showPromptSource", prev.textView.showPromptSource, next.textView.showPromptSource);
   return out;
 }
 
@@ -587,6 +605,7 @@ export function applyPatch(cur: Prefs, patch: PrefsPatch): Prefs {
     session: { ...cur.session, ...(patch.session ?? {}) },
     notify: { ...cur.notify, ...(patch.notify ?? {}) },
     sidebar: { ...cur.sidebar, ...(patch.sidebar ?? {}) },
+    textView: { ...cur.textView, ...(patch.textView ?? {}) },
   };
 }
 

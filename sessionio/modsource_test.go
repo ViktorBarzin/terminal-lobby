@@ -638,3 +638,60 @@ func TestModClearQueueTakesEverythingLeftOff(t *testing.T) {
 		t.Fatalf("after the clear: %s", got)
 	}
 }
+
+// A prompt the lobby's mod submitted was sent from the Text view; one typed
+// into Claude's input box is the terminal's. Anything else, an absent origin
+// included, records no source.
+func TestPromptSource(t *testing.T) {
+	for _, c := range []struct{ id, origin, want string }{
+		{"source.text-view", `{"kind":"plugin","name":"terminal-lobby","asUser":true}`, SourceTextView},
+		{"source.text-view", `{"kind":"plugin","name":"terminal-lobby"}`, SourceTextView},
+		{"source.terminal", `{"kind":"human"}`, SourceTerminal},
+		{"source.terminal", `{"kind":"composer"}`, SourceTerminal},
+		{"source.none-otherwise", ``, ""},
+		{"source.none-otherwise", `{"kind":"bridge"}`, ""},
+		{"source.none-otherwise", `{"kind":"plugin","name":"someone-else"}`, ""},
+		{"source.none-otherwise", `{"kind":"task-notification","producer":"session-task"}`, ""},
+		{"source.none-otherwise", `{"kind":"auto-continuation"}`, ""},
+		{"source.none-otherwise", `{"kind":"peer"}`, ""},
+		{"source.none-otherwise", `not json`, ""},
+	} {
+		t.Run(c.id+"/"+c.origin, func(t *testing.T) {
+			if got := PromptSource(json.RawMessage(c.origin)); got != c.want {
+				t.Errorf("PromptSource(%s) = %q, want %q", c.origin, got, c.want)
+			}
+		})
+	}
+}
+
+// The mod feed's prompt row carries its origin, so a prompt shown live has the
+// same source as the one rebuilt from the file.
+func TestModFeedPromptCarriesItsSource_source_from_history(t *testing.T) {
+	for origin, want := range map[string]string{
+		`{"kind":"plugin","name":"terminal-lobby","asUser":true}`: SourceTextView,
+		`{"kind":"human"}`: SourceTerminal,
+		``:                 "",
+	} {
+		fs := NewModSource("s", "", nil)
+		row := modRow(t, "user", "user", "prompt", []map[string]any{{"type": "text", "text": "hello"}})
+		row.Origin = json.RawMessage(origin)
+		fs.Feed(row)
+		got := fs.Replay(0)
+		if len(got) != 1 || got[0].Kind != KindUser || got[0].Source != want {
+			t.Errorf("origin %s: events = %+v, want one user event with source %q", origin, got, want)
+		}
+	}
+}
+
+// A subagent's prompt row is never the person's, whatever its origin says.
+func TestModFeedSubagentPromptHasNoSource_source_none_otherwise(t *testing.T) {
+	fs := NewModSource("s", "", nil)
+	row := modRow(t, "user", "user", "prompt", []map[string]any{{"type": "text", "text": "do the thing"}})
+	row.AgentID, row.Origin = "a1", json.RawMessage(`{"kind":"human"}`)
+	fs.Feed(row)
+	for _, e := range fs.Replay(0) {
+		if e.Source != "" {
+			t.Errorf("subagent event %+v carries source %q", e, e.Source)
+		}
+	}
+}

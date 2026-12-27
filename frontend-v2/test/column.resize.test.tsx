@@ -13,6 +13,7 @@ import { resolve } from "node:path";
 import { render, cleanup } from "@solidjs/testing-library";
 import { ColumnGrip } from "../src/components/ColumnGrip";
 import { AppearancePage } from "../src/components/settings/pages/AppearancePage";
+import { createPrefsStore } from "../src/store/prefs";
 import {
   resetTextColumn,
   setTextColumn,
@@ -132,13 +133,15 @@ describe("the keyboard", () => {
 });
 
 describe("Settings > Appearance", () => {
+  const prefs = () =>
+    createPrefsStore({ fetchImpl: async () => new Response("{}", { status: 200 }) });
   const strip = (c: HTMLElement) =>
     c.querySelector<HTMLElement>('[role="group"][aria-label="Text view width"]')!;
   const button = (c: HTMLElement, label: string) =>
     [...strip(c).querySelectorAll("button")].find((b) => b.textContent === label)!;
 
   it("offers the presets with Normal lit, and a press sets the width", () => {
-    const { container } = render(() => <AppearancePage />);
+    const { container } = render(() => <AppearancePage prefs={prefs()} />);
     expect([...strip(container).querySelectorAll("button")].map((b) => b.textContent)).toEqual([
       "Normal",
       "Wide",
@@ -153,7 +156,7 @@ describe("Settings > Appearance", () => {
 
   it("lights nothing and says the width when a drag landed between presets", () => {
     setTextColumn(913);
-    const { container } = render(() => <AppearancePage />);
+    const { container } = render(() => <AppearancePage prefs={prefs()} />);
     expect(strip(container).querySelector('[aria-pressed="true"]')).toBeNull();
     expect(container.textContent).toContain("Now 913px, set by dragging.");
   });
