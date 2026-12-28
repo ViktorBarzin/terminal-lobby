@@ -298,10 +298,15 @@ func handleTelemetry(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "POST only", http.StatusMethodNotAllowed)
 		return
 	}
-	osUser := resolveOSUser(w, r)
-	if osUser == "" {
+	// Usage belongs to the person at the keyboard. An administrator's ?as= tab
+	// reports what the administrator did, so it is filed under them, with the
+	// target as tl.as. Filed under the target, a view-as visit read as the
+	// target's own use (2026-12-27: eighteen view.switched from an ?as=emo tab).
+	id, ok := actAsGate.Authorize(w, r)
+	if !ok {
 		return
 	}
+	osUser := id.RealOSUser
 
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxTelemetryBody))
 	if err != nil {
@@ -350,6 +355,10 @@ func handleTelemetry(w http.ResponseWriter, r *http.Request) {
 			attrs = sanitizeAttrs(ev.Attrs)
 		}
 		attrs["tl.client"] = client
+		delete(attrs, "tl.as")
+		if id.OSUser != id.RealOSUser {
+			attrs["tl.as"] = id.OSUser
+		}
 		if batch.Build != "" {
 			attrs["tl.build"] = clip(batch.Build, 40)
 		}

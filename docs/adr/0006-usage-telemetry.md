@@ -96,6 +96,11 @@ Events carry `user.id` â€” the whole point is to compare how each of us works â€
 resolved **server-side** from the Authentik header. The browser never states
 who it is, and a tab cannot attribute an event to another user.
 
+An administrator's act-as tab (`?as=<user>`) is still the administrator at the
+keyboard, so its events carry the administrator's `user.id` and the target as
+`tl.as`, which only the server sets. Until 2026-12-28 they carried the target's
+`user.id`, and Viktor's `?as=emo` tab read as emo leaving the Text view.
+
 Events also carry `tl.device`, a random per-installation id the browser mints
 once and keeps in localStorage (`frontend-v2/src/telemetry/device.ts`), mirrored
 into IndexedDB db `tl-device` so the service worker can stamp the same value.

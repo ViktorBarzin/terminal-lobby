@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"terminal-lobby/authuser"
 )
@@ -244,5 +245,55 @@ func TestWhoamiCarriesTheCallersPersonID(t *testing.T) {
 	}
 	if _, present := got["person"]; present {
 		t.Fatalf("person = %v with no Person header", got["person"])
+	}
+}
+
+// --- usage events belong to the person at the keyboard ----------------------
+
+// An administrator's ?as= tab reports what THAT person did. Filed under the
+// target, a view-as visit read as the target's own use: on 2026-12-27 eighteen
+// view.switched events from Viktor's ?as=emo tab looked like emo leaving Text.
+// The target rides along as tl.as, set by the server so a page cannot forge it.
+func TestTelemetryUnderActAsIsFiledUnderTheRealUser(t *testing.T) {
+	admin, other := actAsFixture(t)
+	rec := withTelemetry(t)
+	at := time.Unix(1785700000, 0)
+	withTelemetryClock(t, &at)
+
+	body := `{"client":"lobby-v2","events":[{"name":"view.switched","attrs":{"tl.to":"terminal"}}]}`
+	r := httptest.NewRequest(http.MethodPost, "/telemetry?as="+other, strings.NewReader(body))
+	r.Header.Set(authHeader, "adminauth")
+	w := httptest.NewRecorder()
+	handleTelemetry(w, r)
+
+	if w.Code != http.StatusNoContent || len(rec.lines) != 1 {
+		t.Fatalf("status %d, %d events, want 204 and 1", w.Code, len(rec.lines))
+	}
+	got := decodeEvent(t, rec.lines[0])
+	if got["user.id"] != admin {
+		t.Errorf("user.id = %v, want the real user %q", got["user.id"], admin)
+	}
+	if attrs, _ := got["attrs"].(map[string]any); attrs["tl.as"] != other {
+		t.Errorf("tl.as = %v, want the act-as target %q", attrs["tl.as"], other)
+	}
+}
+
+// Without ?as= there is no tl.as, and a page cannot claim one.
+func TestTelemetryDropsAClientSuppliedActAsTarget(t *testing.T) {
+	admin, other := actAsFixture(t)
+	rec := withTelemetry(t)
+	at := time.Unix(1785700000, 0)
+	withTelemetryClock(t, &at)
+
+	body := fmt.Sprintf(`{"client":"lobby-v2","events":[{"name":"view.switched","attrs":{"tl.as":%q}}]}`, other)
+	w := httptest.NewRecorder()
+	handleTelemetry(w, telemetryReq(t, body, "adminauth"))
+
+	got := decodeEvent(t, rec.lines[0])
+	if got["user.id"] != admin {
+		t.Errorf("user.id = %v, want %q", got["user.id"], admin)
+	}
+	if attrs, _ := got["attrs"].(map[string]any); attrs["tl.as"] != nil {
+		t.Errorf("tl.as = %v, want none", attrs["tl.as"])
 	}
 }
