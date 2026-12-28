@@ -1,7 +1,6 @@
 package release
 
 import (
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -11,7 +10,7 @@ import (
 )
 
 // What the Dockerfile bundles, checked against what the container build
-// rebuilds on (the container.yml step of .woodpecker/build.yml).
+// rebuilds on (container.yml's paths in .ci-route.yml).
 //
 // A paths filter that omits a directory does not fail. It just does not fire,
 // and the published image keeps the library it was built with, so a fix in a
@@ -81,12 +80,12 @@ func bundledDirs(t *testing.T) []string {
 	return dirs
 }
 
-// containerPaths reads the paths that start the container build. Woodpecker
-// starts every build since 2026-11-26 (infra ci/route), so the filter is the
-// container.yml step's `path.include` in .woodpecker/build.yml.
+// containerPaths reads the paths that start the container build. Infra's
+// ci-route service starts every build (infra ci/route), so the filter is
+// container.yml's `paths` in .ci-route.yml.
 func containerPaths(t *testing.T) []string {
 	t.Helper()
-	return woodpeckerPaths(t, "container.yml", "include")
+	return routePaths(t, "container.yml", "paths")
 }
 
 // The forward direction: a module the image bundles that the filter does not
@@ -105,7 +104,7 @@ func TestContainerFilterCoversEveryBundledModule(t *testing.T) {
 	}
 	for _, dir := range bundled {
 		if !named[dir] {
-			t.Errorf("%s is built into the image and .woodpecker/build.yml does not start container.yml on it; add \"%s/**\" to its path.include", dir, dir)
+			t.Errorf("%s is built into the image and .ci-route.yml does not start container.yml on it; add \"%s/**\" to its paths", dir, dir)
 		}
 	}
 }
@@ -129,37 +128,41 @@ func TestContainerFilterNamesNoUnbundledModule(t *testing.T) {
 			continue
 		}
 		if !bundled[dir] {
-			t.Errorf("%s is a Go module the container.yml step of .woodpecker/build.yml rebuilds on, and the Dockerfile does not build it into the image", dir)
+			t.Errorf("%s is a Go module container.yml's paths in .ci-route.yml rebuild on, and the Dockerfile does not build it into the image", dir)
 		}
 	}
 }
 
-// woodpeckerPaths reads one step's path filter from .woodpecker/build.yml: the
-// JSON list under `path: {"include": [...]}` or `{"exclude": [...]}` that
-// decides which pushes start that GitHub workflow.
-func woodpeckerPaths(t *testing.T, step, key string) []string {
+// routePaths reads one workflow's path rule from .ci-route.yml, the rules
+// infra's ci-route service reads at each pushed commit to decide which pushes
+// start that GitHub workflow (format in infra ci/route/rules.py). key is
+// "paths" or "paths-ignore"; each is a YAML flow list that may wrap lines.
+func routePaths(t *testing.T, workflow, key string) []string {
 	t.Helper()
-	yml := repoFile(t, ".woodpecker", "build.yml")
-	i := strings.Index(yml, "- name: "+step+"\n")
+	yml := repoFile(t, ".ci-route.yml")
+	i := strings.Index(yml, "\n  "+workflow+":\n")
 	if i < 0 {
-		t.Fatalf("no %s step in .woodpecker/build.yml, so nothing starts that workflow", step)
+		t.Fatalf("no %s rule in .ci-route.yml, so no push starts that workflow", workflow)
 	}
-	rest := yml[i+1:]
-	if j := strings.Index(rest, "\n  - name: "); j >= 0 {
-		rest = rest[:j]
+	rule := yml[i+1:]
+	if j := routeRuleStart.FindStringIndex(rule[1:]); j != nil {
+		rule = rule[:j[0]+1]
 	}
-	m := woodpeckerPathLine.FindStringSubmatch(rest)
+	m := regexp.MustCompile(`(?m)^    ` + regexp.QuoteMeta(key) + `: \[([^\]]*)\]`).FindStringSubmatch(rule)
 	if m == nil {
-		t.Fatalf("the %s step in .woodpecker/build.yml has no path filter, so every push starts it", step)
+		t.Fatalf("the %s rule in .ci-route.yml has no %s list, so every push starts it", workflow, key)
 	}
-	var filter map[string][]string
-	if err := json.Unmarshal([]byte(m[1]), &filter); err != nil {
-		t.Fatalf("the %s step's path filter is not the JSON form this test reads: %v", step, err)
+	var out []string
+	for _, e := range strings.Split(m[1], ",") {
+		if e = strings.Trim(strings.TrimSpace(e), `'"`); e != "" {
+			out = append(out, e)
+		}
 	}
-	if len(filter[key]) == 0 {
-		t.Fatalf("the %s step's path filter has no %s entries", step, key)
+	if len(out) == 0 {
+		t.Fatalf("the %s rule's %s list in .ci-route.yml is empty", workflow, key)
 	}
-	return filter[key]
+	return out
 }
 
-var woodpeckerPathLine = regexp.MustCompile(`(?m)^\s*path: (\{.*\})\s*$`)
+// The first line of the next workflow's rule: two spaces, then its name.
+var routeRuleStart = regexp.MustCompile(`(?m)^  \S`)

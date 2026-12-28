@@ -191,11 +191,11 @@ func TestEveryGoModuleIsGofmtClean(t *testing.T) {
 }
 
 // pathsIgnore reads the paths a push may change without cutting a version:
-// the release.yml step's `path.exclude` in .woodpecker/build.yml, which starts
-// that workflow since 2026-11-26 (infra ci/route).
+// release.yml's `paths-ignore` in .ci-route.yml, the rules infra's ci-route
+// service starts that workflow by (infra ci/route).
 func pathsIgnore(t *testing.T) []string {
 	t.Helper()
-	return woodpeckerPaths(t, "release.yml", "exclude")
+	return routePaths(t, "release.yml", "paths-ignore")
 }
 
 // The container image is built by container.yml from its own inputs, and none
@@ -213,7 +213,7 @@ func TestReleaseWorkflowIgnoresContainerOnlyPaths(t *testing.T) {
 		"scripts/devserve/**",
 	} {
 		if !have[want] {
-			t.Errorf("%s can not change the .deb and is missing from the release.yml step's path.exclude in .woodpecker/build.yml", want)
+			t.Errorf("%s can not change the .deb and is missing from release.yml's paths-ignore in .ci-route.yml", want)
 		}
 	}
 }
