@@ -1,0 +1,15 @@
+# Which GitHub workflows a push to this repo starts. ci-route reads this
+# file at the pushed commit (infra docs/architecture/ci-cd.md, "ci-route";
+# format in infra ci/route/rules.py). Without it a push to the default
+# branch starts build.yml. Converted from .woodpecker/build.yml on 2026-12-28.
+workflows:
+  container.yml:
+    paths: [Dockerfile, docker/**, frontend/**, frontend-v2/**, tmux-api/**, file-api/**, session-events/**,
+      skills-api/**, clipboard-upload/**, clipstore/**, authuser/**, sessionio/**, spendstore/**, skillscan/**,
+      slug/**, t3client/**, inboxwire/**, telemetry/**, devvm/tmux-attach.sh, devvm/tmux-user-attach,
+      .github/workflows/container.yml]
+  release.yml:
+    paths-ignore: [docs/**, '**/*.md', .github/workflows/ttyd.yml, .github/workflows/viu.yml, Dockerfile,
+      docker/**, .github/workflows/container.yml, scripts/devserve/**]
+  ttyd.yml:
+    paths: [devvm/ttyd-local.patch, scripts/build-ttyd.sh, .github/workflows/ttyd.yml]
