@@ -77,6 +77,7 @@ import type { BackgroundWork, ClaudeState, SessionTool } from "../types/lobby";
 import { AgentPanel } from "./AgentPanel";
 import { MachineCard } from "./MachineCard";
 import { StatuslineChips } from "./StatuslineChips";
+import type { SheetOpener } from "./ModelSheet";
 import { AgentTranscript } from "./AgentTranscript";
 import { steerNote, type PendingSteer } from "./steer.logic";
 import { steerAgent } from "../lib/steer-api";
@@ -701,6 +702,17 @@ export const TextView: Component<{
   /** The statusLine rows last read off the pane, or null before the first
    *  reading (specs/004-text-view-footer, Statusline chips). */
   const [statusLine, setStatusLine] = createSignal<readonly string[] | null>(null);
+  /**
+   * The model sheet's press while the composer has a sheet to open, for the
+   * model chip under the box (chips.model-opens-sheet). Set through an
+   * updater: a function handed to a setter as is would be called as one.
+   */
+  const [openModelSheet, setOpenModelSheet] = createSignal<(e: MouseEvent) => void>();
+  let chipsEl: HTMLDivElement | undefined;
+  const modelSheetOpener: SheetOpener = {
+    register: (press) => setOpenModelSheet(() => press),
+    inside: (t) => !!chipsEl?.contains(t),
+  };
 
   /**
    * Re-read the pane, twice when the first read still shows what was there
@@ -2884,6 +2896,7 @@ export const TextView: Component<{
         modelHeld={modelHeld()}
         modesUnavailable={unavailable()}
         onModelSheetOpen={rereadMode}
+        modelSheetOpener={modelSheetOpener}
         onTakeControl={props.onTakeControl}
         {...(context() ? { context: context()! } : {})}
         {...(props.harness && props.onSetModel
@@ -2939,7 +2952,11 @@ export const TextView: Component<{
       {/* Claude's statusLine rows, under the session's box; not while an
           agent's own box is open, since the rows are the session's. */}
       <Show when={props.harness === "claude" && drill() === null}>
-        <StatuslineChips rows={statusLine() ?? []} />
+        <StatuslineChips
+          rows={statusLine() ?? []}
+          ref={(el) => (chipsEl = el)}
+          onModel={openModelSheet()}
+        />
       </Show>
     </div>
   );

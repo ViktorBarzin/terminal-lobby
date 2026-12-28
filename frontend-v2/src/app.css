@@ -3638,6 +3638,21 @@ button.tl-machine:focus-visible {
   font-size: calc(11.5px * var(--tl-text-scale, 1));
   white-space: pre;
 }
+/* The chip that names the model opens the model sheet
+   (chips.model-opens-sheet): the same pill, with a button's pointer and a
+   hover and focus ring the others do not have. */
+.tl-chip[data-action] {
+  font-family: inherit;
+  line-height: inherit;
+  cursor: pointer;
+}
+.tl-chip[data-action]:hover {
+  border-color: var(--text-muted);
+}
+.tl-chip[data-action]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
 .tl-chip-run[data-colour] {
   color: var(--c-dark, var(--text-muted));
 }

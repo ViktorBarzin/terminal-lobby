@@ -8,7 +8,12 @@
  * colour halfway through.
  */
 import { describe, expect, it } from "vitest";
-import { contrastRatio, statusRows, type StatusRow } from "../src/logic/statusline.logic";
+import {
+  contrastRatio,
+  isModelChip,
+  statusRows,
+  type StatusRow,
+} from "../src/logic/statusline.logic";
 
 const E = "\u001b[";
 const SEP = `${E}38;5;248m| `;
@@ -112,5 +117,23 @@ describe("contrastRatio", () => {
   it("is 21 for black on white and 1 for a colour on itself", () => {
     expect(contrastRatio("#000000", "#ffffff")).toBeCloseTo(21, 5);
     expect(contrastRatio("#927023", "#927023")).toBeCloseTo(1, 5);
+  });
+});
+
+describe("isModelChip", () => {
+  it("chips.model-opens-sheet: the part that names a Claude model is the model chip", () => {
+    const [row] = statusRows([ROW]);
+    expect(chips(row).map(isModelChip)).toEqual([false, true, false, false]);
+  });
+
+  it("chips.model-opens-sheet: each family, any case, with or without claude-", () => {
+    for (const t of ["opus-5.5", "Sonnet 5.6", "🤖 claude-haiku-5-5", "Fable 5.2 [1m]"]) {
+      expect(isModelChip([{ text: t, colour: null }])).toBe(true);
+    }
+  });
+
+  it("chips.model-opens-sheet: a folder that holds a model's name is not the model chip", () => {
+    expect(isModelChip([{ text: "/home/emo/opus-notes", colour: null }])).toBe(false);
+    expect(isModelChip([{ text: "magnum-opus", colour: null }])).toBe(false);
   });
 });

@@ -241,3 +241,18 @@ function rowOf(raw: string): StatusRow | null {
 export function statusRows(rows: readonly string[]): StatusRow[] {
   return rows.map(rowOf).filter((r): r is StatusRow => r !== null);
 }
+
+/** A Claude model family as a statusLine names it: "opus-5.5", "Sonnet 5.6",
+ *  "claude-haiku-5-5", at the start of a word or after "claude-". */
+const MODEL_NAME = /(?:^|\s|claude[- ])(?:opus|sonnet|haiku|fable)\b/i;
+
+/**
+ * Whether a chip is the one that names the session's model, which opens the
+ * model sheet (chips.model-opens-sheet). A statusLine is the person's own
+ * script, so the chip is found by what it says. A part with a `/` is a path,
+ * even when a folder in it is named after a model.
+ */
+export function isModelChip(chip: readonly ChipRun[]): boolean {
+  const text = chip.map((r) => r.text).join("");
+  return !text.includes("/") && MODEL_NAME.test(text);
+}

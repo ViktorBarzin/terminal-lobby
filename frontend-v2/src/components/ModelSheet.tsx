@@ -122,6 +122,18 @@ const POP_INSET = 36;
  *  window's edges. */
 const POP_GAP = 8;
 
+/**
+ * A second way into the sheet from outside the composer: the model chip under
+ * the box (chips.model-opens-sheet). `register` is handed the button's own
+ * press while the sheet is mounted, and undefined once it is gone; `inside`
+ * says which clicks are the opener's, so a click on it toggles the sheet
+ * rather than closing it on the way down and opening it again.
+ */
+export interface SheetOpener {
+  register: (press: ((e: MouseEvent) => void) | undefined) => void;
+  inside: (t: Node) => boolean;
+}
+
 /** Where the popover sits over the page, in the window's pixels. */
 interface PopPlace {
   left: number;
@@ -172,6 +184,8 @@ export const ModelSheet: Component<{
   keepSheetOpen?: boolean;
   /** Called as the sheet opens: the moment the reader asks what is in force. */
   onOpen?: () => void;
+  /** Another control that opens this sheet. */
+  opener?: SheetOpener;
 }> = (props) => {
   const [open, setOpen] = createSignal(false);
   const [sheet, setSheet] = createSignal(false);
@@ -272,7 +286,13 @@ export const ModelSheet: Component<{
 
   dismissFloat({
     open,
-    inside: (t) => !!(root?.contains(t) || popEl?.contains(t) || layerEl?.contains(t)),
+    inside: (t) =>
+      !!(
+        root?.contains(t) ||
+        popEl?.contains(t) ||
+        layerEl?.contains(t) ||
+        props.opener?.inside(t)
+      ),
     close: (why) => close(why === "escape"),
   });
   // The phone's Back closes it rather than leaving the page (lib/back-closes).
@@ -368,6 +388,13 @@ export const ModelSheet: Component<{
     // the focus itself (lib/focus-trap), which is what puts the keyboard away.
     if (!phone && e.detail === 0) focusChosen(popEl, NAV);
   };
+
+  // Read once, as the sheet mounts. Read again in the cleanup, `props` would
+  // run the caller's spread getters while Solid disposes this owner, and the
+  // signals they read broke that disposal (the new-session box's pi spread).
+  const opener = props.opener;
+  opener?.register(press);
+  onCleanup(() => opener?.register(undefined));
 
   // ---- the Model and Effort sections ------------------------------------------
   const h = (): ModelHarness | undefined => props.harness;

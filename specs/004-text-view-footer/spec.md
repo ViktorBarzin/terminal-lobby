@@ -6,7 +6,7 @@
 
 **Status**: Draft
 
-**Input**: User description: "i think emo likes the footer in terminal mode. he misses it in text mode and that's why he defaults to terminal mode. let's see if we can add it." Then, on where each part goes: "we should do both but in different places. claude in the text mode and server stats on the side like in t3 code".
+**Input**: User description: "i think emo likes the footer in terminal mode. he misses it in text mode and that's why he defaults to terminal mode. let's see if we can add it." Then, on where each part goes: "we should do both but in different places. claude in the text mode and server stats on the side like in t3 code". Later, on the chips: "let's make the mode clickable and open the model selector so the user can edit model and settings".
 
 ## Context
 
@@ -33,6 +33,7 @@ emo works in a Claude session in the Text view. Under the Composer he sees the s
 5. **Given** a dialog covers the row, or the session is asleep, **When** the Text view reads the pane, **Then** the chips keep the last row they showed.
 6. **Given** a Claude session that draws no statusLine, or a Codex, pi or shell session, **When** the Text view is on screen, **Then** no chips show and the Composer keeps its present height.
 7. **Given** a phone-width screen, **When** the chips are wider than the screen, **Then** they stay on one line and fade out at the right edge.
+8. **Given** a chip that names the model, such as `🤖 opus-5.5 ↯fast`, **When** the person clicks it, **Then** the Model sheet opens, the same as from the model button in the box.
 
 ---
 
@@ -77,6 +78,7 @@ Viktor reads a Claude session in the Text view on a desktop. At the top of the r
 - **chips.follow-pane**: The chips MUST follow changes to the row at the rate the Text view already reads the pane while it is on screen, without new writes to the pane.
 - **chips.one-line-phone**: On a narrow screen each row MUST stay on one line and fade out at the right edge.
 - **chips.no-setting**: The chips MUST show for every person, with no setting to turn them on.
+- **chips.model-opens-sheet**: The chip whose text names a Claude model (opus, sonnet, haiku or fable, at the start of a word or after `claude-`, in a part with no `/`) MUST open the Model sheet when clicked, and toggle it closed when clicked again. It is a button only while the box has a Model sheet to open.
 - **card.whole-box**: The Machine card MUST report the whole box, the same for every viewer.
 - **card.four-rows**: The card MUST show CPU as a percentage, Memory as used and total, Disk as used and total for the root filesystem, and Disk I/O as a word.
 - **card.io-from-stall**: The Disk I/O word and tone MUST come from the same disk stall reading and tiers that Right now uses.

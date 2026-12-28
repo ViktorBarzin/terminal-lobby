@@ -19,7 +19,7 @@ import { isDangerMode, type ModeId } from "../logic/modes";
 import type { DraftAttachment } from "../store/drafts";
 import type { ContextState } from "./context.logic";
 import { PromptField, type PromptFieldSinks } from "./PromptField";
-import { ModelSheet } from "./ModelSheet";
+import { ModelSheet, type SheetOpener } from "./ModelSheet";
 import { isCoarsePointer } from "../mobile/pointer";
 import type { ModelField, ModelHarness, ModelState, PiOffer } from "../lib/models";
 
@@ -190,6 +190,8 @@ export const Composer: Component<{
   onPickMode?: (mode: ModeId) => void;
   /** The model sheet is opening. */
   onModelSheetOpen?: () => void;
+  /** Another control that opens the model sheet: the model chip. */
+  modelSheetOpener?: SheetOpener;
   /** The newest `/context` reading, the sheet's context line. */
   context?: ContextState;
   /** Which CLI this session runs, when it is one with a model to pick. Absent
@@ -415,6 +417,7 @@ export const Composer: Component<{
           modesUnavailable={props.modesUnavailable}
           onPickMode={props.onPickMode}
           onOpen={props.onModelSheetOpen}
+          opener={props.modelSheetOpener}
           modeHeld={props.modeHeld}
           modelHeld={props.modelHeld}
           context={props.context}

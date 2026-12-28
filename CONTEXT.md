@@ -979,7 +979,8 @@ statusLine draws at the foot of its pane, split at each `|` into a soft chip
 that keeps its colour. A row with no `|` shows as one muted line. Claude
 sessions only, for everyone whose Claude draws a statusLine. When the pane
 stops showing the row, under a dialog or while the session sleeps, the last
-reading stays. Agreed 2026-12-27 because people who miss that row in the
+reading stays. The chip that names the model opens the **Model sheet**.
+Agreed 2026-12-27 because people who miss that row in the
 Text view go back to the Terminal.
 _Avoid_: footer, status line (the retired composer line), statusline (the
 setting itself)
