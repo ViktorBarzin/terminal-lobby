@@ -2,11 +2,14 @@ import {
   createContext,
   createEffect,
   createSignal,
+  on,
   onCleanup,
+  untrack,
   useContext,
   type Accessor,
 } from "solid-js";
 import { presenceUrl } from "../lib/config";
+import { isSignInLost, signInLost } from "../lib/signin";
 import type { WebSocketLike } from "../lib/browser-stream";
 import { wsScheme } from "../terminal/wire";
 import type { PresencePerson, SenderRecord } from "../components/presence.logic";
@@ -152,6 +155,9 @@ export function createPresence(opts: PresenceOptions): Presence {
 
   const connect = () => {
     retry = undefined;
+    // Signed out, the upgrade would be one more 401: the effect below
+    // connects once sign-in is back (lib/signin.ts).
+    if (isSignInLost()) return;
     const sock = open(socketUrl(opts.session(), opts.owner));
     ws = sock;
     // The connect snapshot repeats every record, so start from nothing.
@@ -192,6 +198,15 @@ export function createPresence(opts: PresenceOptions): Presence {
     disconnect();
     if (on) connect();
   });
+  createEffect(
+    on(
+      signInLost,
+      (lost) => {
+        if (!lost && untrack(opts.active) && !ws && retry === undefined) connect();
+      },
+      { defer: true },
+    ),
+  );
   // Typing turns into a resting draft with time alone, so the view needs a
   // clock while anyone is present.
   ticker = setInterval(() => setTick((n) => n + 1), 1000);

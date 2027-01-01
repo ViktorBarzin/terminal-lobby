@@ -191,6 +191,10 @@ src/
                          same-origin credentials. Without a deadline a fetch on
                          a half-open connection never settles, which is what a
                          phone hands us when the radio drops a socket
+    signin.ts            The tab's "sign-in lost" state: the first 401 parks
+                         every poll, stream and reconnect (requests answer a
+                         local 401), shows the banner, and one GET /whoami a
+                         minute resumes them all when sign-in is back
     leaving.ts           Prompt requests the page left behind: one that fails
                          after beforeunload or pagehide while in flight most
                          likely landed, so the composer does not put its words

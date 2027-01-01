@@ -3419,6 +3419,34 @@ button.tl-machine:focus-visible {
 .tl-new-notice-close:hover {
   color: var(--text-primary);
 }
+/* The sign-in-lost banner (lib/signin.ts): top centre, over everything. */
+.tl-signin-lost {
+  position: fixed;
+  top: calc(8px + env(safe-area-inset-top, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100vw - 16px);
+  padding: 6px 6px 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font-size: calc(13px * var(--tl-text-scale, 1));
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.25);
+}
+.tl-signin-lost button {
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
 /* "What should we build in <project>?", 22px at 620, the project muted. */
 .tl-new-hero {
   margin: 0 0 22px;

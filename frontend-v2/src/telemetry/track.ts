@@ -23,6 +23,7 @@
 
 import { apiUrl } from "../lib/config";
 import { BUILD_ID } from "../lib/config";
+import { gatedFetch } from "../lib/signin";
 import { visitorId, withVisitor } from "./analytics";
 import { DEVICE_ATTR, deviceId, mirrorDeviceId } from "./device";
 
@@ -225,7 +226,7 @@ export function createTracker(opts: TrackerOptions = {}): Tracker {
     opts.post ??
     (async (batch: unknown) => {
       const url = apiUrl(INTAKE);
-      await fetch(
+      await gatedFetch(
         url,
         withVisitor(url, {
           method: "POST",

@@ -1,4 +1,5 @@
 import { clipboardUrl } from "../lib/config";
+import { gatedFetch } from "../lib/signin";
 import { withVisitor } from "../telemetry/analytics";
 
 /**
@@ -51,7 +52,7 @@ export async function uploadBlob(blob: Blob, opts: UploadOptions): Promise<Uploa
   else fd.append(opts.field, blob);
   fd.append("session", opts.session);
 
-  const doFetch = opts.fetchImpl ?? fetch;
+  const doFetch = opts.fetchImpl ?? gatedFetch;
   const url = clipboardUrl("/upload");
   const resp = await doFetch(
     url,

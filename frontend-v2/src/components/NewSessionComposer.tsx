@@ -14,6 +14,7 @@ import { Portal } from "solid-js/web";
 import { setSessionModel } from "../lib/model-api";
 import { readCatalogue } from "../store/catalogue";
 import { newSessionCommandsUrl } from "../lib/config";
+import { gatedFetch } from "../lib/signin";
 import type { SlashCommand } from "../logic/compose.logic";
 import type { Catalogue } from "../store/catalogue";
 import type { LobbyStore } from "../store/lobby";
@@ -138,7 +139,7 @@ function objectUrl(f: File): string | undefined {
  */
 /** The real catalogue read: what a session started in `dir` would offer. */
 function fetchCatalogue(dir: string): Promise<Catalogue> {
-  return readCatalogue(() => fetch(newSessionCommandsUrl(dir)));
+  return readCatalogue(() => gatedFetch(newSessionCommandsUrl(dir)));
 }
 
 export const NewSessionComposer: Component<{

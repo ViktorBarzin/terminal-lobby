@@ -39,6 +39,7 @@ import {
 
 import { withVisitor } from "../telemetry/analytics";
 import { REQUEST_TIMEOUT_MS, withDeadline } from "./http";
+import { gatedFetch } from "./signin";
 export { REQUEST_TIMEOUT_MS, withDeadline };
 
 export class ApiError extends Error {
@@ -68,7 +69,7 @@ async function req(
   // `signal` after the spread on purpose: a caller's own signal is merged into
   // the deadline by withDeadline, never dropped by it.
   const url = apiUrl(path);
-  const res = await fetch(url, {
+  const res = await gatedFetch(url, {
     credentials: "same-origin",
     ...withVisitor(url, init),
     signal: withDeadline(timeoutMs, init?.signal),
@@ -1190,7 +1191,7 @@ export function noteMachineHeader(value: string | null | undefined): void {
  * machineChannel renders as `unknown`.
  */
 export async function fetchMachine(
-  f: typeof fetch = fetch.bind(globalThis),
+  f: typeof fetch = gatedFetch,
   signal?: AbortSignal,
 ): Promise<MachineReport | null> {
   try {

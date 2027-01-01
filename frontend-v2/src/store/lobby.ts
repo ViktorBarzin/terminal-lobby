@@ -70,6 +70,7 @@ import { carryViewMode } from "./viewmode";
 import { carryDraft } from "./drafts";
 import { lensTarget } from "../lib/act-as";
 import { ACT_AS } from "../lib/config";
+import { isSignInLost, whenSignedIn } from "../lib/signin";
 import { lsGet, lsSet } from "../lib/storage";
 import { noteBirthNames } from "./keepalive";
 import { identifyPerson } from "../telemetry/analytics";
@@ -541,6 +542,8 @@ export function createLobbyStore(opts: LobbyStoreOptions = {}): LobbyStore {
   const maxPollMs = Math.max(pollMs, MAX_POLL_INTERVAL_MS);
   /** a scheduled poll is out; a wake must not put a second one beside it. */
   let pollInFlight = false;
+  // A wait for sign-in is already out; one is enough (scheduleNextPoll).
+  let parkedForSignIn = false;
   /** monotonic tag per load, and the newest tag whose answer has been applied. */
   let loadSeq = 0;
   let appliedSeq = 0;
@@ -1040,6 +1043,18 @@ export function createLobbyStore(opts: LobbyStoreOptions = {}): LobbyStore {
 
     // Leave the loop parked rather than timed; onVisible restarts it.
     if (isHidden()) return;
+    // Signed out, every poll is one more 401 (lib/signin.ts). Park here too,
+    // and poll the moment sign-in is back rather than at the ladder's 30s.
+    if (isSignInLost()) {
+      if (!parkedForSignIn) {
+        parkedForSignIn = true;
+        void whenSignedIn().then(() => {
+          parkedForSignIn = false;
+          wake();
+        });
+      }
+      return;
+    }
 
     pollTimer = setTimeout(() => {
       pollTimer = undefined;

@@ -9,6 +9,7 @@
  */
 
 import { withVisitor } from "../telemetry/analytics";
+import { gatedFetch } from "./signin";
 
 /**
  * How long any tmux-api call may take before it is abandoned.
@@ -51,14 +52,15 @@ export function withDeadline(ms: number, caller?: AbortSignal | null): AbortSign
  *
  * `signal` goes after the caller's init on purpose: a caller's own signal is
  * merged into the deadline by withDeadline, never dropped by it. `credentials`
- * goes before, so a caller can still choose something else.
+ * goes before, so a caller can still choose something else. Sent through the
+ * sign-in gate (signin.ts), so a signed-out tab sends nothing.
  */
 export function fetchWithDeadline(
   input: string,
   init?: RequestInit,
   timeoutMs: number = REQUEST_TIMEOUT_MS,
 ): Promise<Response> {
-  return fetch(input, {
+  return gatedFetch(input, {
     credentials: "same-origin",
     ...withVisitor(input, init),
     signal: withDeadline(timeoutMs, init?.signal),

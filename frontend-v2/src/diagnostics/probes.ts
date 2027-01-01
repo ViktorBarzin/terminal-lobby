@@ -23,6 +23,7 @@
 
 import { fetchMachine } from "../lib/lobby-api";
 import { apiUrl } from "../lib/config";
+import { gatedFetch } from "../lib/signin";
 import { PUSH_SUBS_API, deviceSubscriptionState } from "../pwa/push";
 import type { CheckProbe } from "./check";
 import {
@@ -106,7 +107,7 @@ function permission(): NotificationPermission | "unsupported" {
 }
 
 export function buildProbes(deps: ProbeDeps): CheckProbe[] {
-  const f = deps.fetch ?? fetch.bind(globalThis);
+  const f = deps.fetch ?? gatedFetch;
   return [
     {
       id: "terminal",

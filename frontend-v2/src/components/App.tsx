@@ -16,6 +16,7 @@ import {
 import { parseForeignHash } from "../lib/foreign-hash";
 import { createLobbyStore, type NotifyKind, type SelectedSession } from "../store/lobby";
 import { canActAs } from "../lib/mode";
+import { signInLost } from "../lib/signin";
 import {
   emptyWorkspaces,
   isT3Session,
@@ -3450,6 +3451,17 @@ export const App: Component = () => {
 
       {/* No update UI, by design (ADR-0007): a new build applies itself at the
           next open. Nothing to tap, nothing to dismiss. */}
+
+      {/* Every loop is parked while this shows (lib/signin.ts); it clears by
+          itself when the minute check finds sign-in back. */}
+      <Show when={signInLost()}>
+        <div class="tl-signin-lost" role="status">
+          <span>Sign-in lost, retrying</span>
+          <button type="button" onClick={() => location.reload()}>
+            Reload
+          </button>
+        </div>
+      </Show>
 
       <Toaster controller={toasts} />
     </div>

@@ -28,6 +28,7 @@
  * unit-testable with fake timers and a stubbed fetch.
  */
 import { BUILD_ID } from "../lib/config";
+import { gatedFetch } from "../lib/signin";
 import type { MinStorage } from "../lib/storage";
 import {
   BUILD_SUBSTRING,
@@ -88,7 +89,7 @@ export interface DeployHealerDeps {
   isHidden?: () => boolean;
   /** default: `() => document.hasFocus()`. */
   isFocused?: () => boolean;
-  /** default: bound `window.fetch`. */
+  /** default: `gatedFetch` (lib/signin.ts). */
   fetchImpl?: typeof fetch;
   /** the URL to self-fetch; default `location.pathname + location.search`.
    *  Only used on the legacy fallback path (an origin with no stamp endpoint). */
@@ -184,8 +185,7 @@ export function createDeployHealer(deps: DeployHealerDeps): DeployHealer {
     deps.isFocused ??
     (() => (typeof document !== "undefined" && document.hasFocus ? document.hasFocus() : true));
   const assetId = deps.assetId ?? metaAssetId;
-  const fetchImpl =
-    deps.fetchImpl ?? (typeof fetch !== "undefined" ? fetch.bind(globalThis) : undefined);
+  const fetchImpl = deps.fetchImpl ?? (typeof fetch !== "undefined" ? gatedFetch : undefined);
   const selfUrl =
     deps.selfUrl ??
     (() => (typeof location !== "undefined" ? location.pathname + location.search : "/"));

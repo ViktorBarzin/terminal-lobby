@@ -1,5 +1,6 @@
 import { createEffect, createSignal, on, onCleanup, onMount, Show, type Component } from "solid-js";
 import { ownWhile } from "../lib/ownwhile";
+import { gatedFetch } from "../lib/signin";
 import { rememberTermSize } from "../lib/term-size";
 // xterm ships its own stylesheet and WILL NOT LAY OUT WITHOUT IT: the rows get
 // no positioning, so the terminal renders as a narrow column of overlapping
@@ -3498,7 +3499,7 @@ export const TerminalNative: Component<{
         // ingress reaches after stripping that prefix whole. term.html built
         // this on `SESSIONS_API = '/api/sessions/sessions'` (:2379, :9582) and
         // dropping the segment made every capture a 404 under a success toast.
-        const captured = fetch(apiUrl(`/sessions/${encodeURIComponent(session)}/capture`), {
+        const captured = gatedFetch(apiUrl(`/sessions/${encodeURIComponent(session)}/capture`), {
           credentials: "same-origin",
         }).then((resp) => {
           if (!resp.ok) throw new Error("HTTP " + resp.status);

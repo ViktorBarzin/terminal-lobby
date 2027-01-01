@@ -33,6 +33,7 @@
 
 import { PREFS_PATH } from "../lib/config";
 import { apiUrl } from "../lib/config";
+import { gatedFetch } from "../lib/signin";
 import { PREF_DEFAULTS, composeDoc } from "./prefs";
 import { closeSharedTranscriptDb } from "./transcript-cache";
 
@@ -86,12 +87,7 @@ const OWNED_PREFIXES = ["tl:", "tl-", "tmux-"];
  * prefix sweep already takes the localStorage copy, so leaving the mirror would
  * hand the worker an id the page had stopped using until the reload rewrote it.
  */
-const OWNED_DATABASES = [
-  "tl-transcripts",
-  "tl-notif",
-  "tl-badge",
-  "tl-device",
-];
+const OWNED_DATABASES = ["tl-transcripts", "tl-notif", "tl-badge", "tl-device"];
 
 /** How long one deleteDatabase gets before the wipe gives up on it. */
 const IDB_DELETE_TIMEOUT_MS = 1_500;
@@ -160,11 +156,10 @@ export interface ClearLocalDataOptions {
  * tmux sessions are untouched — this is browser storage only.
  */
 export async function clearLocalData(opts: ClearLocalDataOptions): Promise<void> {
-  const reload =
-    opts.reload ?? (() => window.location.replace(window.location.pathname));
+  const reload = opts.reload ?? (() => window.location.replace(window.location.pathname));
 
   if (opts.alsoRoamed) {
-    const doFetch = opts.fetchImpl ?? ((u: string, i?: RequestInit) => fetch(u, i));
+    const doFetch = opts.fetchImpl ?? ((u: string, i?: RequestInit) => gatedFetch(u, i));
     try {
       // The DEFAULTS, not {}. An empty document would leave the account with no
       // stored settings at all, and the next device to adopt it would get

@@ -14,6 +14,7 @@
  */
 
 import { apiUrl, withOwner } from "../lib/config";
+import { gatedFetch } from "../lib/signin";
 import type { SseStatus } from "../sse/client";
 import { withVisitor } from "./analytics";
 import type { TlAttrs } from "./track";
@@ -330,7 +331,7 @@ export function postSwitchRecord(
 ): void {
   try {
     const url = withOwner(apiUrl(`/sessions/${encodeURIComponent(session)}/switch-record`), owner);
-    void fetch(
+    void gatedFetch(
       url,
       withVisitor(url, {
         method: "POST",

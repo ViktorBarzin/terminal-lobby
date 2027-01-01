@@ -37,6 +37,7 @@
  */
 
 import { apiUrl } from "../lib/config";
+import { gatedFetch } from "../lib/signin";
 import { localStorageOrNull, type MinStorage } from "../lib/storage";
 import { NET_UNKNOWN } from "./usage";
 import { commitNetName } from "./usage-store";
@@ -70,8 +71,7 @@ export const NETWORK_STORAGE_KEY = "tl:net-id:v1";
 export const NETWORK_STALE_MS = 90_000;
 
 /** Ids the server can send. Anything else is treated as no answer at all. */
-const isNetId = (v: unknown): v is string =>
-  typeof v === "string" && /^[a-z0-9-]{1,40}$/.test(v);
+const isNetId = (v: unknown): v is string => typeof v === "string" && /^[a-z0-9-]{1,40}$/.test(v);
 
 /** Validate-or-drop a `/netinfo` reply. A malformed answer leaves the previous
  *  network in place rather than relabelling traffic from nothing. */
@@ -204,7 +204,7 @@ export async function refreshNetwork(
   const mine = ++issued;
   const run = (async () => {
     try {
-      const res = await fetch(apiUrl("/netinfo"), { credentials: "same-origin" });
+      const res = await gatedFetch(apiUrl("/netinfo"), { credentials: "same-origin" });
       if (!res.ok) return seed();
       const info = parseNetworkInfo(await res.json());
       // A malformed reply leaves the previous network in place rather than
@@ -242,10 +242,13 @@ export async function refreshNetwork(
  * Returns the teardown.
  */
 export function startNetworkWatch(
-  target: Pick<Window, "addEventListener" | "removeEventListener"> | undefined =
-    typeof window === "undefined" ? undefined : window,
-  doc: Pick<Document, "addEventListener" | "removeEventListener" | "visibilityState"> | undefined =
-    typeof document === "undefined" ? undefined : document,
+  target: Pick<Window, "addEventListener" | "removeEventListener"> | undefined = typeof window ===
+  "undefined"
+    ? undefined
+    : window,
+  doc:
+    | Pick<Document, "addEventListener" | "removeEventListener" | "visibilityState">
+    | undefined = typeof document === "undefined" ? undefined : document,
 ): () => void {
   void refreshNetwork({ force: true });
   const onOnline = () => void refreshNetwork({ force: true });

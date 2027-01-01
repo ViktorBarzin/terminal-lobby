@@ -56,6 +56,7 @@ import {
   watchSocket,
   type Watch,
 } from "./liveness";
+import { gatedFetch } from "../lib/signin";
 import { decide as decideBattery, isAway, type BatteryEvent, type BatteryState } from "./battery";
 import {
   EMPTY_HELD,
@@ -233,7 +234,7 @@ export interface Attachment {
 export const SESSION_CHECK_TIMEOUT_MS = 5000;
 
 export function attach(deps: AttachDeps): Attachment {
-  const f = deps.fetch ?? fetch.bind(globalThis);
+  const f = deps.fetch ?? gatedFetch;
   const mkSocket =
     deps.makeSocket ?? ((url: string, protocol: string) => new WebSocket(url, protocol));
   const setTimer = deps.setTimer ?? ((fn, ms) => setTimeout(fn, ms) as unknown as number);

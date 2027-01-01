@@ -1,5 +1,6 @@
 import { batch, createEffect, createSignal, on, onCleanup, untrack, type Accessor } from "solid-js";
 import { browserStreamUrl } from "./config";
+import { isSignInLost, signInLost } from "./signin";
 import { wsScheme } from "../terminal/wire";
 import type { PageRect, Size } from "../components/browser.logic";
 import type { MinStorage } from "./storage";
@@ -627,6 +628,9 @@ export function createBrowserStream(opts: BrowserStreamOptions): BrowserStream {
   function connect(): void {
     clearTimeout(retryTimer);
     if (disposed || ws || !untrack(opts.active) || untrack(state) === "closed") return;
+    // Signed out, the upgrade would be one more 401; the effect below connects
+    // once sign-in is back (signin.ts).
+    if (isSignInLost()) return;
     setStatus("connecting");
     let sock: WebSocketLike;
     try {
@@ -677,6 +681,16 @@ export function createBrowserStream(opts: BrowserStreamOptions): BrowserStream {
         }, LINGER_MS);
       }
     }),
+  );
+
+  createEffect(
+    on(
+      signInLost,
+      (lost) => {
+        if (!lost) connect();
+      },
+      { defer: true },
+    ),
   );
 
   // A new tab to watch: tell the host, if it is already sending this stream

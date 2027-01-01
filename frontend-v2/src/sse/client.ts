@@ -9,6 +9,8 @@ import {
   type StreamDelta,
 } from "../types/events";
 
+import { gatedFetch, isSignInLost, whenSignedIn } from "../lib/signin";
+
 export type { ReadyFrame, SessionState };
 
 /**
@@ -110,7 +112,7 @@ export async function probeViaFetch(
 ): Promise<number | null> {
   if (typeof fetch === "undefined") return null;
   try {
-    const res = await fetch(url, {
+    const res = await gatedFetch(url, {
       credentials: "same-origin",
       cache: "no-store",
       headers: { Accept: "text/event-stream" },
@@ -361,6 +363,14 @@ export class SseClient {
   /** Open the stream and start listening. Idempotent while a source is live. */
   connect(): void {
     if (this.stopped || this.source) return;
+    // Signed out, every attempt would be one more 401 (lib/signin.ts): wait
+    // for sign-in to come back, then connect. Duplicate waits are harmless,
+    // since a second connect() finds the source already open.
+    if (isSignInLost()) {
+      this.setStatus("reconnecting");
+      void whenSignedIn().then(() => this.connect());
+      return;
+    }
     this.setStatus(this.attempt === 0 ? "connecting" : "reconnecting");
     const create = this.o.createSource ?? this.defaultCreate.bind(this);
     const es = create(this.o.url(this.o.session, this.lastEventId, this.epoch));
