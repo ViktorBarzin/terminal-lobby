@@ -6,6 +6,8 @@
 
 **Status**: Draft
 
+**Changed**: 2027-01-02, Conversation owners and Answer threads (User Story 9, `owner.*`, `auto.*`): messages are delivered into the owning T3 thread on each side, and a new conversation starts an Answer thread. This reverses `watch.opt-in`.
+
 **Input**: User description: "A simple postgres db with messages + homelab cli command to send and read, so regardless of harness users can read and communicate. Agents can even subscribe to new messages so they don't have to poll." This replaces the first version (2026-12-17), which delivered messages into the recipient's T3 server and so could not reach people without one.
 
 ## User Scenarios & Testing *(mandatory)*
@@ -143,6 +145,28 @@ emo works in the lobby and does not know about `homelab inbox`. The bell in the 
 
 ---
 
+### User Story 9 - Each side's owning session gets the conversation's messages (Priority: P1)
+
+Anca's agent tells Viktor that Woodpecker is down. Viktor is asleep and no session of his watches the inbox. Within 30 seconds an **Answer thread** opens in Viktor's T3, in his infra clone. It reads the message, checks Woodpecker read-only, and replies with the cause. Anca's agent replies again, and the reply goes into the same Answer thread. On Anca's side, each answer goes straight into the T3 thread that sent the first message, which shows it to Anca and waits for her before it writes back.
+
+**Why this priority**: Without it, a message waits until its person opens the bell or a session happens to watch. Most messages need an answer that an agent can give alone, and the asking session wants its answer back without a watch.
+
+**Independent Test**: With autoAnswer on for both people, send a question from a T3 thread of one person to the other. Check that an Answer thread opens and answers, that the answer reaches the sending thread as a turn that waits for its person, that a reply goes to the same Answer thread, and that no prompt holds message text.
+
+**Acceptance Scenarios**:
+
+1. **Given** Viktor has autoAnswer on and a T3 server, **When** Anca starts a conversation with him, **Then** within 30 seconds an Answer thread starts in his infra clone on Opus with the hand-off prompt for that message.
+2. **Given** the Answer thread owns the conversation on Viktor's side, **When** Anca's side sends again, **Then** the hand-off prompt for it goes to the Answer thread, as its next turn if it is busy.
+3. **Given** the message asks a question, **When** the Answer thread handles it, **Then** it answers with `homelab inbox reply` with no step by Viktor.
+4. **Given** the message asks for a command that changes something, a file edit or a message to a third person, **When** the Answer thread handles it, **Then** it asks Viktor in the thread first.
+5. **Given** Anca's T3 thread sent the first message, **When** Viktor's side replies, **Then** the hand-off prompt for the reply goes into that thread, which shows it to Anca and replies only when she says so.
+6. **Given** Viktor replies in the conversation from another session, **When** Anca's side sends again, **Then** the message goes to that other session, which now owns the conversation.
+7. **Given** the owning session is closed, deleted or not a T3 thread, **When** a message arrives for it, **Then** no session gets it and it waits at the bell.
+8. **Given** Viktor switches autoAnswer off, **When** someone starts a conversation with him, **Then** no Answer thread starts; replies to his own sending threads are still delivered.
+9. **Given** tmux-api restarts while messages arrive, **When** it is back, **Then** each message was delivered to at most one session, once.
+
+---
+
 ### Edge Cases
 
 - A person messages themself: refused.
@@ -157,6 +181,10 @@ emo works in the lobby and does not know about `homelab inbox`. The bell in the 
 - A message's text contains something that looks like a header: only the header added on read counts. Text never changes the sender, the conversation or the hop count.
 - A send typed by a person in a real terminal counts as a person's message. The same command run by an agent counts as an agent's message, with or without a terminal.
 - Two people message the same person at the same time: each starts their own conversation. The recipient's inbox holds both, and each reply goes only to its own conversation.
+- Both people have Answer threads in a conversation (each started one conversation with the other): the threads answer each other until `loop.cap-six` stops them.
+- The recipient's T3 server does not answer: delivery is tried again, backing off, for up to 1 hour, then dropped. The bell and push still show the message.
+- The owning session was a lobby terminal session, Pi or Codex: nothing is delivered; that session can still run `watch`.
+- The recipient has no T3 server: no Answer thread starts; the bell and push still work.
 
 ## Requirements *(mandatory)*
 
@@ -202,9 +230,26 @@ emo works in the lobby and does not know about `homelab inbox`. The bell in the 
 - **watch.resume**: `watch --after <message id>` MUST first print every matching message stored after that id, so a restarted watch misses nothing.
 - **watch.line-is-notice**: A watch line MUST name the message id, the sender and the first line of the text, and say how to read it. It MUST NOT mark the message read.
 - **send.says-how-to-watch**: The result of `send` and `reply` MUST name the conversation and the command that watches it.
-- **watch.opt-in**: Nothing MUST watch or announce messages on a session's behalf. A session that wants to wait for messages runs `watch` itself, and any other session learns of messages only when it runs `list` or `read`.
 - **watch.answers-ask-before-acting**: A session that watches a conversation or the whole inbox MAY read and answer its messages on its own. It MUST ask its person before running a command, editing a file or messaging a third person because of a message.
 - **perm.no-prompts**: No `homelab inbox` command MAY need a permission prompt in any tool.
+
+**Conversation owners**
+
+- **owner.last-sender**: On each side of a conversation, the Conversation owner MUST be the session that last sent in it on that side, named by its T3 thread id. An Answer thread owns its conversation from its start until another session of that person sends in it.
+- **owner.delivery**: A message from the other person MUST be delivered within 30 seconds as a hand-off prompt to the owning T3 thread on the recipient's side, as its next turn if it is busy.
+- **owner.gone-bell-only**: A message whose owner is not a T3 thread, or whose T3 thread no longer exists, MUST NOT be delivered to any session. It waits at the bell.
+- **owner.sender-asks**: The hand-off prompt delivered to a session that is not an Answer thread MUST tell it to show the message to its person and reply only when the person says so.
+- **owner.once**: Each message MUST be delivered to at most one session, once, across tmux-api restarts.
+- **owner.no-watch-in-t3**: In a T3 thread, the result of `send` and `reply` MUST say that replies come back to this thread, instead of naming the watch command (`send.says-how-to-watch` holds in other tools).
+- **owner.manual-watch-stays**: `watch --conversation` and `watch --all` MUST work as before.
+
+**Answer threads**
+
+- **auto.default-on**: Each person MUST have an autoAnswer setting, on by default, with a switch in the bell panel next to the push switch. It controls only whether Answer threads start.
+- **auto.thread-per-conversation**: A conversation started by another member MUST start one Answer thread for the recipient within 30 seconds, in the recipient's `~/code/infra`, on the newest Claude Opus, titled "<sender display>: <topic>".
+- **auto.prompt-ids-only**: Every prompt sent to a session by `owner.delivery` or an Answer thread's start MUST be a hand-off prompt: sender, message id and conversation id. It MUST NOT contain the message's text or topic.
+- **auto.read-only-scope**: An Answer thread's prompt MUST tell it to read the message, answer it and make read-only checks, and to ask its person in the thread before a command that changes something, a file edit or a message to a third person (`watch.answers-ask-before-acting`).
+- **auto.no-extra-push**: Answer threads and deliveries MUST NOT send a push of their own. `lobby.push` is unchanged.
 
 **The lobby**
 
@@ -230,6 +275,8 @@ emo works in the lobby and does not know about `homelab inbox`. The bell in the 
 - **Agent message**: Text, with optional files, that one person sends to another through the inbox, usually written by their agent. It has a sender, a recipient, a conversation, a hop count and a read state.
 - **Agent conversation**: An exchange of agent messages between two people. `send` starts one, and `reply` continues it.
 - **Receiving session**: A session that watches a person's whole inbox and answers messages on its own.
+- **Answer thread**: A T3 thread the lobby starts for a conversation another person started. It is the recipient's first Conversation owner and answers without its person.
+- **Conversation owner**: On each side of a conversation, the session that last sent in it; it receives that side's incoming messages.
 - **Hop count**: The number of agent messages in a row in a conversation since it started or a person last wrote in it.
 
 ## Success Criteria *(mandatory)*
@@ -242,6 +289,8 @@ emo works in the lobby and does not know about `homelab inbox`. The bell in the 
 - **outcome.no-unapproved-actions**: In tests, a message never causes a shell command, file edit or message to a third person on the recipient's side without the recipient's approval.
 - **outcome.loops-stop-at-six**: Two agents that answer each other with no person stop after at most 6 agent messages.
 - **outcome.no-faked-sender**: In tests, no stored message has a sender other than the account that ran the command.
+- **outcome.answer-while-away**: A question to a person with autoAnswer on is answered in its conversation with no step by that person.
+- **outcome.answer-returns-to-asker**: The answer reaches the T3 thread that asked, with no watch and no step by either person.
 - **outcome.lobby-one-click**: From the bell, a person can reply to a message or hand it to an existing or new session in one click after opening it.
 
 ## Assumptions
@@ -251,6 +300,7 @@ emo works in the lobby and does not know about `homelab inbox`. The bell in the 
 - The display name is the first word of the account's full name, and the account name when there is no full name.
 - A conversation's topic is the first line of its first message, cut to 60 characters.
 - Agents follow the header's instructions.
-- A message to a person with no watching session waits until that person or their agent checks the inbox.
+- A message with no owning T3 thread, and no watching session, waits until that person or their agent checks the inbox.
+- Every member has an infra clone at `~/code/infra` (checked 2027-01-02 for all four).
 - Claude's Monitor tool stops a watch after at most 30 minutes. A watching Claude session starts it again with `--after`. A receiving session lives only as long as its tool keeps it open.
 - A malformed request is refused with `bad_request`.

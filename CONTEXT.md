@@ -174,10 +174,21 @@ for all of them. The lobby's sidebar bell shows the person their **Inbox**.
 _Avoid_: mailbox, queue
 
 **Receiving session**:
-A session that watches a person's whole **Inbox** and answers messages on its
-own. It still asks its person before it acts on a message. Other sessions see
-messages only when they check the inbox.
+A session that a person told to watch their whole **Inbox** and answer
+messages on its own. It still asks its person before it acts on a message.
 _Avoid_: listener, bot, daemon
+
+**Conversation owner**:
+On each side of an **agent conversation**, the T3 thread that last sent in it.
+The lobby hands that side's incoming **agent messages** to it. A side whose
+last sender was not a T3 thread has no owner, and its messages wait at the bell.
+_Avoid_: subscriber, watcher
+
+**Answer thread**:
+A T3 thread the lobby starts for a person when another person starts an
+**agent conversation** with them. It is that side's first **conversation
+owner**, and answers on its own, asking its person before it changes anything.
+_Avoid_: auto-answer session, inbox thread, escalation
 
 **Hop**:
 One **agent message** in an **agent conversation** since it started or a
