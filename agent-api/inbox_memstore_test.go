@@ -77,15 +77,31 @@ func (s *memInboxStore) insert(conv inboxConversation, d inboxDraft, hop int) in
 	m := inboxMessage{
 		ID: int64(len(s.messages) + 1), Conversation: conv.ID, Topic: conv.Topic,
 		Sender: d.Sender, Recipient: d.Recipient, Body: d.Body, Hop: hop, ByPerson: d.ByPerson,
-		SenderTool: d.Tool, SenderSession: d.Session, CreatedAt: d.At,
+		SenderTool: d.Tool, SenderSession: d.Session, SenderT3Thread: d.T3Thread, CreatedAt: d.At,
 	}
+	m.OwnerT3Thread, m.RecipientSent = s.owner(conv.ID, d.Recipient)
 	s.messages = append(s.messages, m)
 	var files []inboxStoredFile
 	for _, f := range d.Files {
 		files = append(files, inboxStoredFile{Name: f.Name, Mime: f.Mime, Size: int64(len(f.Data)), Data: append([]byte(nil), f.Data...)})
 	}
 	s.files[m.ID] = files
-	return stored(m.ID, conv.ID, conv.Topic, d, hop, d.At)
+	out := stored(m.ID, conv.ID, conv.Topic, d, hop, d.At)
+	out.OwnerT3Thread, out.RecipientSent = m.OwnerT3Thread, m.RecipientSent
+	return out
+}
+
+// owner is the T3 thread of recipient's latest message so far in
+// conversation conv, and whether there is one (owner.last-sender). insert
+// keeps it on each message, as of that message, as the Postgres store's
+// lateral join computes it.
+func (s *memInboxStore) owner(conv int64, recipient string) (string, bool) {
+	for i := len(s.messages) - 1; i >= 0; i-- {
+		if m := s.messages[i]; m.Conversation == conv && m.Sender == recipient {
+			return m.SenderT3Thread, true
+		}
+	}
+	return "", false
 }
 
 func (s *memInboxStore) Start(_ context.Context, d inboxDraft, topic string) (inboxMessage, error) {

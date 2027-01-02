@@ -454,6 +454,9 @@ func (in *Inbox) send(w http.ResponseWriter, r *http.Request, me string, members
 	if ref := inboxwire.CheckActor(req.Tool, req.Session); ref != nil {
 		return nil, ref
 	}
+	if ref := inboxwire.CheckT3Thread(req.T3Thread); ref != nil {
+		return nil, ref
+	}
 	if req.To == "" {
 		return nil, inboxwire.Refuse(inboxwire.CodeBadRequest, "A new message needs a recipient in \"to\".")
 	}
@@ -473,7 +476,7 @@ func (in *Inbox) send(w http.ResponseWriter, r *http.Request, me string, members
 	}
 	m, err := in.Store.Start(ctx, inboxDraft{
 		Sender: me, Recipient: req.To, Body: req.Text, ByPerson: req.Person,
-		Tool: req.Tool, Session: req.Session, At: now, Files: files,
+		Tool: req.Tool, Session: req.Session, T3Thread: req.T3Thread, At: now, Files: files,
 	}, inboxwire.Topic(req.Text))
 	if err != nil {
 		return nil, in.storeRefusal(err)
@@ -513,6 +516,9 @@ func (in *Inbox) reply(w http.ResponseWriter, r *http.Request, me string, member
 	if ref := inboxwire.CheckActor(req.Tool, req.Session); ref != nil {
 		return nil, ref
 	}
+	if ref := inboxwire.CheckT3Thread(req.T3Thread); ref != nil {
+		return nil, ref
+	}
 	ctx, cancel := storeContext(r)
 	defer cancel()
 	decide := func(c inboxConversation, lastHop int) (string, int, error) {
@@ -533,7 +539,7 @@ func (in *Inbox) reply(w http.ResponseWriter, r *http.Request, me string, member
 	defer in.writeMu.Unlock()
 	m, err := in.Store.Reply(ctx, req.Message, inboxDraft{
 		Sender: me, Body: req.Text, ByPerson: req.Person,
-		Tool: req.Tool, Session: req.Session, At: in.now(), Files: files,
+		Tool: req.Tool, Session: req.Session, T3Thread: req.T3Thread, At: in.now(), Files: files,
 	}, decide)
 	if err != nil {
 		return nil, in.storeRefusal(err)

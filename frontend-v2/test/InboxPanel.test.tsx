@@ -15,6 +15,7 @@ import type { NotificationSystem } from "../src/notify/notifications";
 import type { Session } from "../src/types/lobby";
 import { loadDraft, saveDraft } from "../src/store/drafts";
 import { NEW_SESSION_DRAFT_KEY } from "../src/components/NewSessionComposer";
+import { createPrefsStore, type PrefsStore } from "../src/store/prefs";
 
 /**
  * The lobby's inbox bell and its panel (specs/001-agent-inbox, User Story 8),
@@ -206,12 +207,17 @@ function mount(
     inbox?: FakeInbox;
     /** What waking a suspended session answers; absent means no resume. */
     resume?: boolean;
+    prefs?: PrefsStore;
   } = {},
 ) {
   const { api, calls, setUnread } = fakeApi(opts.unread ?? 1, opts.inbox);
   let inbox!: InboxStore;
+  let prefs!: PrefsStore;
   createRoot(() => {
     inbox = createInboxStore({ api });
+    prefs =
+      opts.prefs ??
+      createPrefsStore({ fetchImpl: async () => ({ ok: true, json: async () => ({}) }) });
   });
   const sessions = opts.sessions ?? [
     sess("tv-fix", { tool: "claude", title: "tv app" }),
@@ -234,9 +240,10 @@ function mount(
       phone={() => false}
       onNewSession={opts.newSession}
       resume={resume}
+      prefs={prefs}
     />
   ));
-  return { ...utils, inbox, calls, setUnread };
+  return { ...utils, inbox, calls, setUnread, prefs };
 }
 
 beforeEach(() => localStorage.clear());
@@ -276,6 +283,31 @@ describe("<InboxBell> — the panel", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Install to Home Screen/ }));
     expect(state.hints).toBe(1);
   });
+
+  const autoAnswerCases: [string, NotificationSystem | undefined][] = [
+    ["push switch shown", fakeNotifications().n],
+    ["install hint", fakeNotifications({ bellMode: "install-hint" }).n],
+    ["push row hidden", fakeNotifications({ bellMode: "hidden" }).n],
+    ["no notification system", undefined],
+  ];
+  for (const [name, n] of autoAnswerCases) {
+    it(`auto.default-on: the panel shows the Agents answer new conversations switch under the push switch, on by default, and toggling it writes notify.autoAnswer=false (${name})`, async () => {
+      const { prefs } = mount({ notifications: n });
+      fireEvent.click(screen.getByRole("button", { name: /Notifications/ }));
+      const panel = await screen.findByRole("dialog", { name: "Messages" });
+      const sw = screen.getByRole("switch", { name: "Agents answer new conversations" });
+      expect((sw as HTMLInputElement).checked).toBe(true);
+      expect(panel.textContent).toContain("Agents answer new conversations");
+      // Directly under the push row: the push control, when drawn, comes first,
+      // and nothing else sits between the two.
+      const controls = [...panel.querySelectorAll("input, button:not(.tl-inbox-close)")];
+      const push = panel.querySelector(".tl-inbox-push input, .tl-inbox-push button");
+      expect(controls.indexOf(sw)).toBe(push ? controls.indexOf(push) + 1 : 0);
+      fireEvent.change(sw, { target: { checked: false } });
+      expect(prefs.prefs().notify.autoAnswer).toBe(false);
+      await waitFor(() => expect((sw as HTMLInputElement).checked).toBe(false));
+    });
+  }
 
   // lobby.bell-panel
   it("lists conversations, unread first", async () => {
@@ -561,11 +593,19 @@ describe("<InboxBell> — a long conversation", () => {
   function mountLong() {
     const { api, calls } = fakeApi(6, longInbox());
     let inbox!: InboxStore;
+    let prefs!: PrefsStore;
     createRoot(() => {
       inbox = createInboxStore({ api });
+      prefs = createPrefsStore({ fetchImpl: async () => ({ ok: true, json: async () => ({}) }) });
     });
     render(() => (
-      <InboxBell inbox={inbox} sessions={() => []} me={() => "wizard"} phone={() => false} />
+      <InboxBell
+        inbox={inbox}
+        sessions={() => []}
+        me={() => "wizard"}
+        phone={() => false}
+        prefs={prefs}
+      />
     ));
     return { inbox, calls };
   }

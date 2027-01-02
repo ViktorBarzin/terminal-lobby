@@ -177,3 +177,56 @@ func TestInboxWatchLineInvalidatesTheCount(t *testing.T) {
 		t.Fatal("the cached count survived a new message")
 	}
 }
+
+func TestInboxWatchersReplayOnlyToDelivery(t *testing.T) {
+	// auto.no-extra-push, lobby.push: after a restart the delivery watch
+	// replays the messages after lastMessage, and the push watch starts from
+	// now, so none of them is pushed a second time or late.
+	me := inboxCaller(t)
+	startFakeAgentAPI(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/x-ndjson")
+		if r.URL.Query().Get("after") == "9" {
+			watchLine(w, inboxwire.WatchLine{Type: inboxwire.WatchStart, After: 9})
+			for id := int64(10); id <= 12; id++ {
+				l := viktorSays(id)
+				l.OwnerT3Thread, l.RecipientSent = "t-a", true
+				watchLine(w, l)
+			}
+		} else {
+			watchLine(w, inboxwire.WatchLine{Type: inboxwire.WatchStart, After: 12})
+		}
+		<-r.Context().Done()
+	})
+	ft := newFakeDeliverT3()
+	ft.open("t-a")
+	d := newTestDeliverer(t, ft)
+	d.save(me, inboxDelivery{LastMessage: 9})
+	var mu sync.Mutex
+	var pushed []int64
+	ws := newInboxWatchers(func() []string { return []string{me} }, func(_ string, l inboxwire.WatchLine) {
+		mu.Lock()
+		pushed = append(pushed, l.ID)
+		mu.Unlock()
+	}, d)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	for _, w := range ws {
+		go w.run(ctx)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if sends, _ := ft.recorded(); len(sends) == 3 {
+			break
+		}
+		if time.Now().After(deadline) {
+			sends, _ := ft.recorded()
+			t.Fatalf("sends %+v, want 3", sends)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(pushed) != 0 {
+		t.Fatalf("replayed messages pushed: %v", pushed)
+	}
+}

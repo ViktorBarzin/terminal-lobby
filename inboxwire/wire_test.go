@@ -42,8 +42,9 @@ func wantKeys(t *testing.T, v any, want ...string) {
 func TestWireShapesFollowTheContract(t *testing.T) {
 	now := time.Date(2026, 12, 21, 14, 2, 0, 0, time.UTC)
 	wantKeys(t, Contact{}, "user", "display")
-	wantKeys(t, SendRequest{}, "to", "text", "person", "tool", "session")
-	wantKeys(t, ReplyRequest{}, "message", "text", "person", "tool", "session")
+	// owner.last-sender: a send or reply names the T3 thread it came from.
+	wantKeys(t, SendRequest{}, "to", "text", "person", "tool", "session", "t3_thread")
+	wantKeys(t, ReplyRequest{}, "message", "text", "person", "tool", "session", "t3_thread")
 	// send.says-how-to-watch
 	wantKeys(t, SendResult{}, "conversation", "message", "hop", "watch", "with_display")
 	// list.inbox: a page of conversations, how many more there are, and each
@@ -60,6 +61,11 @@ func TestWireShapesFollowTheContract(t *testing.T) {
 	wantKeys(t, File{Name: "a", Size: 1, Mime: "text/plain", Data: []byte("x")}, "name", "size", "mime", "data")
 	wantKeys(t, File{Name: "a", Size: 1, Mime: "text/plain", Expired: true}, "name", "size", "mime", "expired")
 	wantKeys(t, WatchLine{Type: WatchMessage, ID: 1, Conversation: 2, Sender: "a", SenderDisplay: "A", FirstLine: "x"}, "type", "id", "conversation", "sender", "sender_display", "first_line")
+	// owner.last-sender, auto.thread-per-conversation: a message line names
+	// the recipient's owning T3 thread, whether the recipient has sent in the
+	// conversation, and its topic.
+	wantKeys(t, WatchLine{Type: WatchMessage, ID: 1, Conversation: 2, Sender: "a", SenderDisplay: "A", FirstLine: "x", OwnerT3Thread: "th", RecipientSent: true, Topic: "t"},
+		"type", "id", "conversation", "sender", "sender_display", "first_line", "owner_t3_thread", "recipient_sent", "topic")
 	wantKeys(t, WatchLine{Type: WatchHeartbeat}, "type")
 	// watch.resume: the first line names the id the watch starts after.
 	wantKeys(t, WatchLine{Type: WatchStart, After: 42}, "type", "after")
@@ -185,4 +191,19 @@ func TestCheckFileName(t *testing.T) {
 			t.Errorf("%q: %v", bad, r)
 		}
 	}
+}
+
+func TestCheckT3Thread(t *testing.T) {
+	t.Run("owner.last-sender: a T3 thread id is empty or a storable id of at most 200 bytes", func(t *testing.T) {
+		for _, ok := range []string{"", "thread-1", strings.Repeat("a", MaxSessionBytes)} {
+			if ref := CheckT3Thread(ok); ref != nil {
+				t.Errorf("%q refused: %v", ok, ref)
+			}
+		}
+		for _, bad := range []string{strings.Repeat("a", MaxSessionBytes+1), "a\x00b", "\xff"} {
+			if ref := CheckT3Thread(bad); ref == nil || ref.Code != CodeBadRequest || ref.Message == "" {
+				t.Errorf("%q: %v, want bad_request", bad, ref)
+			}
+		}
+	})
 }

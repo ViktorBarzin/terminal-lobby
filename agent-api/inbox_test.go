@@ -347,6 +347,27 @@ func TestInboxSend(t *testing.T) {
 				t.Fatalf("stored sender %q", got.Messages[0].Sender)
 			}
 		})
+		t.Run("owner.last-sender: a T3 thread id over 200 bytes is refused on send and reply", func(t *testing.T) {
+			long := strings.Repeat("t", inboxwire.MaxSessionBytes+1)
+			_, code, ref := r.as("wizard").send(inboxwire.SendRequest{To: "emo", Text: "x", T3Thread: long})
+			wantRefusal(t, code, ref, 422, inboxwire.CodeBadRequest)
+			q := r.mustSend("emo", "x")
+			_, code, ref = r.as("emo").reply(inboxwire.ReplyRequest{Message: q.Message, Text: "y", T3Thread: long})
+			wantRefusal(t, code, ref, 422, inboxwire.CodeBadRequest)
+			_, code, ref = r.reply(inboxwire.ReplyRequest{Message: q.Message, Text: "y", T3Thread: "a\x00b"})
+			wantRefusal(t, code, ref, 422, inboxwire.CodeBadRequest)
+		})
+		t.Run("owner.last-sender: an unknown request field is ignored, so an older or newer CLI still sends", func(t *testing.T) {
+			var res inboxwire.SendResult
+			code, ref := r.as("wizard").do(r.multipart(inboxwire.PathSend, `{"to":"emo","text":"hi","tool":"claude","t3_thread":"th","from_the_future":{"x":1}}`), &res)
+			if ref != nil {
+				t.Fatalf("send: %d %+v", code, ref)
+			}
+			code, ref = r.as("emo").do(r.multipart(inboxwire.PathReply, fmt.Sprintf(`{"message":%d,"text":"yo","tool":"pi","from_the_future":true}`, res.Message)), &res)
+			if ref != nil {
+				t.Fatalf("reply: %d %+v", code, ref)
+			}
+		})
 		t.Run("send.no-self: a send to oneself is refused", func(t *testing.T) {
 			_, code, ref := r.as("wizard").send(inboxwire.SendRequest{To: "wizard", Text: "me"})
 			wantRefusal(t, code, ref, 422, inboxwire.CodeSelf)
@@ -893,7 +914,7 @@ func TestInboxWatch(t *testing.T) {
 				}
 			}
 		})
-		t.Run("watch.opt-in: a message stored before any watch is pushed to no one; a watch prints only what is stored after it began", func(t *testing.T) {
+		t.Run("watch.resume: without after, a watch starts at the newest message to the caller and prints only what is stored after it", func(t *testing.T) {
 			q := r.as("wizard").mustSend("emo", "earlier")
 			w, _, _ := r.as("emo").watch(fmt.Sprintf("conversation=%d", q.Conversation))
 			// watch.resume: the start line names the cursor the watch began
@@ -905,6 +926,42 @@ func TestInboxWatch(t *testing.T) {
 			n := r.as("wizard").mustReply(q.Message, "later", false)
 			if l := w.next(); l.ID != n.Message {
 				t.Fatalf("%+v", l)
+			}
+		})
+		t.Run("owner.last-sender: live and backlog lines name the owner, whether the recipient sent, and the topic", func(t *testing.T) {
+			live, _, ref := r.as("wizard").watch("all=1")
+			if ref != nil {
+				t.Fatalf("%+v", ref)
+			}
+			from := live.start().After
+			q, code, ref := r.send(inboxwire.SendRequest{To: "emo", Text: "Which host?\nmore", Session: "c-1", T3Thread: "wiz-thread"})
+			if ref != nil {
+				t.Fatalf("%d %+v", code, ref)
+			}
+			emo, _, _ := r.as("emo").watch(fmt.Sprintf("conversation=%d&after=0", q.Conversation))
+			emo.start()
+			first := emo.next()
+			if first.ID != q.Message || first.OwnerT3Thread != "" || first.RecipientSent || first.Topic != "Which host?" {
+				t.Fatalf("emo's first line %+v, want no owner, not sent, the topic", first)
+			}
+			a, code, ref := r.reply(inboxwire.ReplyRequest{Message: q.Message, Text: "the old one", T3Thread: "emo-thread"})
+			if ref != nil {
+				t.Fatalf("%d %+v", code, ref)
+			}
+			got := live.next()
+			if got.ID != a.Message || got.OwnerT3Thread != "wiz-thread" || !got.RecipientSent || got.Topic != "Which host?" {
+				t.Fatalf("live line %+v", got)
+			}
+			backlog, _, _ := r.as("wizard").watch(fmt.Sprintf("all=1&after=%d", from))
+			backlog.start()
+			if b := backlog.next(); b != got {
+				t.Fatalf("backlog line %+v, live line %+v", b, got)
+			}
+			// wizard answers from outside T3: emo's next line has no owner
+			// on wizard's side, and emo's own thread owns emo's side.
+			w2, _, _ := r.as("wizard").reply(inboxwire.ReplyRequest{Message: a.Message, Text: "thanks"})
+			if l := emo.next(); l.ID != w2.Message || l.OwnerT3Thread != "emo-thread" || !l.RecipientSent {
+				t.Fatalf("emo's second line %+v", l)
 			}
 		})
 		t.Run("watch: refusals before the stream starts", func(t *testing.T) {

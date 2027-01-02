@@ -418,6 +418,7 @@ export const Sidebar: Component<{
       phone={flip}
       onNewSession={() => props.onNewSession?.()}
       resume={(name) => store.resume(name)}
+      prefs={props.prefs}
     />
   );
 

@@ -355,6 +355,85 @@ func TestInboxStore(t *testing.T) {
 					t.Fatalf("conversation: %+v", conv)
 				}
 			})
+			t.Run("owner.last-sender: each message names the recipient's latest earlier T3 thread in its conversation", func(t *testing.T) {
+				s := kind.open(t)
+				from := func(sender, thread string) inboxDraft {
+					d := draft(sender, "", "x", inboxT0)
+					d.T3Thread = thread
+					return d
+				}
+				type want struct {
+					owner string
+					sent  bool
+				}
+				check := func(what string, m inboxMessage, w want) {
+					t.Helper()
+					if m.OwnerT3Thread != w.owner || m.RecipientSent != w.sent {
+						t.Fatalf("%s: owner %q, recipient sent %v; want %q, %v", what, m.OwnerT3Thread, m.RecipientSent, w.owner, w.sent)
+					}
+				}
+				start := from("wizard", "wiz-1")
+				start.Recipient = "emo"
+				m1, err := s.Start(ctx, start, "q")
+				if err != nil {
+					t.Fatal(err)
+				}
+				// emo has not sent in it: no owner, and the other person started it.
+				check("start", m1, want{"", false})
+				reply := func(to int64, sender, thread string) inboxMessage {
+					t.Helper()
+					m, err := s.Reply(ctx, to, from(sender, thread), agentHop(sender, false))
+					if err != nil {
+						t.Fatal(err)
+					}
+					return m
+				}
+				m2 := reply(m1.ID, "emo", "emo-1")
+				check("emo's first reply", m2, want{"wiz-1", true})
+				m3 := reply(m2.ID, "wizard", "wiz-2")
+				check("wizard from another thread", m3, want{"emo-1", true})
+				// emo answers from outside T3 (the lobby panel, Pi, a terminal).
+				m4 := reply(m3.ID, "emo", "")
+				check("emo outside T3", m4, want{"wiz-2", true})
+				// The owner moves to the session of wizard's that sent last.
+				m5 := reply(m4.ID, "wizard", "wiz-3")
+				check("after emo sent outside T3", m5, want{"", true})
+				m6 := reply(m5.ID, "emo", "emo-2")
+				check("owner moved", m6, want{"wiz-3", true})
+
+				// The backlog names the same owners as the stored messages,
+				// computed as of each message, not as of now.
+				byID := map[int64]inboxMessage{}
+				for _, u := range []string{"wizard", "emo"} {
+					got, err := s.Since(ctx, u, 0, 0)
+					if err != nil {
+						t.Fatal(err)
+					}
+					for _, m := range got {
+						byID[m.ID] = m
+					}
+				}
+				for _, m := range []inboxMessage{m1, m2, m3, m4, m5, m6} {
+					b, ok := byID[m.ID]
+					if !ok {
+						t.Fatalf("message %d not in the backlog", m.ID)
+					}
+					check(fmt.Sprintf("backlog %d", m.ID), b, want{m.OwnerT3Thread, m.RecipientSent})
+					if b.SenderT3Thread != m.SenderT3Thread || b.Topic != "q" {
+						t.Fatalf("backlog %d: sender thread %q, topic %q; want %q, q", m.ID, b.SenderT3Thread, b.Topic, m.SenderT3Thread)
+					}
+				}
+				if m4.SenderT3Thread != "" || m6.SenderT3Thread != "emo-2" {
+					t.Fatalf("sender threads %q %q", m4.SenderT3Thread, m6.SenderT3Thread)
+				}
+				// A conversation's owner is its own: another conversation of
+				// the same two people starts with none.
+				other, _ := s.Start(ctx, draft("wizard", "emo", "y", inboxT0), "y")
+				check("other conversation", other, want{"", false})
+				if got, _ := s.Since(ctx, "emo", 0, m6.ID); len(got) != 1 || got[0].OwnerT3Thread != "" || got[0].RecipientSent {
+					t.Fatalf("other conversation backlog %+v", got)
+				}
+			})
 			t.Run("store.files-30-days: expired files lose their bytes and say so", func(t *testing.T) {
 				s := kind.open(t)
 				old, _ := s.Start(ctx, draft("wizard", "emo", "old", inboxT0.Add(-31*24*time.Hour), inboxFile{Name: "o", Mime: "text/plain", Data: []byte("o")}), "old")
@@ -478,7 +557,7 @@ func TestPGInboxMigrations(t *testing.T) {
 			t.Fatalf("open %d: %v", i, err)
 		}
 		var n int
-		if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM inbox_migration`).Scan(&n); err != nil || n != 1 {
+		if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM inbox_migration`).Scan(&n); err != nil || n != 2 {
 			t.Fatalf("open %d: %d migrations recorded, %v", i, n, err)
 		}
 		s.Close()

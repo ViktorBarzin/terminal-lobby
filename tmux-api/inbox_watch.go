@@ -22,6 +22,10 @@ import (
 type inboxWatcher struct {
 	members   func() []string
 	onMessage func(osUser string, l inboxwire.WatchLine)
+	// startAfter, when set, is the message id a member's watch starts
+	// after, or -1 to start from now. It is read once per watchUser, so a
+	// restart resumes where delivery left off (owner.once).
+	startAfter func(osUser string) int64
 
 	backoffMin, backoffMax time.Duration
 	// rescan is how often the member list is read again, so a person who
@@ -84,6 +88,9 @@ func (w *inboxWatcher) watchUser(ctx context.Context, osUser string) {
 	// gets after 0, and a restart then asks for every message after 0, so
 	// one stored while the stream was down is not lost.
 	after := int64(-1)
+	if w.startAfter != nil {
+		after = w.startAfter(osUser)
+	}
 	backoff := w.backoffMin
 	for ctx.Err() == nil {
 		started, err := w.stream(ctx, osUser, &after)
@@ -156,7 +163,8 @@ func (w *inboxWatcher) stream(ctx context.Context, osUser string, after *int64) 
 }
 
 // onInboxLine is what each new message to a person does: their bell's count
-// is read fresh at the next poll, and their devices get a push.
+// is read fresh at the next poll and their devices get a push. Its watch
+// starts from now, so a restart pushes nothing twice and nothing late.
 func onInboxLine(osUser string, l inboxwire.WatchLine) {
 	unreadCache.invalidate(osUser)
 	pushInbox(osUser, l)
@@ -179,8 +187,23 @@ func inboxWatchMembers() []string {
 	return nil
 }
 
+// newInboxWatchers is the push watch and, when d is set, a second watch per
+// member for delivery to T3 threads (inbox_deliver.go). Only the delivery
+// watch resumes after delivery.json's lastMessage (owner.once), so its replay
+// of the backlog after a restart never reaches push (auto.no-extra-push).
+func newInboxWatchers(members func() []string, push func(string, inboxwire.WatchLine), d *inboxDeliverer) []*inboxWatcher {
+	ws := []*inboxWatcher{newInboxWatcher(members, push)}
+	if d != nil {
+		dw := newInboxWatcher(members, d.enqueue)
+		dw.startAfter = d.startAfter
+		ws = append(ws, dw)
+	}
+	return ws
+}
+
 // startInboxWatcher starts the watches for the life of the process.
 func startInboxWatcher() {
-	w := newInboxWatcher(inboxWatchMembers, onInboxLine)
-	go w.run(context.Background())
+	for _, w := range newInboxWatchers(inboxWatchMembers, onInboxLine, inboxDelivererInstance) {
+		go w.run(context.Background())
+	}
 }

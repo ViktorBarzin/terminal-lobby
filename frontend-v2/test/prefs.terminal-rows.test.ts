@@ -275,9 +275,10 @@ describe("terminal prefs — a write never disturbs the neighbours", () => {
         newPiModel: "default",
         newPiEffort: "default",
       },
-      // notify.onInbox (lobby.push) is newer than this doc, so it is invented
-      // with its default; the doc's own notify keys come back as they were.
-      notify: { ...raw.notify, onInbox: true },
+      // notify.onInbox (lobby.push) and notify.autoAnswer (auto.default-on)
+      // are newer than this doc, so they are invented with their defaults; the
+      // doc's own notify keys come back as they were.
+      notify: { ...raw.notify, onInbox: true, autoAnswer: true },
       sidebar: { showLastActive: false, order: PREF_DEFAULTS.sidebar.order },
       textView: { showPromptSource: false },
     });

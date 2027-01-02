@@ -2390,6 +2390,19 @@
   justify-content: space-between;
   gap: 12px;
 }
+/* The Answer-thread switch (User Story 9) sits under the push row; the two
+   read as one settings block, so the line runs under the pair. */
+.tl-inbox-auto {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+}
+.tl-inbox-push:has(+ .tl-inbox-auto) {
+  padding-bottom: 4px;
+  border-bottom: 0;
+}
+.tl-inbox-push + .tl-inbox-auto {
+  padding-top: 4px;
+}
 .tl-inbox-list {
   display: flex;
   flex-direction: column;

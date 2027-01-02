@@ -76,7 +76,9 @@ func (h *inboxHub) publish(recipient string, line inboxwire.WatchLine) {
 }
 
 // watchLine is the notice a watch prints for m (watch.line-is-notice). It
-// carries the first line only and never marks m read.
+// carries the first line only and never marks m read. Live lines and
+// backlog lines carry the same owner fields, computed as of m
+// (owner.last-sender); the topic is for an Answer thread's title only.
 func (in *Inbox) watchLine(m inboxMessage) inboxwire.WatchLine {
 	return inboxwire.WatchLine{
 		Type:          inboxwire.WatchMessage,
@@ -85,6 +87,9 @@ func (in *Inbox) watchLine(m inboxMessage) inboxwire.WatchLine {
 		Sender:        m.Sender,
 		SenderDisplay: in.display(m.Sender),
 		FirstLine:     inboxwire.FirstLine(m.Body),
+		OwnerT3Thread: m.OwnerT3Thread,
+		RecipientSent: m.RecipientSent,
+		Topic:         m.Topic,
 	}
 }
 

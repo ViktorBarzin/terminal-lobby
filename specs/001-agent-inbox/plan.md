@@ -72,7 +72,7 @@ terminal-lobby/
 ├── tmux-api/inbox_deliver.go     # US9: owner lookup, Answer thread launch, send, delivery.json (R15-R18)
 ├── tmux-api/inbox_deliver_test.go  # one test per owner.* and auto.* ID, fake inbox and fake T3
 ├── tmux-api/prefs.go             # notify.autoAnswer, default on (R19)
-├── frontend-v2/                  # bell panel switch "Agents answer messages"
+├── frontend-v2/                  # bell panel switch "Agents answer new conversations"
 ├── devvm/agent-api.service   # comments updated; EnvironmentFile already present
 ├── packaging/                # tl-inbox removed; postinst removes /var/lib/agent-api/inbox.key
 ├── release/manifest.go       # bin/tl-inbox removed

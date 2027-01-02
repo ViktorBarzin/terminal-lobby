@@ -81,7 +81,7 @@ describe("coercePrefs — validate-or-default", () => {
         claudeBackend: "",
       },
       // lobby.push: onInbox is absent from the input, so it takes its default.
-      notify: { onDone: false, onAwaiting: true, onInbox: true },
+      notify: { onDone: false, onAwaiting: true, onInbox: true, autoAnswer: true },
       // Absent from the input, so these take their defaults. This assertion is
       // exhaustive on purpose: a new pref has to show up here.
       sidebar: { showLastActive: false, order: "created" },
@@ -144,7 +144,7 @@ describe("composeDoc — write-back preserves unknown keys", () => {
     });
     // known fields written
     expect(doc.fontSize).toBe(FONT_SIZE_DEFAULT);
-    expect(doc.notify).toEqual({ onDone: true, onAwaiting: true, onInbox: true });
+    expect(doc.notify).toEqual({ onDone: true, onAwaiting: true, onInbox: true, autoAnswer: true });
   });
 });
 
@@ -162,6 +162,23 @@ describe("notify.onInbox — the inbox push setting", () => {
     const off = applyPatch(PREF_DEFAULTS, { notify: { onInbox: false } });
     expect(composeDoc({}, off).notify).toMatchObject({ onInbox: false });
     expect(changedPrefPaths(PREF_DEFAULTS, off)).toEqual([["notify.onInbox", "false"]]);
+  });
+});
+
+describe("notify.autoAnswer — agents answer new conversations", () => {
+  it("auto.default-on: absent or non-boolean notify.autoAnswer reads true, false round-trips and diffs as notify.autoAnswer", () => {
+    expect(PREF_DEFAULTS.notify.autoAnswer).toBe(true);
+    expect(coercePrefs({}).notify.autoAnswer).toBe(true);
+    expect(coercePrefs({ notify: {} }).notify.autoAnswer).toBe(true);
+    expect(coercePrefs({ notify: { autoAnswer: "no" } }).notify.autoAnswer).toBe(true);
+    expect(coercePrefs({ notify: { autoAnswer: 0 } }).notify.autoAnswer).toBe(true);
+    expect(coercePrefs({ notify: { autoAnswer: false } }).notify.autoAnswer).toBe(false);
+
+    const off = applyPatch(PREF_DEFAULTS, { notify: { autoAnswer: false } });
+    const doc = composeDoc({ notify: { someday: 1 } }, off);
+    expect(doc.notify).toMatchObject({ autoAnswer: false, someday: 1 });
+    expect(coercePrefs(JSON.parse(JSON.stringify(doc))).notify.autoAnswer).toBe(false);
+    expect(changedPrefPaths(PREF_DEFAULTS, off)).toEqual([["notify.autoAnswer", "false"]]);
   });
 });
 
@@ -189,7 +206,12 @@ describe("mergeAdopt — server wins, local + unknown preserved", () => {
 describe("applyPatch — one-level deep merge", () => {
   it("merges namespaces without dropping sibling subkeys", () => {
     const next = applyPatch(PREF_DEFAULTS, { notify: { onAwaiting: false } });
-    expect(next.notify).toEqual({ onDone: true, onAwaiting: false, onInbox: true });
+    expect(next.notify).toEqual({
+      onDone: true,
+      onAwaiting: false,
+      onInbox: true,
+      autoAnswer: true,
+    });
     expect(next.session).toEqual(PREF_DEFAULTS.session);
     expect(next.fontSize).toBe(PREF_DEFAULTS.fontSize);
   });

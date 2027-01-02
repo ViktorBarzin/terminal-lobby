@@ -44,6 +44,7 @@ type inboxDraft struct {
 	ByPerson          bool
 	Tool              inboxwire.Tool
 	Session           string
+	T3Thread          string // "" outside T3 (owner.last-sender)
 	At                time.Time
 	Files             []inboxFile
 }
@@ -87,10 +88,17 @@ type inboxMessage struct {
 	ByPerson         bool
 	SenderTool       inboxwire.Tool
 	SenderSession    string
-	CreatedAt        time.Time
-	ReadAt           *time.Time
-	ReadByTool       inboxwire.Tool
-	ReadBySession    string
+	SenderT3Thread   string
+	// OwnerT3Thread and RecipientSent are as of this message: the T3
+	// thread of the recipient's latest earlier message in the conversation
+	// ("" when none, or sent outside T3), and whether there is one
+	// (owner.last-sender).
+	OwnerT3Thread string
+	RecipientSent bool
+	CreatedAt     time.Time
+	ReadAt        *time.Time
+	ReadByTool    inboxwire.Tool
+	ReadBySession string
 	// FirstRead is true when the Read that returned it was the first.
 	FirstRead bool
 	Files     []inboxStoredFile
@@ -296,10 +304,10 @@ func insertMessage(ctx context.Context, tx pgx.Tx, conv int64, d inboxDraft, hop
 	var id int64
 	var created time.Time
 	err := tx.QueryRow(ctx, `INSERT INTO inbox_message
-		(conversation_id, sender, recipient, body, hop, by_person, sender_tool, sender_session, created_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, NULLIF($8, ''), $9)
+		(conversation_id, sender, recipient, body, hop, by_person, sender_tool, sender_session, sender_t3_thread, created_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, NULLIF($8, ''), NULLIF($9, ''), $10)
 		RETURNING id, created_at`,
-		conv, d.Sender, d.Recipient, d.Body, hop, d.ByPerson, string(d.Tool), d.Session, d.At).Scan(&id, &created)
+		conv, d.Sender, d.Recipient, d.Body, hop, d.ByPerson, string(d.Tool), d.Session, d.T3Thread, d.At).Scan(&id, &created)
 	if err != nil {
 		return 0, time.Time{}, err
 	}
@@ -321,7 +329,7 @@ func stored(id, conv int64, topic string, d inboxDraft, hop int, created time.Ti
 	return inboxMessage{
 		ID: id, Conversation: conv, Topic: topic,
 		Sender: d.Sender, Recipient: d.Recipient, Body: d.Body, Hop: hop, ByPerson: d.ByPerson,
-		SenderTool: d.Tool, SenderSession: d.Session, CreatedAt: created, Files: files,
+		SenderTool: d.Tool, SenderSession: d.Session, SenderT3Thread: d.T3Thread, CreatedAt: created, Files: files,
 	}
 }
 
@@ -373,11 +381,19 @@ func (s *pgInboxStore) Reply(ctx context.Context, to int64, d inboxDraft, decide
 			return err
 		}
 		d.Recipient = recipient
+		var owner string
+		var sent bool
+		err = tx.QueryRow(ctx, `SELECT coalesce(sender_t3_thread, ''), true FROM inbox_message
+			WHERE conversation_id = $1 AND sender = $2 ORDER BY id DESC LIMIT 1`, convID, recipient).Scan(&owner, &sent)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
 		id, created, err := insertMessage(ctx, tx, convID, d, hop)
 		if err != nil {
 			return err
 		}
 		out = stored(id, convID, c.Topic, d, hop, created)
+		out.OwnerT3Thread, out.RecipientSent = owner, sent
 		return nil
 	})
 	return out, err
@@ -396,19 +412,24 @@ func (s *pgInboxStore) Conversation(ctx context.Context, id int64) (inboxConvers
 // messageColumns are the inbox_message columns scanMessage reads, with the
 // conversation's topic, from "inbox_message m JOIN inbox_conversation c".
 const messageColumns = `m.id, m.conversation_id, c.topic, m.sender, m.recipient, m.body, m.hop, m.by_person,
-	m.sender_tool, coalesce(m.sender_session, ''), m.created_at, m.read_at, coalesce(m.read_by_tool, ''), coalesce(m.read_by_session, '')`
+	m.sender_tool, coalesce(m.sender_session, ''), coalesce(m.sender_t3_thread, ''), m.created_at, m.read_at, coalesce(m.read_by_tool, ''), coalesce(m.read_by_session, '')`
 
-func scanMessage(row pgx.Row) (inboxMessage, error) {
+// scanMessage reads messageColumns, then extra for any columns that follow.
+func scanMessage(row pgx.Row, extra func(*inboxMessage) []any) (inboxMessage, error) {
 	var m inboxMessage
 	var tool, readTool string
-	err := row.Scan(&m.ID, &m.Conversation, &m.Topic, &m.Sender, &m.Recipient, &m.Body, &m.Hop, &m.ByPerson,
-		&tool, &m.SenderSession, &m.CreatedAt, &m.ReadAt, &readTool, &m.ReadBySession)
+	dest := []any{&m.ID, &m.Conversation, &m.Topic, &m.Sender, &m.Recipient, &m.Body, &m.Hop, &m.ByPerson,
+		&tool, &m.SenderSession, &m.SenderT3Thread, &m.CreatedAt, &m.ReadAt, &readTool, &m.ReadBySession}
+	if extra != nil {
+		dest = append(dest, extra(&m)...)
+	}
+	err := row.Scan(dest...)
 	m.SenderTool, m.ReadByTool = inboxwire.Tool(tool), inboxwire.Tool(readTool)
 	return m, err
 }
 
 func collectMessages(rows pgx.Rows) ([]inboxMessage, error) {
-	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (inboxMessage, error) { return scanMessage(row) })
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (inboxMessage, error) { return scanMessage(row, nil) })
 }
 
 // inboxListSQL picks the page of conversations, then each one's latest
@@ -649,14 +670,21 @@ func checkReadable(user string, want []int64, found map[int64]inboxConversation)
 const inboxSinceLimit = 1000
 
 func (s *pgInboxStore) Since(ctx context.Context, user string, conversation, after int64) ([]inboxMessage, error) {
-	rows, err := s.pool.Query(ctx, `SELECT `+messageColumns+`
+	// The owner is computed as of each message (only earlier rows), so a
+	// backlog line names the same owner its live line did (owner.last-sender).
+	rows, err := s.pool.Query(ctx, `SELECT `+messageColumns+`, coalesce(o.sender_t3_thread, ''), o.id IS NOT NULL
 		FROM inbox_message m JOIN inbox_conversation c ON c.id = m.conversation_id
+		LEFT JOIN LATERAL (SELECT id, sender_t3_thread FROM inbox_message o
+			WHERE o.conversation_id = m.conversation_id AND o.sender = m.recipient AND o.id < m.id
+			ORDER BY o.id DESC LIMIT 1) o ON true
 		WHERE m.recipient = $1 AND m.id > $2 AND ($3::bigint = 0 OR m.conversation_id = $3::bigint)
 		ORDER BY m.id LIMIT $4`, user, after, conversation, inboxSinceLimit)
 	if err != nil {
 		return nil, err
 	}
-	return collectMessages(rows)
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (inboxMessage, error) {
+		return scanMessage(row, func(m *inboxMessage) []any { return []any{&m.OwnerT3Thread, &m.RecipientSent} })
+	})
 }
 
 func (s *pgInboxStore) Newest(ctx context.Context, user string, conversation int64) (int64, error) {

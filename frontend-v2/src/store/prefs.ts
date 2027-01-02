@@ -158,8 +158,11 @@ export interface Prefs {
     claudeBackend: ClaudeBackend | "";
   };
   /** `onInbox` gates the push tmux-api sends for a new agent message
-   *  (specs/001-agent-inbox, lobby.push); on by default like the other two. */
-  notify: { onDone: boolean; onAwaiting: boolean; onInbox: boolean };
+   *  (specs/001-agent-inbox, lobby.push); on by default like the other two.
+   *  `autoAnswer` lets tmux-api start an Answer thread in the person's T3 for
+   *  a conversation another person's agent starts (User Story 9,
+   *  auto.default-on): on unless the person turns it off in the bell panel. */
+  notify: { onDone: boolean; onAwaiting: boolean; onInbox: boolean; autoAnswer: boolean };
   /** Session-list display. `showLastActive` governs the relative "5m ago" on
    *  each card — OFF by default, and deliberately not the running session's
    *  live working timer, which is progress on the turn in flight rather than a
@@ -279,7 +282,7 @@ export const PREF_DEFAULTS: Prefs = {
     newPiEffort: DEFAULT_CHOICE,
     claudeBackend: "",
   },
-  notify: { onDone: true, onAwaiting: true, onInbox: true },
+  notify: { onDone: true, onAwaiting: true, onInbox: true, autoAnswer: true },
   sidebar: { showLastActive: false, order: DEFAULT_SESSION_ORDER },
   textView: { showPromptSource: false },
 };
@@ -422,6 +425,7 @@ export function coercePrefs(raw: unknown): Prefs {
       onDone: typeof notify.onDone === "boolean" ? notify.onDone : true,
       onAwaiting: typeof notify.onAwaiting === "boolean" ? notify.onAwaiting : true,
       onInbox: typeof notify.onInbox === "boolean" ? notify.onInbox : true,
+      autoAnswer: typeof notify.autoAnswer === "boolean" ? notify.autoAnswer : true,
     },
     sidebar: {
       // Anything that is not literally `true` is off — including a stored
@@ -504,6 +508,7 @@ export function composeDoc(raw: unknown, prefs: Prefs): Record<string, unknown> 
       onDone: prefs.notify.onDone,
       onAwaiting: prefs.notify.onAwaiting,
       onInbox: prefs.notify.onInbox,
+      autoAnswer: prefs.notify.autoAnswer,
     },
     sidebar: {
       ...sidebar,
@@ -580,6 +585,7 @@ export function changedPrefPaths(prev: Prefs, next: Prefs): [string, string][] {
   diff("notify.onDone", prev.notify.onDone, next.notify.onDone);
   diff("notify.onAwaiting", prev.notify.onAwaiting, next.notify.onAwaiting);
   diff("notify.onInbox", prev.notify.onInbox, next.notify.onInbox);
+  diff("notify.autoAnswer", prev.notify.autoAnswer, next.notify.autoAnswer);
   diff("sidebar.showLastActive", prev.sidebar.showLastActive, next.sidebar.showLastActive);
   diff("sidebar.order", prev.sidebar.order, next.sidebar.order);
   diff("textView.showPromptSource", prev.textView.showPromptSource, next.textView.showPromptSource);

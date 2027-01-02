@@ -15,6 +15,7 @@ import {
 } from "./inbox.logic";
 import { InboxError, type InboxConversation, type InboxMessage } from "../lib/inbox-api";
 import type { InboxStore } from "../store/inbox";
+import type { PrefsStore } from "../store/prefs";
 import type { NotificationSystem } from "../notify/notifications";
 import { appendDraft } from "../store/drafts";
 import type { Session } from "../types/lobby";
@@ -55,6 +56,8 @@ export const InboxBell: Component<{
   /** Wake a session the idle sweep suspended (the lobby store's resume);
    *  false when it would not. */
   resume?: (session: string) => Promise<boolean>;
+  /** Roamed prefs, for the "Agents answer new conversations" switch. */
+  prefs: PrefsStore;
   class?: string;
 }> = (props) => {
   const inbox = props.inbox;
@@ -125,6 +128,7 @@ const InboxPanelBody: Component<{
   me: () => string;
   onNewSession?: () => void;
   resume?: (session: string) => Promise<boolean>;
+  prefs: PrefsStore;
 }> = (props) => {
   const inbox = props.inbox;
   const api = inbox.api;
@@ -337,6 +341,21 @@ const InboxPanelBody: Component<{
           </Show>
         </div>
       </Show>
+
+      {/* auto.default-on (User Story 9): whether tmux-api starts an Answer
+          thread in the person's T3 for a conversation another person's agent
+          starts. Shown even where the push row is not, since it does not
+          depend on push. */}
+      <div class="tl-inbox-auto">
+        <label class="tl-inbox-push-label">
+          <span>Agents answer new conversations</span>
+          <Toggle
+            label="Agents answer new conversations"
+            checked={props.prefs.prefs().notify.autoAnswer}
+            onChange={(on) => props.prefs.setPref({ notify: { autoAnswer: on } })}
+          />
+        </label>
+      </div>
 
       <Show when={inbox.conversation() === null}>
         <div class="tl-inbox-list">
