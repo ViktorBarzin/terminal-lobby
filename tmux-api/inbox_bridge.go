@@ -13,10 +13,12 @@ import (
 	"os/exec"
 	"strings"
 	"sync"
+
+	"terminal-lobby/inboxwire"
 )
 
-// The lobby reaches agent-api's inbox socket as the signed-in person
-// (lobby.as-the-person, research R12). agent-api names the caller by the
+// The lobby reaches the agent-inbox service's socket as the signed-in person
+// (lobby.as-the-person, research R12). agent-inbox names the caller by the
 // connection's SO_PEERCRED uid and takes no caller field, so tmux-api, which
 // runs as its own account, opens the socket through a child running as that
 // person:
@@ -29,8 +31,9 @@ import (
 // /usr/local/bin/tmux-api is in release/users.go (RenderSudoers) and infra's
 // roster_engine.py.
 
-// inboxSocketDefault is agent-api's inbox socket (contracts/agent-api-inbox-socket.md).
-const inboxSocketDefault = "/run/agent-api/inbox.sock"
+// inboxSocketDefault is the agent-inbox service's socket
+// (viktor/agent-inbox, specs/001-agent-inbox/contracts/inbox-socket.md).
+const inboxSocketDefault = inboxwire.SocketPath
 
 // inboxBridgeOp is the privop argument that starts the bridge child.
 const inboxBridgeOp = "inbox-bridge"
@@ -88,7 +91,7 @@ func runInboxBridge(sock string, in io.Reader, out io.Writer) error {
 	go func() {
 		io.Copy(conn, in)
 		// The parent finished its request (or went away): half-close, so
-		// agent-api sees the end of the request and the copy below ends with
+		// agent-inbox sees the end of the request and the copy below ends with
 		// its answer.
 		if uc, ok := conn.(*net.UnixConn); ok {
 			uc.CloseWrite()
@@ -131,7 +134,7 @@ func (c *inboxBridgeConn) Close() error {
 var inboxDial = dialInbox
 
 func dialInbox(ctx context.Context, osUser string) (io.ReadWriteCloser, error) {
-	// A box without agent-api's inbox has no socket. Checking first keeps
+	// A box without the agent-inbox service has no socket. Checking first keeps
 	// that case from costing a sudo call per poll.
 	if _, err := os.Stat(inboxSocket); err != nil {
 		return nil, fmt.Errorf("%w: %v", errInboxUnavailable, err)
@@ -186,7 +189,7 @@ func (b *inboxBody) Close() error {
 }
 
 // inboxRoundTrip sends one HTTP request to the inbox socket as osUser and
-// returns agent-api's response, whatever its status. One connection per
+// returns agent-inbox's response, whatever its status. One connection per
 // request: the request says Connection: close. Cancelling ctx closes the
 // connection, which also ends a watch stream. The caller closes the body.
 func inboxRoundTrip(ctx context.Context, osUser string, req *http.Request) (*http.Response, error) {

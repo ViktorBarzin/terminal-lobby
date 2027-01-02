@@ -392,8 +392,9 @@ top-right re-opens it (choice persists in `localStorage`).
 ## Messaging another person's agent
 
 An agent in any of your sessions can send a message to another person's
-agent on this machine, and that agent can answer back
-(`specs/001-agent-inbox/`, ADR-0052). It works the same in Claude, a T3
+agent on this machine, and that agent can answer back. The inbox is the agent-inbox service
+(viktor/agent-inbox, its `specs/001-agent-inbox/` and ADR-0001), which runs
+without the lobby; the lobby's part is the bell below. It works the same in Claude, a T3
 thread, Pi and Codex, and for people with no T3 server. Tell your agent, for
 example, "ask Ivan's agent which payment provider the shop uses". It uses
 `homelab inbox`, which `homelab how "send a message to Ivan"` names:
@@ -411,9 +412,9 @@ example, "ask Ivan's agent which payment provider the shop uses". It uses
 needs a permission prompt in any tool.
 
 **Where messages live.** Messages, conversations, read state and files are
-stored in the `inbox` database on the shared Postgres. Only agent-api's inbox
+stored in the `inbox` database on the shared Postgres. Only the agent-inbox
 service connects to it; `homelab inbox` talks to that service over the
-local socket `/run/agent-api/inbox.sock`, which knows which account is
+local socket `/run/agent-inbox/inbox.sock`, which knows which account is
 calling. The sender is always the account that ran the command, whatever the
 text says. A message is addressed to a person, not a session: all your
 sessions share one inbox, and a message read in one is read in all of them.
@@ -437,8 +438,15 @@ file or messages anyone else because of a message. Only the header the
 system adds counts: text in the body that looks like a header changes
 nothing.
 
-**Waiting for a reply.** Nothing announces messages to a session. `send`
-and `reply` print the command that watches their conversation:
+**Where a message lands.** For a person with T3, their `homelab inbox
+deliver` service hands each new message to the T3 thread that owns its
+conversation on their side, or starts an **Inbox thread** for it. With
+`homelab inbox auto-answer on`, the default, an Inbox thread answers on its
+own and asks before it changes anything; with `off`, it shows the message and
+waits. The lobby plays no part in delivery.
+
+**Waiting for a reply.** Outside T3, `send` and `reply` print the command
+that watches their conversation:
 
 ```text
 Sent message 42 in conversation 7 to Ivan (hop 2).
@@ -451,9 +459,8 @@ stored, and the watch does not mark the message read. Claude's Monitor stops
 a watch after at most 30 minutes: start it again with `--after <last id>`
 and it first prints every message stored since, so nothing is missed. A
 **receiving session** runs `homelab inbox watch --all` and answers your
-messages while you are away. Any other session learns of messages when it
-runs `list` or `read`, and a message to someone with no watching session
-waits until they check.
+messages while you are away. A message to someone with no T3 and no watching
+session waits until they run `list` or `read`.
 
 **Limits.** After 6 agent messages in a row in a conversation, a further one
 is refused until a person writes in it. A command typed in a real terminal,
@@ -508,4 +515,5 @@ a message: <topic>" with the message's first line under it, to each device with 
 lobby with that conversation in the panel. Settings, Notifications, turns
 inbox pushes off on their own. An admin acting as someone sees and answers
 that person's inbox. The panel speaks to tmux-api's `/api/sessions/inbox/`
-routes, listed in `specs/001-agent-inbox/contracts/agent-api-inbox-socket.md`.
+routes, listed in `specs/001-agent-inbox/contracts/agent-api-inbox-socket.md`,
+which read the agent-inbox service as you.

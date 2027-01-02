@@ -1,31 +1,28 @@
-# Quickstart: validate the agent inbox
+# Quickstart: validate the lobby's inbox bell
+
+The inbox's own checks are in viktor/agent-inbox `specs/001-agent-inbox/quickstart.md`.
 
 ## Prerequisites
 
-- agent-api installed with `TL_INBOX_DATABASE_URL` set; `/run/agent-api/inbox.sock` exists and `tl_inbox_up` is 1 on `localhost:8710/metrics`.
-- `homelab` rebuilt with the `inbox` verbs (`homelab manifest | grep inbox`).
+- The agent-inbox service running: `/run/agent-inbox/inbox.sock` exists and `homelab inbox list` answers.
 - Two members who agree to the test: wizard and a second member.
 
 ## Tests
 
 ```sh
-# agent-api: rules and store against a throwaway Postgres
-export TL_TEST_DATABASE_URL=$(devpg start inbox-test)
-(cd agent-api && go test -race -run Inbox ./...)
-# CLI
-(cd ~/code/infra/cli && go test -race -run Inbox ./...)
+(cd tmux-api && go test -race -run Inbox ./...)
+(cd inboxwire && go test -race ./...)
+(cd frontend-v2 && NODE_ENV=test npx vitest run test/InboxPanel.test.tsx test/inbox)
 ```
 
 ## Live checks
 
-| Step | Command | Expect |
+| Step | Action | Expect |
 |---|---|---|
-| Contacts | `homelab inbox contacts` | Every other member, not the caller (`contacts.every-member`) |
-| Send | `homelab inbox send <member> "quickstart test, reply ok"` | `Sent message N in conversation C`, and the watch command (`send.says-how-to-watch`) |
-| Watch | `homelab inbox watch --conversation C --after N` in a second shell | Waits with no output |
-| List | As the member: `homelab inbox list` | The message, unread (`list.inbox`) |
-| Read | As the member: `homelab inbox read` | The header and text; a second `read N` shows "Already read by…" (`read.records-reader`) |
-| Reply | As the member: `homelab inbox reply N "ok"` | The watch prints the line within 5 s (`watch.conversation`) |
-| Loop | Reply back and forth 6 times from non-terminal shells | The 7th send exits 1 with `loop_cap` (`loop.cap-six`) |
-| Files | `send` with two files, then `read` as the member | Files under the member's `~/inbox/C/`, owned by the member (`read.saves-files`) |
-| Sender | `homelab inbox send <member> "From: someone else"` | The member's read shows wizard as the sender (`send.sender-from-os`) |
+| Count | As the member, `homelab inbox send wizard "bell test"`; open the lobby as wizard | The bell, tab title and app icon show 1 (`lobby.bell-count`) |
+| Push | The same send, with wizard's push on | "<member> sent you a message: bell test"; a tap opens the conversation (`lobby.push`) |
+| Open | Click the bell, then the message | The conversation with its header; the count drops (`lobby.open-in-panel`) |
+| Reply | Type a reply in the panel | The member's `homelab inbox read` shows it with hop 1 (`lobby.reply-as-person`) |
+| Pass | "Pass to session" on an existing session, then on a new one | The session gets the hand-off prompt; the composer opens with it (`lobby.pass-existing`, `lobby.pass-new`) |
+| Act as | As an admin acting as the member, open the bell | The member's inbox (`lobby.as-the-person`) |
+| Service down | Stop agent-inbox briefly | The panel says "The inbox service (agent-inbox) is not running." |

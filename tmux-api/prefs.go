@@ -105,26 +105,22 @@ type notifyPrefs struct {
 	onAwaiting bool
 	// onInbox gates the push for a new inbox message (lobby.push).
 	onInbox bool
-	// autoAnswer lets an agent answer a new conversation in an Answer
-	// thread (auto.default-on). It gates no push.
-	autoAnswer bool
 }
 
-// parseNotifyPrefs extracts notify.{onDone,onAwaiting,onInbox,autoAnswer}
-// from a raw prefs document. All four default TRUE (opt-OUT, matching the frontend's
+// parseNotifyPrefs extracts notify.{onDone,onAwaiting,onInbox} from a raw
+// prefs document. All three default TRUE (opt-OUT, matching the frontend's
 // PREF_DEFAULTS) whenever the doc, the notify object, or an individual key is
 // absent or the wrong type — so a user who never opened settings, or an older
 // frontend that predates the namespace, still gets both notifications. The
 // pointer fields distinguish "explicitly false" from "absent": absent keeps
 // the default, present overrides it.
 func parseNotifyPrefs(doc []byte) notifyPrefs {
-	np := notifyPrefs{onDone: true, onAwaiting: true, onInbox: true, autoAnswer: true}
+	np := notifyPrefs{onDone: true, onAwaiting: true, onInbox: true}
 	var envelope struct {
 		Notify *struct {
 			OnDone     *bool `json:"onDone"`
 			OnAwaiting *bool `json:"onAwaiting"`
 			OnInbox    *bool `json:"onInbox"`
-			AutoAnswer *bool `json:"autoAnswer"`
 		} `json:"notify"`
 	}
 	if err := json.Unmarshal(doc, &envelope); err != nil || envelope.Notify == nil {
@@ -138,9 +134,6 @@ func parseNotifyPrefs(doc []byte) notifyPrefs {
 	}
 	if envelope.Notify.OnInbox != nil {
 		np.onInbox = *envelope.Notify.OnInbox
-	}
-	if envelope.Notify.AutoAnswer != nil {
-		np.autoAnswer = *envelope.Notify.AutoAnswer
 	}
 	return np
 }

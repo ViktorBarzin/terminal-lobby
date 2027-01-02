@@ -1,4 +1,4 @@
-# Specification Quality Checklist: Agent inbox
+# Specification Quality Checklist: The lobby's inbox bell
 
 **Purpose**: Validate specification completeness and quality before proceeding to planning
 **Created**: 2026-12-17
@@ -33,3 +33,4 @@
 
 - `homelab inbox` and Postgres are named because Viktor chose them as the product (2026-12-21), not as an implementation detail.
 - Every decision came from the grilling session of 2026-12-17, so no clarification round is needed.
+- 2027-01-02: trimmed to the bell (User Story 8, `lobby.*`); the rest moved to viktor/agent-inbox `specs/001-agent-inbox`.

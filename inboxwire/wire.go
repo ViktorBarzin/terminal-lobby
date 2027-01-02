@@ -9,9 +9,9 @@ import (
 	"unicode/utf8"
 )
 
-// SocketPath is the default inbox socket. agent-api honours TL_INBOX_SOCKET
-// over it; the homelab CLI connects here.
-const SocketPath = "/run/agent-api/inbox.sock"
+// SocketPath is the agent-inbox service's socket (viktor/agent-inbox,
+// ADR-0001 there), which the lobby's bell reaches as the signed-in person.
+const SocketPath = "/run/agent-inbox/inbox.sock"
 
 const (
 	MaxTextChars    = 100_000  // send.text-limit: 1 to 100,000 characters
@@ -209,17 +209,6 @@ type WatchLine struct {
 	Sender        string `json:"sender,omitempty"`
 	SenderDisplay string `json:"sender_display,omitempty"`
 	FirstLine     string `json:"first_line,omitempty"`
-	// OwnerT3Thread is the T3 thread of the recipient's latest message in
-	// the conversation before this one, "" when there is none or it was sent
-	// outside T3 (owner.last-sender).
-	OwnerT3Thread string `json:"owner_t3_thread,omitempty"`
-	// RecipientSent is true when the recipient sent in the conversation
-	// before this message; false means the other person started it and the
-	// recipient never answered (auto.thread-per-conversation).
-	RecipientSent bool `json:"recipient_sent,omitempty"`
-	// Topic is the conversation's topic. It is only for an Answer thread's
-	// title and enters no prompt (auto.prompt-ids-only).
-	Topic string `json:"topic,omitempty"`
 }
 
 // Code is a refusal code.
@@ -312,18 +301,6 @@ func CheckActor(tool Tool, session string) *Refusal {
 	}
 	if why := storable(session); why != "" {
 		return Refuse(CodeBadRequest, "The session id %s.", why)
-	}
-	return nil
-}
-
-// CheckT3Thread checks the T3 thread id a send or reply names: "" or an id
-// of at most MaxSessionBytes bytes that Postgres can store.
-func CheckT3Thread(thread string) *Refusal {
-	if len(thread) > MaxSessionBytes {
-		return Refuse(CodeBadRequest, "The T3 thread id is over %d bytes.", MaxSessionBytes)
-	}
-	if why := storable(thread); why != "" {
-		return Refuse(CodeBadRequest, "The T3 thread id %s.", why)
 	}
 	return nil
 }

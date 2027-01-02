@@ -7,30 +7,31 @@ import (
 	"testing"
 )
 
-// store.one-client: the inbox socket (specs/001-agent-inbox,
-// contracts/agent-api-inbox-socket.md) is how `homelab inbox` reaches the
-// store. It lives in the unit's RuntimeDirectory=, which systemd creates as
-// User= under /run and hands over as $RUNTIME_DIRECTORY. agent-api runs as
-// wizard and cannot create a directory under /run itself, so without it the
-// inbox is off. The directory is 0755 so every account can reach the 0666
-// socket: identity is SO_PEERCRED, not reachability. The socket path is
-// inboxwire.SocketPath, so the unit's directory must be that path's.
-func TestTheInboxSocketDirectoryIsDeclaredWhereTheSocketLives(t *testing.T) {
-	unit := repoFile(t, "devvm", "agent-api.service")
+// deliver.no-lobby (viktor/agent-inbox, ADR-0001 there): the inbox is the
+// agent-inbox service, which the infra devvm playbook installs, so no lobby
+// unit creates its socket's directory and agent-api carries no inbox store.
+// The bell reaches that service at inboxwire.SocketPath.
+func TestTheLobbyServesNoInbox(t *testing.T) {
 	m := regexp.MustCompile(`SocketPath\s*=\s*"([^"]+)"`).FindStringSubmatch(repoFile(t, "inboxwire", "wire.go"))
 	if m == nil {
 		t.Fatal("no SocketPath constant in inboxwire/wire.go, so nothing here knows where the inbox socket is")
 	}
-	name := unitKey(unit, "RuntimeDirectory")
-	if name == "" {
-		t.Fatal("devvm/agent-api.service declares no RuntimeDirectory; the inbox socket would have nowhere to live")
+	if m[1] != "/run/agent-inbox/inbox.sock" {
+		t.Errorf("inboxwire.SocketPath is %s, want agent-inbox's /run/agent-inbox/inbox.sock", m[1])
 	}
-	// RuntimeDirectory= is relative to /run for a system unit.
-	if got, want := filepath.Join("/run", name), filepath.Dir(m[1]); got != want {
-		t.Errorf("the unit creates %s and the socket is at %s", got, m[1])
+	units, err := filepath.Glob(filepath.Join("..", "devvm", "*.service"))
+	if err != nil || len(units) == 0 {
+		t.Fatalf("no units under devvm/: %v", err)
 	}
-	if mode := unitKey(unit, "RuntimeDirectoryMode"); mode != "0755" {
-		t.Errorf("RuntimeDirectoryMode=%q, want 0755 so every account reaches the socket", mode)
+	for _, u := range units {
+		name := unitKey(repoFile(t, "devvm", filepath.Base(u)), "RuntimeDirectory")
+		if name != "" && filepath.Join("/run", name) == filepath.Dir(m[1]) {
+			t.Errorf("%s creates %s, agent-inbox's socket directory; only agent-inbox's own unit may", filepath.Base(u), filepath.Dir(m[1]))
+		}
+	}
+	left, _ := filepath.Glob(filepath.Join("..", "agent-api", "inbox*"))
+	if len(left) > 0 {
+		t.Errorf("agent-api still carries the inbox: %v", left)
 	}
 }
 

@@ -435,9 +435,6 @@ func main() {
 	t3PollerInstance = newT3Poller(t3Client)
 	// The inbox hand-off sends into a person's T3 thread with the same client.
 	inboxT3 = t3Client
-	// New inbox messages go to the T3 thread that owns their conversation,
-	// or start an Answer thread (inbox_deliver.go).
-	inboxDelivererInstance = newInboxDeliverer(t3Client)
 	t3PollerInstance.changed = func(u string) { sessionsCacheInstance.invalidate(u) }
 	t3DefaultUsers = parseT3DefaultUsers(os.Getenv("TL_T3_DEFAULT_USERS"))
 	// The transcripts of each T3 thread, which session-events records from
@@ -609,7 +606,7 @@ func registerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/push/focus", handlePushFocus)
 	mux.HandleFunc("/push/vapid-public", handlePushVAPIDPublic)
 	mux.HandleFunc("/push/test", handlePushTest)
-	// The lobby's inbox bell (inbox_routes.go), reaching agent-api's inbox
+	// The lobby's inbox bell (inbox_routes.go), reaching agent-inbox's
 	// socket as the signed-in person.
 	mux.HandleFunc("/inbox/unread", handleInboxUnread)
 	mux.HandleFunc("/inbox/list", handleInboxList)

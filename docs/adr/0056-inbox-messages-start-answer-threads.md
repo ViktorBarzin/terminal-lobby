@@ -34,3 +34,15 @@ until Viktor opened a session.
   recipient's T3; the 30-an-hour send limit bounds it.
 - The read-only scope is a prompt rule, as `watch.answers-ask-before-acting`
   already was, not a sandbox.
+
+## Amendment, 2027-01-02
+
+Superseded in part by [viktor/agent-inbox ADR-0001](https://forgejo.viktorbarzin.me/viktor/agent-inbox/src/branch/master/docs/adr/0001-inbox-leaves-terminal-lobby.md),
+"The inbox leaves Terminal Lobby, and delivery runs as each person". The
+inbox and its delivery left this repo: the agent-inbox service holds the
+store, and each member's `homelab inbox deliver` hands messages to T3 as that
+member. Where that ADR differs from the table above, it wins: the Answer
+thread is now the **Inbox thread**, a message with no live owner starts a new
+one instead of waiting at the bell, and the switch lives in the inbox
+(`homelab inbox auto-answer on|off`), not in `notify.autoAnswer`. The lobby
+keeps its bell, push and hand-off, as readers of that service.

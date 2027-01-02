@@ -92,12 +92,12 @@ func TestInboxUnreadIsCachedUntilTheInboxChanges(t *testing.T) {
 		serveInbox(handleInboxUnread, inboxReq(http.MethodGet, "/inbox/unread", ""))
 	}
 	if n := len(f.requests()); n != 1 {
-		t.Fatalf("three polls asked agent-api %d times, want 1", n)
+		t.Fatalf("three polls asked agent-inbox %d times, want 1", n)
 	}
 	unreadCache.invalidate(me)
 	serveInbox(handleInboxUnread, inboxReq(http.MethodGet, "/inbox/unread", ""))
 	if n := len(f.requests()); n != 2 {
-		t.Fatalf("after a change agent-api was asked %d times, want 2", n)
+		t.Fatalf("after a change agent-inbox was asked %d times, want 2", n)
 	}
 }
 
@@ -173,11 +173,11 @@ func TestInboxReadNamesTheLobbyAsTheReader(t *testing.T) {
 	}
 }
 
-// fakeUnreadInbox is agent-api for one conversation, 1, whose messages to
+// fakeUnreadInbox is agent-inbox for one conversation, 1, whose messages to
 // the caller are unread until read: enough of list and read to open it.
 // fileBytes, when set, gives each message's files a size, and a read of more
 // than one id whose files pass inboxwire.MaxFilesBytes together is refused
-// too_large, as agent-api's read budget does.
+// too_large, as agent-inbox's read budget does.
 type fakeUnreadInbox struct {
 	mu        sync.Mutex
 	unread    map[int64]bool
@@ -195,7 +195,7 @@ func (f *fakeUnreadInbox) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		slices.Sort(ids)
 		if len(ids) > inboxwire.ListMessages {
-			ids = ids[len(ids)-inboxwire.ListMessages:] // the latest, as agent-api lists them
+			ids = ids[len(ids)-inboxwire.ListMessages:] // the latest, as agent-inbox lists them
 		}
 		c := inboxwire.ListConversation{ID: 1, With: "emo", WithDisplay: "Emo", Topic: "stream", Unread: len(f.unread)}
 		for _, id := range ids {
@@ -278,7 +278,7 @@ func TestInboxReadOpensTheWholeUnreadConversation(t *testing.T) {
 
 func TestInboxReadFitsAgentAPIsReadBudget(t *testing.T) {
 	// lobby.open-in-panel: a conversation whose files together pass the 25 MB
-	// one read returns still opens. Ids agent-api refuses together as
+	// one read returns still opens. Ids agent-inbox refuses together as
 	// too_large are read one a call, and each message, a 20 MB one included,
 	// shows with its text and file names.
 	inboxCaller(t)
@@ -335,7 +335,7 @@ func TestInboxReadNeedsTheMessagesItOpens(t *testing.T) {
 		t.Fatalf("got %d %s", rec.Code, rec.Body.String())
 	}
 	if len(f.requests()) != 0 {
-		t.Fatal("an empty read reached agent-api")
+		t.Fatal("an empty read reached agent-inbox")
 	}
 }
 
@@ -383,7 +383,7 @@ func TestInboxReplyIsThePersonsMessage(t *testing.T) {
 }
 
 func TestInboxRefusalsPassThrough(t *testing.T) {
-	// lobby.reply-as-person: agent-api's refusal reaches the panel as it is.
+	// lobby.reply-as-person: agent-inbox's refusal reaches the panel as it is.
 	inboxCaller(t)
 	refusal := inboxwire.Refusal{Code: inboxwire.CodeNotInConversation, Message: "You are not part of conversation 12."}
 	startFakeAgentAPI(t, func(w http.ResponseWriter, r *http.Request) {
@@ -398,16 +398,16 @@ func TestInboxRefusalsPassThrough(t *testing.T) {
 }
 
 func TestInboxWithoutTheSocketIsUnavailable(t *testing.T) {
-	// lobby.bell-count: a box without agent-api's inbox answers 503 and the
-	// bell stays empty.
+	// lobby.bell-count: a box without the agent-inbox service answers 503,
+	// naming that service, and the bell stays empty.
 	inboxCaller(t)
 	withFreshUnreadCache(t)
-	withInboxSocket(t, "/nonexistent/agent-api/inbox.sock")
+	withInboxSocket(t, "/nonexistent/agent-inbox/inbox.sock")
 	for name, h := range map[string]http.HandlerFunc{"unread": handleInboxUnread, "list": handleInboxList} {
 		rec := serveInbox(h, inboxReq(http.MethodGet, "/inbox/"+name, ""))
 		var got inboxwire.Refusal
 		json.Unmarshal(rec.Body.Bytes(), &got)
-		if rec.Code != http.StatusServiceUnavailable || got.Code != "inbox_unavailable" || got.Message != "The inbox service (agent-api) is not running." {
+		if rec.Code != http.StatusServiceUnavailable || got.Code != "inbox_unavailable" || got.Message != "The inbox service (agent-inbox) is not running." {
 			t.Fatalf("%s: got %d %s", name, rec.Code, rec.Body.String())
 		}
 	}
@@ -527,6 +527,6 @@ func TestInboxActsAsTheActAsTarget(t *testing.T) {
 		t.Fatalf("dialed as %v, want %s", dialed, other)
 	}
 	if q := f.requests()[0].query; strings.Contains(q, "as=") {
-		t.Fatalf("the act-as switch reached agent-api: %q", q)
+		t.Fatalf("the act-as switch reached agent-inbox: %q", q)
 	}
 }

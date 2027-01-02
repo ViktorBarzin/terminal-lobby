@@ -356,26 +356,3 @@ func assertSameJSON(t *testing.T, got, want []byte) {
 		t.Fatalf("JSON mismatch:\n got %s\nwant %s", got, want)
 	}
 }
-
-func TestParseNotifyPrefsAutoAnswer(t *testing.T) {
-	// auto.default-on: notify.autoAnswer is on unless the person turned it
-	// off; absent or not a boolean keeps it on.
-	for _, c := range []struct {
-		doc  string
-		want bool
-	}{
-		{`{}`, true},
-		{`{"notify":{}}`, true},
-		{`{"notify":{"onInbox":false}}`, true},
-		{`{"notify":{"autoAnswer":"no"}}`, true},
-		{`{nope`, true},
-		{`{"notify":{"autoAnswer":false}}`, false},
-		{`{"notify":{"autoAnswer":true,"onInbox":false}}`, true},
-	} {
-		t.Run("auto.default-on: "+c.doc, func(t *testing.T) {
-			if got := parseNotifyPrefs([]byte(c.doc)).autoAnswer; got != c.want {
-				t.Fatalf("autoAnswer %v, want %v", got, c.want)
-			}
-		})
-	}
-}

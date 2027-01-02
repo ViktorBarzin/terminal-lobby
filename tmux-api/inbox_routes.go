@@ -27,13 +27,13 @@ import (
 // /api/sessions/inbox/...; the ingress strips /api/sessions, so these are
 // registered as /inbox/... (registerRoutes). Each route resolves the browser's
 // OS user with resolveOSUser, so admin act-as is honoured
-// (lobby.as-the-person), and reaches agent-api's socket as that user through
-// inboxRoundTrip (inbox_bridge.go). agent-api's answers, refusals included,
+// (lobby.as-the-person), and reaches agent-inbox's socket as that user through
+// inboxRoundTrip (inbox_bridge.go). agent-inbox's answers, refusals included,
 // pass through with their status. The lobby never starts a conversation
 // (lobby.no-compose): there is no send route.
 
 const (
-	// inboxCallTimeout bounds one unary call to agent-api, or to T3 for a
+	// inboxCallTimeout bounds one unary call to agent-inbox, or to T3 for a
 	// hand-off.
 	inboxCallTimeout = 30 * time.Second
 	// maxInboxBody bounds a request body from the browser: a reply is at
@@ -51,7 +51,7 @@ const (
 	inboxHandoffMode = "queue"
 )
 
-// inboxRefusal writes a refusal in agent-api's shape, for the cases tmux-api
+// inboxRefusal writes a refusal in agent-inbox's shape, for the cases tmux-api
 // answers itself.
 func inboxRefusal(w http.ResponseWriter, status int, code, message string) {
 	w.Header().Set("Content-Type", "application/json")
@@ -63,10 +63,10 @@ func inboxRefusal(w http.ResponseWriter, status int, code, message string) {
 // inboxUnavailable is the answer when the socket cannot be reached.
 func inboxUnavailable(w http.ResponseWriter, osUser string, err error) {
 	log.Printf("inbox: as %s: %v", osUser, err)
-	inboxRefusal(w, http.StatusServiceUnavailable, "inbox_unavailable", "The inbox service (agent-api) is not running.")
+	inboxRefusal(w, http.StatusServiceUnavailable, "inbox_unavailable", "The inbox service (agent-inbox) is not running.")
 }
 
-// inboxUpstream is agent-api's answer when it is not the success a caller
+// inboxUpstream is agent-inbox's answer when it is not the success a caller
 // wanted to read: its status and body, passed through to the browser.
 type inboxUpstream struct {
 	status      int
@@ -74,7 +74,7 @@ type inboxUpstream struct {
 	body        []byte
 }
 
-func (e *inboxUpstream) Error() string { return fmt.Sprintf("agent-api answered %d", e.status) }
+func (e *inboxUpstream) Error() string { return fmt.Sprintf("agent-inbox answered %d", e.status) }
 
 // writeInboxError passes an upstream refusal through, and answers 503 for
 // anything else.
@@ -92,7 +92,7 @@ func writeInboxError(w http.ResponseWriter, osUser string, err error) {
 	inboxUnavailable(w, osUser, err)
 }
 
-// inboxCall sends one request and returns agent-api's whole answer. A non-200
+// inboxCall sends one request and returns agent-inbox's whole answer. A non-200
 // comes back as *inboxUpstream.
 func inboxCall(ctx context.Context, osUser, method, path string, contentType string, body []byte) ([]byte, string, error) {
 	var rd io.Reader
@@ -250,7 +250,7 @@ func handleInboxUnread(w http.ResponseWriter, r *http.Request) {
 	}{n})
 }
 
-// handleInboxList serves GET /inbox/list: agent-api's list, unchanged
+// handleInboxList serves GET /inbox/list: agent-inbox's list, unchanged
 // (lobby.bell-panel). Only limit and unread are forwarded; the act-as switch
 // stays here.
 func handleInboxList(w http.ResponseWriter, r *http.Request) {
@@ -318,8 +318,8 @@ func handleInboxRead(w http.ResponseWriter, r *http.Request) {
 }
 
 // inboxReadAsLobby reads ids as the person, the lobby the reading tool.
-// agent-api refuses a read whose files pass 25 MB together as too_large, and
-// always takes one id (contracts/agent-api-inbox-socket.md), so ids it
+// agent-inbox refuses a read whose files pass 25 MB together as too_large, and
+// always takes one id (agent-inbox's contracts/inbox-socket.md), so ids it
 // refuses together are read one a call. A failure after some ids were read
 // keeps those: they are marked read already, and the panel shows them.
 func inboxReadAsLobby(ctx context.Context, osUser string, ids []int64) (inboxwire.ReadResult, error) {
@@ -364,7 +364,7 @@ func inboxReadOnce(ctx context.Context, osUser string, ids []int64) (inboxwire.R
 	return res, nil
 }
 
-// isInboxTooLarge reports whether err is agent-api's too_large refusal.
+// isInboxTooLarge reports whether err is agent-inbox's too_large refusal.
 func isInboxTooLarge(err error) bool {
 	var up *inboxUpstream
 	if !errors.As(err, &up) || up.status != inboxwire.CodeTooLarge.Status() {
@@ -455,7 +455,7 @@ func handleInboxReply(w http.ResponseWriter, r *http.Request) {
 	passInbox(w, osUser, http.MethodPost, inboxwire.PathReply, contentType, body)
 }
 
-// inboxReplyBody is the multipart body agent-api's reply route reads: part
+// inboxReplyBody is the multipart body agent-inbox's reply route reads: part
 // "request" alone.
 func inboxReplyBody(req inboxwire.ReplyRequest) ([]byte, string, error) {
 	var buf bytes.Buffer

@@ -179,8 +179,9 @@
 #                                      inbox request, and one long-lived per
 #                                      member for the inbox watch, copying
 #                                      bytes between its stdin/stdout and
-#                                      agent-api's /run/agent-api/inbox.sock,
-#                                      so the socket's SO_PEERCRED names the
+#                                      agent-inbox's /run/agent-inbox/
+#                                      inbox.sock (agent-api's until
+#                                      2027-01-02), so its SO_PEERCRED names the
 #                                      person. It takes no path: the child
 #                                      dials only that fixed socket, which
 #                                      every local account may open anyway

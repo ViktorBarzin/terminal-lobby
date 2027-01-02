@@ -24,6 +24,15 @@ func TestInboxBridgeCommandIsTheGrantedBinary(t *testing.T) {
 	}
 }
 
+func TestInboxSocketIsAgentInboxs(t *testing.T) {
+	// lobby.as-the-person: the bell reads the agent-inbox service (agent-inbox
+	// ADR-0001), so the socket the bridge child dials is that service's, the
+	// one inboxwire names for every client.
+	if inboxSocketDefault != "/run/agent-inbox/inbox.sock" || inboxwire.SocketPath != inboxSocketDefault {
+		t.Fatalf("tmux-api dials %s and inboxwire names %s, want /run/agent-inbox/inbox.sock for both", inboxSocketDefault, inboxwire.SocketPath)
+	}
+}
+
 func TestRunInboxBridgeRelaysBothWays(t *testing.T) {
 	// lobby.as-the-person: the child relays bytes, so the socket's peer is
 	// the child's own uid.
@@ -110,7 +119,7 @@ func TestInboxReachesAnotherPersonThroughTheSudoBridge(t *testing.T) {
 		t.Fatalf("sudo argv %q", got)
 	}
 	if seen := f.requests(); len(seen) != 1 || seen[0].path != inboxwire.PathList {
-		t.Fatalf("agent-api saw %+v", seen)
+		t.Fatalf("agent-inbox saw %+v", seen)
 	}
 }
 

@@ -15,9 +15,9 @@ import (
 	"terminal-lobby/inboxwire"
 )
 
-// fakeAgentAPI is agent-api's inbox socket, answered by a handler a test
+// fakeAgentAPI is agent-inbox's socket, answered by a handler a test
 // writes. It records every request it served, so a test can check what the
-// lobby routes forwarded. Nothing here reaches /run/agent-api/inbox.sock,
+// lobby routes forwarded. Nothing here reaches /run/agent-inbox/inbox.sock,
 // which holds real people's conversations.
 type fakeAgentAPI struct {
 	sock string

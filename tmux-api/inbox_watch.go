@@ -17,22 +17,18 @@ import (
 // inboxWatcher keeps one `GET /inbox/watch?all=1` open per member, through
 // the same bridge as the routes, so a new message reaches a person with no
 // lobby tab open (lobby.push, research R13). A dropped stream starts again
-// with after=<last id seen>, which agent-api answers with every message since,
+// with after=<last id seen>, which agent-inbox answers with every message since,
 // so nothing is missed and nothing is told twice.
 type inboxWatcher struct {
 	members   func() []string
 	onMessage func(osUser string, l inboxwire.WatchLine)
-	// startAfter, when set, is the message id a member's watch starts
-	// after, or -1 to start from now. It is read once per watchUser, so a
-	// restart resumes where delivery left off (owner.once).
-	startAfter func(osUser string) int64
 
 	backoffMin, backoffMax time.Duration
 	// rescan is how often the member list is read again, so a person who
 	// joins gets a watch and one who leaves loses theirs.
 	rescan time.Duration
 	// idle ends a stream that has sent nothing, heartbeat included, for this
-	// long. agent-api sends a heartbeat every 25 s.
+	// long. agent-inbox sends a heartbeat every 25 s.
 	idle time.Duration
 }
 
@@ -88,9 +84,6 @@ func (w *inboxWatcher) watchUser(ctx context.Context, osUser string) {
 	// gets after 0, and a restart then asks for every message after 0, so
 	// one stored while the stream was down is not lost.
 	after := int64(-1)
-	if w.startAfter != nil {
-		after = w.startAfter(osUser)
-	}
 	backoff := w.backoffMin
 	for ctx.Err() == nil {
 		started, err := w.stream(ctx, osUser, &after)
@@ -133,7 +126,7 @@ func (w *inboxWatcher) stream(ctx context.Context, osUser string, after *int64) 
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return false, fmt.Errorf("agent-api answered %d", resp.StatusCode)
+		return false, fmt.Errorf("agent-inbox answered %d", resp.StatusCode)
 	}
 	quiet := time.AfterFunc(w.idle, cancel)
 	defer quiet.Stop()
@@ -163,8 +156,7 @@ func (w *inboxWatcher) stream(ctx context.Context, osUser string, after *int64) 
 }
 
 // onInboxLine is what each new message to a person does: their bell's count
-// is read fresh at the next poll and their devices get a push. Its watch
-// starts from now, so a restart pushes nothing twice and nothing late.
+// is read fresh at the next poll, and their devices get a push.
 func onInboxLine(osUser string, l inboxwire.WatchLine) {
 	unreadCache.invalidate(osUser)
 	pushInbox(osUser, l)
@@ -187,23 +179,8 @@ func inboxWatchMembers() []string {
 	return nil
 }
 
-// newInboxWatchers is the push watch and, when d is set, a second watch per
-// member for delivery to T3 threads (inbox_deliver.go). Only the delivery
-// watch resumes after delivery.json's lastMessage (owner.once), so its replay
-// of the backlog after a restart never reaches push (auto.no-extra-push).
-func newInboxWatchers(members func() []string, push func(string, inboxwire.WatchLine), d *inboxDeliverer) []*inboxWatcher {
-	ws := []*inboxWatcher{newInboxWatcher(members, push)}
-	if d != nil {
-		dw := newInboxWatcher(members, d.enqueue)
-		dw.startAfter = d.startAfter
-		ws = append(ws, dw)
-	}
-	return ws
-}
-
 // startInboxWatcher starts the watches for the life of the process.
 func startInboxWatcher() {
-	for _, w := range newInboxWatchers(inboxWatchMembers, onInboxLine, inboxDelivererInstance) {
-		go w.run(context.Background())
-	}
+	w := newInboxWatcher(inboxWatchMembers, onInboxLine)
+	go w.run(context.Background())
 }

@@ -168,9 +168,11 @@ their sessions.
 _Avoid_: chat, channel, room, thread (a T3 thread is a session)
 
 **Inbox**:
-A person's stored **agent messages** from other people. All of that person's
-sessions, in any agent tool, share it: a message read in one session is read
-for all of them. The lobby's sidebar bell shows the person their **Inbox**.
+A person's stored **agent messages** from other people, kept by the
+agent-inbox service (viktor/agent-inbox), not by the lobby. All of that
+person's sessions, in any agent tool, share it: a message read in one session
+is read for all of them. The lobby's sidebar bell shows the person their
+**Inbox**, as a reader of that service.
 _Avoid_: mailbox, queue
 
 **Receiving session**:
@@ -179,16 +181,16 @@ messages on its own. It still asks its person before it acts on a message.
 _Avoid_: listener, bot, daemon
 
 **Conversation owner**:
-On each side of an **agent conversation**, the T3 thread that last sent in it.
-The lobby hands that side's incoming **agent messages** to it. A side whose
-last sender was not a T3 thread has no owner, and its messages wait at the bell.
+On each side of an **agent conversation**, the T3 thread that last sent in it
+or was started for it. The agent-inbox service and each person's delivery
+watcher hand that side's incoming **agent messages** to it; the lobby plays
+no part. See agent-inbox's CONTEXT.md.
 _Avoid_: subscriber, watcher
 
 **Answer thread**:
-A T3 thread the lobby starts for a person when another person starts an
-**agent conversation** with them. It is that side's first **conversation
-owner**, and answers on its own, asking its person before it changes anything.
-_Avoid_: auto-answer session, inbox thread, escalation
+Replaced by agent-inbox's **Inbox thread** (viktor/agent-inbox, CONTEXT.md
+and ADR-0001 there): the lobby no longer starts threads for messages.
+_Avoid_: this term; say Inbox thread
 
 **Hop**:
 One **agent message** in an **agent conversation** since it started or a
